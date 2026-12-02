@@ -12,12 +12,13 @@ const K = {
   night: { top: "#060a1c", horizon: "#1a2240", fog: "#141a30", sun: "#8fa3ff", amb: 0.18 },
   dawn: { top: "#3b4f8a", horizon: "#f3a06b", fog: "#d9a07c", sun: "#ffb27a", amb: 0.25 },
   day: { top: "#347fc0", horizon: "#c2d9e0", fog: "#b6c8ca", sun: "#fff4dc", amb: 0.28 },
-  dusk: { top: "#2d3566", horizon: "#f07a3a", fog: "#d98a63", sun: "#ff9a4a", amb: 0.22 },
+  dusk: { top: "#34407e", horizon: "#ff8a3c", fog: "#e09a68", sun: "#ffa24e", amb: 0.26 },
 };
-function phase(t: number) { // returns weights for night/dawn/day/dusk from world time 0..1
+/** Golden hour starts by 16:30 and owns the light by 17:30 (it used to be two-thirds daylight at the fixed sunset time). */
+export function phase(t: number) { // returns weights for night/dawn/day/dusk from world time 0..1
   const h = t * 24; const w = { night: 0, dawn: 0, day: 0, dusk: 0 };
   const tri = (c: number, r: number) => Math.max(0, 1 - Math.abs(((h - c + 36) % 24) - 12) / r);
-  w.dawn = tri(6.3, 1.6); w.dusk = tri(18.2, 1.6); w.day = THREE.MathUtils.smoothstep(h, 5.5, 8) * (1 - THREE.MathUtils.smoothstep(h, 17, 19.5)); w.night = Math.max(0, 1 - w.dawn - w.dusk - w.day);
+  w.dawn = tri(6.3, 1.6); w.dusk = tri(18.0, 2.2); w.day = THREE.MathUtils.smoothstep(h, 5.5, 8) * (1 - THREE.MathUtils.smoothstep(h, 16, 18.6)); w.night = Math.max(0, 1 - w.dawn - w.dusk - w.day);
   const s = w.night + w.dawn + w.day + w.dusk; return { night: w.night / s, dawn: w.dawn / s, day: w.day / s, dusk: w.dusk / s };
 }
 const mix = (key: "top" | "horizon" | "fog" | "sun", w: ReturnType<typeof phase>, out: THREE.Color) => { out.set(0, 0, 0); for (const k of ["night", "dawn", "day", "dusk"] as const) out.add(new THREE.Color(K[k][key]).multiplyScalar(w[k])); return out; };
