@@ -1,5 +1,6 @@
 "use client";
 /** NPC pedestrians & shopkeepers: path-following, player-facing when near, idle barks with subtitles. */
+import { barkGate } from "./barks";
 import { useMemo, useRef, useState, useEffect } from "react";
 import { RigidBody, CapsuleCollider, useBeforePhysicsStep, interactionGroups } from "@react-three/rapier";
 import { HitReaction, drivenCar, slowCar, PEOPLE_GROUP } from "./vehicleHits";
@@ -109,9 +110,9 @@ function NPC({ def }: { def: NpcDef }) {
     if(walking){const want=moved>.001?"walk":"idle";if(anim!==want)setAnim(want);blocked.current=moved>.001?0:blocked.current+dt;if(blocked.current>1.2){idx.current=(idx.current+1)%def.path.length;blocked.current=0;}}
     if (g.current) g.current.position.copy(p);
     // idle barks when player is within earshot
-    if (performance.now() > barkAt.current) { barkAt.current = performance.now() + 20000 + Math.random() * 25000; if (dPlayer < 14 && !s.dialogue && s.settings.subtitles) { const l = pick(lines, def.id, "idle") ?? pick(lines, "any", "idle"); if (l) speak(l, def.id); } }
+    if (performance.now() > barkAt.current) { barkAt.current = performance.now() + 20000 + Math.random() * 25000; if (dPlayer < 14 && !s.dialogue && s.settings.subtitles && barkGate.open(performance.now())) { const l = pick(lines, def.id, "idle") ?? pick(lines, "any", "idle"); if (l) { barkGate.said(l.id, performance.now()); speak(l, def.id); } } }
   });
   const label = useStore(s => s.settings.lang === "english" ? def.name : def.nameHi);
   return <><RigidBody ref={motion.body} type="kinematicPosition" colliders={false} position={motion.pose}><CapsuleCollider args={[CHARACTER.halfHeight,CHARACTER.radius]} collisionGroups={PEOPLE_GROUPS}/></RigidBody><group ref={g} position={[def.path[0][0],0,def.path[0][1]]}><Avatar appearance={app} anim={anim} speed={def.speed || undefined} name={label} nameColor={def.role === "guide" ? "#ffd23f" : "#cfd3da"} kit={kit} /></group></>;
 }
-function pick(lines: DialogueLine[], npc: string, cat: DialogueLine["category"]) { const pool = lines.filter(l => l.category === cat && l.npc === npc); return pool.length ? pool[Math.floor(Math.random() * pool.length)] : undefined; }
+function pick(lines: DialogueLine[], npc: string, cat: DialogueLine["category"]) { const pool = barkGate.fresh(lines.filter(l => l.category === cat && l.npc === npc)); return pool.length ? pool[Math.floor(Math.random() * pool.length)] : undefined; }

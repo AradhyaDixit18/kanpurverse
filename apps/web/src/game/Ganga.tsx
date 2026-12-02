@@ -91,14 +91,53 @@ const saffron = new THREE.MeshStandardMaterial({ color: 0xff8a1c, roughness: 0.7
 const FONT = "/fonts/NotoSansDevanagari-400.woff";
 const TOP = 1.6, STEPS = 8, STEP_D = 0.75; // promenade height, ghat steps toward the water
 
+/**
+ * Dressed sandstone for the ghat: coursed blocks with staggered joints, weathering and a little moss in the joints.
+ * Drawn once on a canvas (no download). The old steps were single flat colours and read as stripes from the water.
+ */
+function sandstone() {
+  const N = 256, c = document.createElement("canvas"); c.width = c.height = N; const x = c.getContext("2d")!;
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  x.fillStyle = "#d9d2c4"; x.fillRect(0, 0, N, N);
+  const rows = 4, rh = N / rows;
+  for (let r = 0; r < rows; r++) { const cols = r % 2 ? 3 : 2, cw = N / cols, off = r % 2 ? cw / 2 : 0;
+    for (let i = -1; i <= cols; i++) { const v = 205 + Math.floor(rnd() * 42); x.fillStyle = `rgb(${v},${v - 5},${v - 14})`; x.fillRect(off + i * cw + 1.5, r * rh + 1.5, cw - 3, rh - 3); } }
+  for (let i = 0; i < 2600; i++) { const v = rnd(); x.fillStyle = v > 0.5 ? "rgba(255,255,255,0.05)" : "rgba(60,45,25,0.07)"; x.fillRect(rnd() * N, rnd() * N, 1 + rnd() * 2, 1 + rnd() * 2); }
+  for (let i = 0; i < 26; i++) { x.fillStyle = "rgba(70,84,48,0.10)"; x.beginPath(); x.ellipse(rnd() * N, (Math.floor(rnd() * rows) + 1) * rh - 2, 5 + rnd() * 16, 2 + rnd() * 3, 0, 0, Math.PI * 2); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+/** Box whose texture coordinates are in metres (one tile every `tile` m), so any size of step shows blocks of the same size. */
+export function tiledBox(w: number, h: number, d: number, tile = 2.4) {
+  const g = new THREE.BoxGeometry(w, h, d); const uv = g.getAttribute("uv") as THREE.BufferAttribute;
+  const dims: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; // +x, −x, +y, −y, +z, −z
+  for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / tile, uv.getY(i) * dims[f][1] / tile); }
+  uv.needsUpdate = true; return g;
+}
+/** Floating diyas: fixed, repeatable positions on the water in front of the steps (ghat-local metres). */
+export function diyaField(count = 54, width = GHAT.width) {
+  const out: [number, number][] = []; let seed = 41; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < count; i++) out.push([(rnd() - 0.5) * (width - 14), 1.9 + rnd() * rnd() * 15]);
+  return out;
+}
+const brass = new THREE.MeshStandardMaterial({ color: 0xc9962e, roughness: 0.32, metalness: 0.85 }), cloth = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.85, side: THREE.DoubleSide }), boatPaint2 = new THREE.MeshStandardMaterial({ color: 0xc2572b, roughness: 0.6 }), clay = new THREE.MeshStandardMaterial({ color: 0x9a5a34, roughness: 0.9 });
+const flame = new THREE.MeshBasicMaterial({ color: 0xffb24a, toneMapped: false });
+
 function ParmatGhat() {
   const W = GHAT.width; const lampMat = useMemo(() => new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffc070, emissiveIntensity: 0.2 }), []);
   const diyaMat = useMemo(() => new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a2a, emissiveIntensity: 0.3 }), []);
-  const boats = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => { const k = nightFactor(); lampMat.emissiveIntensity = 0.2 + k * 3.5; diyaMat.emissiveIntensity = 0.3 + k * 4; if (boats.current) boats.current.children.forEach((b, i) => { b.position.y = RIVER_Y + 0.05 + Math.sin(clock.elapsedTime * 1.3 + i) * 0.05; b.rotation.z = Math.sin(clock.elapsedTime * 0.9 + i * 2) * 0.03; }); });
+  const boats = useRef<THREE.Group>(null); const afloat = useRef<THREE.Group>(null);
+  useEffect(() => { const t = sandstone(); stone.map = t; stoneDark.map = t; stone.needsUpdate = true; stoneDark.needsUpdate = true; return () => { stone.map = null; stoneDark.map = null; stone.needsUpdate = true; stoneDark.needsUpdate = true; t.dispose(); }; }, []);
+  const diyas = useMemo(() => { const pts = diyaField(); const bowl = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.06, 0.05, 8), clay, pts.length), fire = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 6, 5), flame, pts.length); const m = new THREE.Matrix4();
+    pts.forEach(([px, pz], i) => { m.makeTranslation(px, 0.03, pz); bowl.setMatrixAt(i, m); m.makeTranslation(px, 0.1, pz); fire.setMatrixAt(i, m); }); bowl.instanceMatrix.needsUpdate = true; fire.instanceMatrix.needsUpdate = true; bowl.frustumCulled = false; fire.frustumCulled = false; return { bowl, fire }; }, []);
+  useEffect(() => () => { diyas.bowl.geometry.dispose(); diyas.fire.geometry.dispose(); diyas.bowl.dispose(); diyas.fire.dispose(); }, [diyas]);
+  useFrame(({ clock }) => { const k = nightFactor(); lampMat.emissiveIntensity = 0.2 + k * 3.5; diyaMat.emissiveIntensity = 0.3 + k * 4; flame.color.setRGB(1.0 + k * 1.6, 0.62 + k * 0.7, 0.22 + k * 0.1);
+    if (afloat.current) { afloat.current.position.y = RIVER_Y + Math.sin(clock.elapsedTime * 1.1) * 0.012; afloat.current.position.x = Math.sin(clock.elapsedTime * 0.07) * 0.6; }
+    if (boats.current) boats.current.children.forEach((b, i) => { b.position.y = RIVER_Y + 0.05 + Math.sin(clock.elapsedTime * 1.3 + i) * 0.05; b.rotation.z = Math.sin(clock.elapsedTime * 0.9 + i * 2) * 0.03; }); });
   const steps = Array.from({ length: STEPS }, (_, i) => ({ y: TOP - (i + 1) * (TOP - 0.22) / STEPS, z: -STEPS * STEP_D + i * STEP_D + STEP_D / 2 }));
   const landSteps = Array.from({ length: 6 }, (_, i) => ({ y: (i + 1) * TOP / 7, z: -STEPS * STEP_D - 10 - 3 + i * 0.5 }));
   const [cx, cz] = GHAT.c;
+  const geo = useMemo(() => ({ deck: tiledBox(W, TOP, 10), steps: steps.map(s => tiledBox(W, s.y, STEP_D)), land: landSteps.map(s => tiledBox(W, s.y, 0.5)), plinth: tiledBox(5, 0.5, 5) }), []); // eslint-disable-line react-hooks/exhaustive-deps -- step sizes are constants
+  useEffect(() => () => { geo.deck.dispose(); geo.plinth.dispose(); geo.steps.forEach(g => g.dispose()); geo.land.forEach(g => g.dispose()); }, [geo]);
   return <group position={[cx, 0, cz]} rotation={[0, ghatYaw, 0]} name="parmat-ghat">
     <RigidBody type="fixed" colliders={false}>
       <CuboidCollider args={[W / 2, TOP / 2, 5]} position={[0, TOP / 2, -STEPS * STEP_D - 5]} />
@@ -107,9 +146,28 @@ function ParmatGhat() {
       <CuboidCollider args={[W / 2, 2, 0.4]} position={[0, 2, 0.9]} />
     </RigidBody>
     {/* promenade, ghat steps, land stairs */}
-    <mesh position={[0, TOP / 2, -STEPS * STEP_D - 5]} material={stone} receiveShadow castShadow><boxGeometry args={[W, TOP, 10]} /></mesh>
-    {steps.map((s, i) => <mesh key={i} position={[0, s.y / 2, s.z]} material={i % 2 ? stone : stoneDark} receiveShadow><boxGeometry args={[W, s.y, STEP_D]} /></mesh>)}
-    {landSteps.map((s, i) => <mesh key={"l" + i} position={[0, s.y / 2, s.z]} material={i % 2 ? stone : stoneDark} receiveShadow><boxGeometry args={[W, s.y, 0.5]} /></mesh>)}
+    <mesh position={[0, TOP / 2, -STEPS * STEP_D - 5]} material={stone} geometry={geo.deck} receiveShadow castShadow />
+    {steps.map((s, i) => <mesh key={i} position={[0, s.y / 2, s.z]} material={i % 2 ? stone : stoneDark} geometry={geo.steps[i]} receiveShadow />)}
+    {landSteps.map((s, i) => <mesh key={"l" + i} position={[0, s.y / 2, s.z]} material={i % 2 ? stone : stoneDark} geometry={geo.land[i]} receiveShadow />)}
+    {/* evening aarti: brass lamp stands along the top step, diyas set afloat on the river */}
+    {[-34, -21, -7, 7, 21, 34].map(x => <group key={"a" + x} position={[x, TOP, -STEPS * STEP_D - 0.9]}>
+      <mesh position={[0, 0.5, 0]} material={brass} castShadow><cylinderGeometry args={[0.04, 0.16, 1, 10]} /></mesh>
+      {[0, 1, 2].map(t => <mesh key={t} position={[0, 1.0 + t * 0.2, 0]} material={brass}><cylinderGeometry args={[0.3 - t * 0.08, 0.26 - t * 0.08, 0.05, 14]} /></mesh>)}
+      <mesh position={[0, 1.56, 0]} material={flame}><sphereGeometry args={[0.09, 8, 6]} /></mesh>
+    </group>)}
+    <group ref={afloat} position={[0, RIVER_Y, 0]}><primitive object={diyas.bowl} /><primitive object={diyas.fire} /></group>
+    {/* riverside shrine at the downstream end of the promenade */}
+    <RigidBody type="fixed" colliders={false}><CuboidCollider args={[2.3, 2.2, 2.3]} position={[49, TOP + 2.2, -STEPS * STEP_D - 5]} /></RigidBody>
+    <group position={[49, TOP, -STEPS * STEP_D - 5]}>
+      <mesh position={[0, 0.25, 0]} material={stoneDark} geometry={geo.plinth} castShadow receiveShadow />
+      <mesh position={[0, 1.9, 0]} material={marble} castShadow><boxGeometry args={[3.6, 2.8, 3.6]} /></mesh>
+      <mesh position={[0, 1.5, 1.81]} material={wood}><boxGeometry args={[1.1, 2, 0.06]} /></mesh>
+      <mesh position={[0, 3.45, 0]} material={saffron} castShadow><boxGeometry args={[4, 0.3, 4]} /></mesh>
+      <mesh position={[0, 5.5, 0]} rotation={[0, Math.PI / 4, 0]} material={marble} castShadow><cylinderGeometry args={[0.5, 2.3, 3.8, 4]} /></mesh>
+      <mesh position={[0, 7.6, 0]} material={brass}><sphereGeometry args={[0.34, 12, 10]} /></mesh>
+      <mesh position={[0, 8.5, 0]} material={brass}><cylinderGeometry args={[0.03, 0.03, 1.6, 6]} /></mesh>
+      <mesh position={[0.42, 9.0, 0]} material={saffron}><planeGeometry args={[0.8, 0.5]} /></mesh>
+    </group>
     {/* chhatris (domed pavilions) on the promenade */}
     {[-40, -15, 15, 40].map(x => <group key={x} position={[x, TOP, -STEPS * STEP_D - 4]}>
       {[[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]].map(([px, pz], i) => <mesh key={i} position={[px, 1.6, pz]} material={marble} castShadow><cylinderGeometry args={[0.16, 0.2, 3.2, 10]} /></mesh>)}
@@ -131,11 +189,12 @@ function ParmatGhat() {
     {/* benches */}
     {[-28, 28].map(x => <group key={x} position={[x, TOP, -STEPS * STEP_D - 7]}><mesh position={[0, 0.45, 0]} material={wood} castShadow><boxGeometry args={[2.2, 0.08, 0.5]} /></mesh>{[-0.9, 0.9].map(z => <mesh key={z} position={[z, 0.22, 0]} material={stoneDark}><boxGeometry args={[0.1, 0.44, 0.45]} /></mesh>)}</group>)}
     {/* moored boats */}
-    <group ref={boats}>{[-30, -12, 22, 36].map((x, i) => <group key={x} position={[x, RIVER_Y, 3.2 + (i % 2) * 2]} rotation={[0, 0.2 * (i % 2 ? 1 : -1), 0]}>
-      <mesh material={boatPaint} castShadow><boxGeometry args={[1.5, 0.45, 5.4]} /></mesh>
+    <group ref={boats}>{[-44, -30, -12, 5, 22, 36, 47].map((x, i) => { const paint = i % 3 === 1 ? boatPaint2 : boatPaint; return <group key={x} position={[x, RIVER_Y, 3.2 + (i % 2) * 2 + (i % 3 === 0 ? 4.5 : 0)]} rotation={[0, 0.2 * (i % 2 ? 1 : -1) + (i % 3 === 0 ? 1.2 : 0), 0]}>
+      <mesh material={paint} castShadow><boxGeometry args={[1.5, 0.45, 5.4]} /></mesh>
       <mesh position={[0, 0.24, 0]} material={wood}><boxGeometry args={[1.3, 0.06, 5]} /></mesh>
-      {[-2.7, 2.7].map(z => <mesh key={z} position={[0, 0.25, z]} rotation={[z > 0 ? -0.5 : 0.5, 0, 0]} material={boatPaint}><boxGeometry args={[1.2, 0.3, 0.9]} /></mesh>)}
-    </group>)}</group>
+      {[-2.7, 2.7].map(z => <mesh key={z} position={[0, 0.25, z]} rotation={[z > 0 ? -0.5 : 0.5, 0, 0]} material={paint}><boxGeometry args={[1.2, 0.3, 0.9]} /></mesh>)}
+      {i % 3 === 1 && <>{[[-0.6, -1.2], [0.6, -1.2], [-0.6, 1.2], [0.6, 1.2]].map(([px, pz], k) => <mesh key={k} position={[px, 0.95, pz]} material={wood}><cylinderGeometry args={[0.03, 0.03, 1.4, 6]} /></mesh>)}<mesh position={[0, 1.68, 0]} material={cloth} castShadow><boxGeometry args={[1.5, 0.05, 2.8]} /></mesh></>}
+    </group>; })}</group>
     {/* name board */}
     <group position={[0, TOP + 3.2, -STEPS * STEP_D - 9.8]}><mesh material={wood}><boxGeometry args={[7, 1.2, 0.15]} /></mesh>
       <DreiText font={FONT} position={[0, 0.12, -0.09]} rotation={[0, Math.PI, 0]} fontSize={0.55} color="#ffe6a8" anchorX="center" anchorY="middle">परमट घाट</DreiText>
