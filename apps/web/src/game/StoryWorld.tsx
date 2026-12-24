@@ -1,7 +1,7 @@
 "use client";
 /** Original fictional festival set. No real business name, logo or endorsement. Walk-through front stays open. */
 import { Suspense, useMemo, useRef, useState } from "react";
-import { Text } from "@react-three/drei";
+import { SignText as Text } from "./SignText";
 import { useFrame } from "@react-three/fiber";
 import { RigidBody, CuboidCollider } from "@react-three/rapier";
 import * as THREE from "three";
@@ -11,7 +11,6 @@ import { StaticBatch } from "./StaticBatch";
 import { Avatar } from "./Avatar";
 import { DEFAULT_APPEARANCE } from "@kanpurverse/shared";
 import { net } from "../net/client";
-const font = "/fonts/NotoSansDevanagari-400.woff";
 const brass = new THREE.MeshStandardMaterial({
   color: "#d4a35c",
   metalness: 0.78,
@@ -62,7 +61,6 @@ function Label({
   return (
     <Suspense fallback={null}>
       <Text
-        font={font}
         position={p}
         rotation={[0, Math.PI, 0]}
         fontSize={size}
