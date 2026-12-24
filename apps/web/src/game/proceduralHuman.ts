@@ -83,10 +83,10 @@ function handField(t: number, u: number, z: number) {
 export const skull = (ax: number, y: number, z: number, f: boolean) => smin(smin(egg(ax, y, z, 0, 1.713, -0.014, 0.0755, 0.0895, 0.0955), egg(ax, y, z, 0, 1.67, 0.013, f ? 0.062 : 0.0655, 0.072, 0.072), 0.03), egg(ax, y, z, 0, 1.624, 0.027, f ? 0.0415 : 0.051, 0.046, f ? 0.0485 : 0.054), 0.03);
 /** Eyeball centre, and the lens-shaped opening between the lids (two overlapping circles, outer corner slightly raised). */
 const EYE: V3 = [0.0315, 1.6864, 0.0612];
-const almond = (ax: number, y: number, f: boolean) => { const dx = ax - EYE[0], dy = y - EYE[1] - dx * 0.1; return Math.sqrt(dx * dx + (Math.abs(dy) + (f ? 0.0157 : 0.0163)) ** 2) - 0.0215; };
-const lipField = (ax: number, y: number, z: number, f: boolean) => { const k = f ? 1.08 : 1; return Math.min(rod(ax, y, z, [0, 1.6272, 0.0846], [0.0095, 1.6285, 0.0832], 0.004 * k, 0.0038 * k), rod(ax, y, z, [0.0095, 1.6285, 0.0832], [0.0225, 1.6242, 0.0738], 0.0038 * k, 0.0014), rod(ax, y, z, [0, 1.617, 0.0838], [0.021, 1.6232, 0.0742], 0.0054 * k, 0.0014)); };
+const almond = (ax: number, y: number, f: boolean) => { const dx = ax - EYE[0], dy = y - EYE[1] - dx * 0.1; return Math.sqrt(dx * dx + (Math.abs(dy) + (f ? 0.016 : 0.0163)) ** 2) - 0.0215; };
+const lipField = (ax: number, y: number, z: number, f: boolean) => { const k = f ? 1.08 : 1; return Math.min(rod(ax, y, z, [0, 1.6268, 0.0832], [0.009, 1.628, 0.082], 0.0038 * k, 0.0036 * k), rod(ax, y, z, [0.009, 1.628, 0.082], [0.0218, 1.6238, 0.0736], 0.0036 * k, 0.0014), rod(ax, y, z, [0, 1.6174, 0.0826], [0.0205, 1.6228, 0.0738], 0.005 * k, 0.0014)); };
 /** Height of the line where the lips meet. */
-const mouthLine = (ax: number) => 1.6219 + 0.085 * ax;
+const mouthLine = (ax: number) => 1.6221 + 0.055 * ax;
 const nostril = (ax: number, y: number, z: number) => egg(ax, y, z, 0.0056, 1.6468, 0.0975, 0.0032, 0.0035, 0.0055);
 export function headField(ax: number, y: number, z: number, f: boolean) {
   let d = smin(skull(ax, y, z, f), ball(ax, y, z, 0, 1.5925, 0.066, f ? 0.0155 : 0.02), 0.028);
@@ -100,7 +100,7 @@ export function headField(ax: number, y: number, z: number, f: boolean) {
   d = smin(d, ball(ax, y, z, 0, 1.6565, f ? 0.0985 : 0.1005, f ? 0.0092 : 0.0108), 0.01);
   d = smin(d, ball(ax, y, z, f ? 0.0092 : 0.0108, 1.6525, 0.0915, f ? 0.0062 : 0.0074), 0.006);
   d = smax(d, -nostril(ax, y, z), 0.002);
-  d = smin(d, rod(ax, y, z, [0, 1.622, 0.0832], [0.0215, 1.6236, 0.0738], 0.0036, 0.0018), 0.005);
+  d = smin(d, rod(ax, y, z, [0, 1.622, 0.0818], [0.021, 1.6232, 0.0734], 0.0036, 0.0018), 0.005);
   d = smin(d, lipField(ax, y, z, f), 0.0055);
   const ez = z + 0.012 + (y - 1.678) * 0.28, ear = smax(egg(ax, y, ez, 0.0755, 1.678, 0, 0.0085, 0.0275, 0.0165), -egg(ax, y, ez, 0.0845, 1.681, 0.004, 0.0068, 0.0165, 0.008), 0.004);
   return smin(d, ear, 0.008);
@@ -204,7 +204,7 @@ export function bodyPatch(f: boolean, detail = 1): Patch {
   const hand = polygonise(d, [0.49, 0.88, -0.065], [0.71, 1.13, 0.075], 0.0056 / detail, (x, y) => armT(x, y) > 0.505);
   return join([trunk, head, face, mirror(face), hand, mirror(hand)]);
 }
-const BASE_SKIN = new THREE.Color(0xb07c5a), LIP = new THREE.Color(0x93504a), LASH = new THREE.Color(0x24160f), PALM = new THREE.Color(0xc79a7c), STUBBLE = new THREE.Color(0x7d5c48), DARK = new THREE.Color(0x2c1812), BLUSH = new THREE.Color(0xb8705a);
+const BASE_SKIN = new THREE.Color(0xb07c5a), LIP = new THREE.Color(0x9a564c), LASH = new THREE.Color(0x24160f), PALM = new THREE.Color(0xc79a7c), STUBBLE = new THREE.Color(0x7d5c48), DARK = new THREE.Color(0x2c1812), BLUSH = new THREE.Color(0xb8705a);
 function skinPaint(f: boolean): Paint {
   return (x, y, z, out) => {
     const ax = Math.abs(x); out.copy(BASE_SKIN).multiplyScalar(1 + Math.sin(x * 61 + y * 37) * Math.sin(y * 53 - z * 41) * 0.025);
@@ -248,7 +248,7 @@ function browsGeometry(f: boolean) {
 /** Lowest point hair grows from, by how far forward the point is: high on the forehead, above the ears, down to the nape. */
 const hairline = (z: number) => 1.618 + 0.078 * ease(-0.085, -0.035, z) + 0.05 * ease(0.004, 0.05, z);
 /** Thickness of hair: under the skin below the hairline, thin at it, full a few centimetres above, so there is no helmet edge. */
-const grown = (x: number, y: number, z: number, full: number, f = false) => { const a = y - hairline(z) + (f ? 0.005 : -0.007 * ease(0.004, 0.03, Math.abs(x)) * ease(0.03, 0.055, z)); return full * ease(0, 0.05, a) - 0.005 * (1 - ease(-0.004, 0.012, a)); };
+const grown = (x: number, y: number, z: number, full: number, f = false) => { const a = y - hairline(z) + (f ? 0.003 - 0.012 * (1 - ease(0, 0.05, Math.abs(x))) * ease(0.03, 0.055, z) : -0.007 * ease(0.004, 0.03, Math.abs(x)) * ease(0.03, 0.055, z)); return full * ease(0, 0.05, a) - 0.005 * (1 - ease(-0.004, 0.012, a)); };
 const groove = (x: number, y: number, at: number, depth: number) => depth * Math.exp(-(((x - at) / 0.0065) ** 2)) * ease(1.745, 1.78, y);
 const HAIR_FALL: Section[] = [[1.33, 0, -0.15, 0.07, 0.012], [1.42, 0, -0.145, 0.088, 0.02], [1.52, 0, -0.105, 0.094, 0.034], [1.6, 0, -0.066, 0.092, 0.05], [1.68, 0, -0.046, 0.089, 0.06], [1.745, 0, -0.036, 0.07, 0.056], [1.775, 0, -0.03, 0.03, 0.03]];
 const beardMask = (ax: number, y: number, z: number) => ease(-0.004, 0.01, 1.63 + 0.05 * ease(0.045, 0.06, ax) - y) * ease(0.0095, 0.014, Math.sqrt((ax * 0.6) ** 2 + (y - 1.6225) ** 2)) * ease(-0.02, 0, z) * ease(1.572, 1.584, y);
