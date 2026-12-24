@@ -1,117 +1,88 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { clipFor, CLIP_SPEED, CHARACTER_FILES, drapeFill, chestOutline, hangStraight, HANG_MAX, shell, garmentSurface } from "../apps/web/src/game/HumanAvatar";
+import { BONE_NAMES, GAITS, HAIR_STYLES, JOINTS, SHIN_LEN, THIGH_LEN, bodyField, bodyPatch, footPath, humanClips, humanHair, legFor, weigh } from "../apps/web/src/game/proceduralHuman";
+import { TOP_CUTS, bandGeometry, bottomGeometry, hides, shoeGeometry, topGeometry, trim, type BottomCut, type TopCut } from "../apps/web/src/game/proceduralClothes";
+import { buildCharacter, clipFor, locomotion } from "../apps/web/src/game/HumanAvatar";
+import { FOOTING, stepVelocity } from "../apps/web/src/game/characterPhysics";
+import { kitFor } from "../apps/web/src/game/peopleKit";
 
-/** Read the JSON chunk of a .glb without a DOM. */
-function glbJson(path: string) { const b = readFileSync(new URL(`../apps/web/public${path}`, import.meta.url)); const len = b.readUInt32LE(12); return JSON.parse(b.subarray(20, 20 + len).toString("utf8")); }
+const finite = (a: ArrayLike<number>) => Array.from(a).every(Number.isFinite);
+/** Every vertex's bone weights add up to 1 and point at real bones. */
+function checkSkin(g: THREE.BufferGeometry) {
+  const w = g.getAttribute("skinWeight"), b = g.getAttribute("skinIndex");
+  for (let v = 0; v < w.count; v++) { expect(w.getX(v) + w.getY(v) + w.getZ(v) + w.getW(v)).toBeCloseTo(1, 4); expect(Math.max(b.getX(v), b.getY(v), b.getZ(v), b.getW(v))).toBeLessThan(BONE_NAMES.length); }
+}
 
-describe("rigged character assets", () => {
-  const anims = glbJson(CHARACTER_FILES.anims); const female = glbJson(CHARACTER_FILES.female); const male = glbJson(CHARACTER_FILES.male); const hair = glbJson(CHARACTER_FILES.hair);
-  it("bodies and hair share the 65-joint humanoid skeleton the animations target", () => {
-    const names = (j: { nodes: { name: string }[]; skins: { joints: number[] }[] }) => j.skins[0].joints.map(i => j.nodes[i].name);
-    const ref = names(female); expect(ref.length).toBe(65); expect(names(male)).toEqual(ref); expect(names(hair)).toEqual(ref);
-    const animated = new Set(anims.animations.flatMap((a: { channels: { target: { node: number } }[] }) => a.channels.map(c => anims.nodes[c.target.node].name)));
-    for (const bone of ["pelvis", "spine_02", "Head", "thigh_l", "calf_r", "foot_l", "upperarm_r", "hand_l"]) expect(animated.has(bone)).toBe(true);
+describe("bodies sculpted in code", () => {
+  it("skeleton bones are unique and every parent is defined before its children", () => {
+    expect(new Set(BONE_NAMES).size).toBe(BONE_NAMES.length);
+    JOINTS.forEach(([, parent], i) => { if (parent) expect(BONE_NAMES.slice(0, i)).toContain(parent); });
   });
-  it("every gameplay state maps to a clip that ships in the animation file", () => {
-    const clips = new Set(anims.animations.map((a: { name: string }) => a.name));
-    for (const s of ["idle", "walk", "run", "sprint", "jump", "fall", "sit", "drive", "wave", "dance", "laugh", "celebrate", "talk", "highfive", "punch", "packet", "openpacket", "consume", "spit"] as const) expect(clips.has(clipFor(s).clip), s).toBe(true);
+  for (const f of [false, true]) it((f ? "woman" : "man") + ": human height, feet on the ground, surface on the sculpt, full weights", () => {
+    const p = bodyPatch(f, 0.55), d = bodyField(f), n = p.pos.length / 3; let lo = 9, hi = -9, off = 0; expect(finite(p.pos)).toBe(true); expect(finite(p.nor)).toBe(true);
+    for (let v = 0; v < n; v++) { const x = p.pos[v * 3], y = p.pos[v * 3 + 1], z = p.pos[v * 3 + 2]; lo = Math.min(lo, y); hi = Math.max(hi, y); if (Math.abs(d(x, y, z)) > 0.003) off++; const w = weigh(x, y, z); expect(w.length).toBeLessThanOrEqual(4); expect(w.reduce((s, e) => s + e[1], 0)).toBeCloseTo(1, 6); }
+    expect(lo).toBeGreaterThan(-0.005); expect(lo).toBeLessThan(0.03); expect(hi).toBeGreaterThan(1.78); expect(hi).toBeLessThan(1.83); expect(off / n).toBeLessThan(0.02);
   });
-  it("locomotion playback speed matches ground speed so feet do not slide", () => {
-    for (const v of [1.0, 1.4, 3.2, 5.5, 8.5]) { const c = clipFor("walk", v); expect(CLIP_SPEED[c.clip] * c.timeScale).toBeCloseTo(v, 5); }
-    expect(clipFor("walk", 1.2).clip).toBe("Walk_Loop"); expect(clipFor("run", 5.5).clip).toBe("Jog_Fwd_Loop"); expect(clipFor("sprint", 8.5).clip).toBe("Sprint_Loop");
-  });
-  it("hair file carries the styles the game selects, and the payload stays bounded", () => {
-    const meshes = new Set(hair.nodes.filter((n: { mesh?: number }) => n.mesh !== undefined).map((n: { name: string }) => n.name));
-    for (const h of ["Hair_Long", "Hair_Buns", "Hair_SimpleParted", "Hair_Buzzed", "Hair_Beard"]) expect(meshes.has(h)).toBe(true);
-    const total = Object.values(CHARACTER_FILES).reduce((n, f) => n + readFileSync(new URL(`../apps/web/public${f}`, import.meta.url)).length, 0);
-    expect(total).toBeLessThan(8 * 1024 * 1024);
+  it("hair grows on the head", () => {
+    for (const name of Object.keys(HAIR_STYLES)) { const g = (humanHair(name, 0.8).scene.getObjectByName(name) as THREE.SkinnedMesh).geometry; g.computeBoundingBox(); const b = g.boundingBox!; expect(g.getAttribute("position").count, name).toBeGreaterThan(40); expect(b.max.y, name).toBeLessThan(1.87); expect(Math.max(b.max.x, -b.min.x), name).toBeLessThan(0.13); checkSkin(g); }
   });
 });
 
-describe("cloth drape", () => {
-  // A flat sheet facing up with a groove at x = 0.3 and a ridge at x = 0.7, like the hollow and the swell of a muscle.
-  const N = 21; const pos: number[] = [], nor: number[] = [], tris: number[] = []; const bump = (x: number, at: number) => Math.exp(-(((x - at) / 0.06) ** 2));
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x = i / (N - 1), z = j / (N - 1); pos.push(x, -0.03 * bump(x, 0.3) + 0.03 * bump(x, 0.7), z); nor.push(0, 1, 0); }
-  for (let i = 0; i + 1 < N; i++) for (let j = 0; j + 1 < N; j++) { const a = i * N + j, b = a + N; tris.push(a, b, a + 1, b, b + 1, a + 1); }
-  // a duplicate of one groove vertex, as at a UV seam, used by one extra triangle
-  const groove = 6 * N + 10, ridge = 14 * N + 10, flat = 10 * N + 10; const dup = pos.length / 3; pos.push(pos[groove * 3], pos[groove * 3 + 1], pos[groove * 3 + 2]); nor.push(0, 1, 0); tris.push(dup, groove + N, groove + 1);
-  const P = new THREE.Float32BufferAttribute(pos, 3), Nn = new THREE.Float32BufferAttribute(nor, 3);
-  it("bridges hollows and never cuts into the figure", () => {
-    const { fill, weld } = drapeFill(P, Nn, tris, 10, 0.035);
-    expect(fill[groove]).toBeGreaterThan(0.008); expect(fill[groove]).toBeLessThanOrEqual(0.03 + 1e-6); expect(fill[ridge]).toBe(0);
-    // the sheet tents a few millimetres from the ridge toward the flat, and lies flat well away from both
-    expect(fill[flat]).toBeLessThan(0.006); expect(fill[10]).toBeLessThan(0.0005);
-    // a longer settle spans the hollow more fully
-    expect(drapeFill(P, Nn, tris, 60, 0.035).fill[groove]).toBeGreaterThan(fill[groove]);
-    // with no ridge to tent it, the sheet over a lone hollow never rises above the level of its rims
-    const lone = pos.map((v, i) => (i % 3 === 1 ? Math.min(v, 0) : v)); const settled = drapeFill(new THREE.Float32BufferAttribute(lone, 3), Nn, tris, 200, 0.035).fill[groove];
-    expect(settled).toBeGreaterThan(0.02); expect(settled).toBeLessThanOrEqual(0.03 + 1e-6);
-    for (const f of fill) { expect(f).toBeGreaterThanOrEqual(0); expect(f).toBeLessThanOrEqual(0.035); }
-    expect(weld[dup]).toBe(groove); expect(weld[groove]).toBe(groove);
+describe("walking and running", () => {
+  it("a planted foot moves back at exactly the ground speed, so shoes never slide", () => {
+    for (const [name, g] of Object.entries(GAITS)) for (let q = 0.2; q < 0.9; q += 0.1) { const p = q * g.stance, e = 0.001; expect((footPath(g, p + e).ballZ - footPath(g, p).ballZ) / (e * g.time), name).toBeCloseTo(-g.speed, 3); }
   });
-  it("is capped, and does nothing with no smoothing", () => {
-    expect(drapeFill(P, Nn, tris, 10, 0.004).fill[groove]).toBeCloseTo(0.004, 9);
-    expect(Math.max(...drapeFill(P, Nn, tris, 0, 0.035).fill)).toBe(0);
+  it("no foot goes through the ground", () => { for (const g of Object.values(GAITS)) for (let p = 0; p < 1; p += 0.02) { const f = footPath(g, p); expect(f.ballY).toBeGreaterThan(0.034); expect(f.y).toBeGreaterThan(0.05); } });
+  it("hip and knee angles put the ankle where it was asked to go", () => {
+    for (const [dy, dz] of [[-0.8, 0.2], [-0.7, -0.3], [-0.6, 0.1], [-0.82, 0]]) { const l = legFor(dy, dz, 0); expect(-THIGH_LEN * Math.cos(l.hip) - SHIN_LEN * Math.cos(l.hip - l.knee)).toBeCloseTo(dy, 5); expect(THIGH_LEN * Math.sin(l.hip) + SHIN_LEN * Math.sin(l.hip - l.knee)).toBeCloseTo(dz, 5); expect(l.knee).toBeGreaterThanOrEqual(0); }
+  });
+  it("stride rate times stride length is the ground speed, and faster means a quicker step", () => {
+    const stride = (n: string) => GAITS[n].speed * GAITS[n].time; let last = 0;
+    for (let v = 0.3; v < 9.5; v += 0.2) { const l = locomotion(v); expect(l.cadence * (stride(l.a) * (1 - l.mix) + stride(l.b) * l.mix)).toBeCloseTo(v, 6); expect(l.mix).toBeGreaterThanOrEqual(0); expect(l.mix).toBeLessThanOrEqual(1); expect(l.cadence).toBeGreaterThan(last - 0.02); last = l.cadence; }
+  });
+  it("every gameplay state has a movement, and movements only turn real bones", () => {
+    const clips = new Map(humanClips().map(c => [c.name, c]));
+    for (const s of ["idle", "walk", "run", "sprint", "jump", "fall", "sit", "drive", "wave", "dance", "laugh", "celebrate", "talk", "highfive", "punch", "packet", "openpacket", "consume", "spit"] as const) for (const ride of ["car", "bike", "boat"] as const) expect(clips.has(clipFor(s, ride).clip), s).toBe(true);
+    for (const c of clips.values()) { expect(c.duration).toBeGreaterThan(0.2); for (const t of c.tracks) { expect(BONE_NAMES).toContain(t.name.split(".")[0]); expect(finite(t.values)).toBe(true); } }
+  });
+  it("momentum: a step to get going, a step or two to stop, and no turning in mid-air", () => {
+    const run = (from: number, want: number, grounded: boolean) => { let v = { x: 0, z: from }, t = 0; while (Math.abs(v.z - want) > 0.01 && t < 5) { v = stepVelocity(v, { x: 0, z: want }, grounded, 1 / 60); t += 1 / 60; } return t; };
+    expect(run(0, 4.8, true)).toBeGreaterThan(0.25); expect(run(0, 4.8, true)).toBeLessThan(0.6); expect(run(7.8, 0, true)).toBeLessThan(0.6); expect(run(4.8, -4.8, false)).toBeGreaterThan(9.6 / FOOTING.air - 0.1);
   });
 });
 
-describe("a shirt hangs from the chest", () => {
-  // An hourglass torso about an axis at z = -0.01: 15 cm at the chest (y = 1.3), drawn in to 11 cm at the waist (y = 1.1), back out to 14 cm at the hip (y = 0.95).
-  const radius = (y: number) => (y >= 1.1 ? 0.11 + 0.04 * ((y - 1.1) / 0.2) : 0.11 + 0.03 * ((1.1 - y) / 0.15)); const ring = 48; const pts: number[] = [];
-  for (let y = 0.9; y <= 1.4001; y += 0.02) for (let k = 0; k < ring; k++) { const a = (k / ring) * Math.PI * 2; pts.push(Math.sin(a) * radius(y), y, -0.01 + Math.cos(a) * radius(y)); }
-  const count = pts.length / 3; const rAt = (arr: ArrayLike<number>, v: number) => Math.hypot(arr[v * 3], arr[v * 3 + 2] + 0.01);
-  it("reads the chest outline in every direction", () => {
-    const o = chestOutline(pts, count, 1.3, 0.2); expect(o.axisZ).toBeCloseTo(-0.01, 2);
-    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; const r = o.at(Math.sin(a) * 0.1, -0.01 + Math.cos(a) * 0.1); expect(r).toBeGreaterThan(0.148); expect(r).toBeLessThan(0.162); }
+describe("clothes cut in code", () => {
+  const tops: [TopCut, boolean][] = [["tee", false], ["shirt", false], ["fullshirt", false], ["tucked", false], ["kurta", false], ["kurti", true], ["blouse", true], ["jacket", true]];
+  for (const [cut, f] of tops) it(cut + " hangs clear of the skin and ends at its hem", () => {
+    const g = topGeometry(cut, f, 0.6), p = g.getAttribute("position"), skin = bodyField(f); let lo = 9, close = 9; checkSkin(g); expect(finite(p.array)).toBe(true);
+    for (let v = 0; v < p.count; v++) { lo = Math.min(lo, p.getY(v)); close = Math.min(close, skin(p.getX(v), p.getY(v), p.getZ(v))); }
+    expect(lo).toBeGreaterThan(TOP_CUTS[cut].hem - 0.002); expect(lo).toBeLessThan(TOP_CUTS[cut].hem + 0.02); expect(close).toBeGreaterThan(0.002);
   });
-  it("carries the waist out to the chest line and pulls nothing in", () => {
-    const arr = new Float32Array(pts); hangStraight(arr, count, 1.3, 0.92, 0.2);
-    for (let v = 0; v < count; v++) { const y = pts[v * 3 + 1]; const before = rAt(pts, v), after = rAt(arr, v);
-      expect(after).toBeGreaterThanOrEqual(before - 1e-6); expect(arr[v * 3 + 1]).toBe(Math.fround(y));
-      if (y > 1.3 || y < 0.92) expect(after).toBeCloseTo(before, 6); // above the chest and below the hem: untouched
-      if (y > 1.0 && y < 1.14) { expect(after).toBeGreaterThan(0.14); expect(after).toBeLessThan(0.162); } } // the waist no longer shows
+  const bottoms: [BottomCut, boolean][] = [["jeans", false], ["leggings", true], ["cargo", true], ["salwar", true], ["palazzo", true], ["saree", true]];
+  for (const [cut, f] of bottoms) it(cut + " reaches from the waist to the ankle without touching the leg", () => {
+    const g = bottomGeometry(cut, f, 0.6), p = g.getAttribute("position"), skin = bodyField(f); let lo = 9, hi = -9, close = 9; checkSkin(g);
+    for (let v = 0; v < p.count; v++) { const y = p.getY(v); lo = Math.min(lo, y); hi = Math.max(hi, y); if (y > 0.15) close = Math.min(close, skin(p.getX(v), y, p.getZ(v))); }
+    expect(lo).toBeGreaterThan(0.02); expect(lo).toBeLessThan(0.1); expect(hi).toBeGreaterThan(1.02); expect(close).toBeGreaterThan(0.002);
   });
-  it("releases toward the armholes", () => {
-    const arr = new Float32Array(pts); hangStraight(arr, count, 1.3, 0.92, 0.2, () => 0.2); for (let v = 0; v < count; v++) expect(rAt(arr, v)).toBeCloseTo(rAt(pts, v), 6);
+  it("shoes stand on the ground, scarves and belts are real pieces of cloth", () => {
+    for (const s of ["std", "boots", "juttis"] as const) { const g = shoeGeometry(s, 0.8); g.computeBoundingBox(); expect(g.boundingBox!.min.y).toBeGreaterThan(-0.005); expect(g.boundingBox!.min.y).toBeLessThan(0.02); checkSkin(g); }
+    for (const [b, over, f] of [["dupatta", "kurti", true], ["pallu", "blouse", true], ["belt", "tucked", false], ["strap", "shirt", false], ["straps", "tee", false]] as const) { const g = bandGeometry(b, over, f, 0.7); expect(g.getAttribute("position").count, b).toBeGreaterThan(60); checkSkin(g); }
   });
-  it("on the real bodies, moves the waist by centimetres and nothing by more than the limit", () => {
-    for (const [file, chest, hip] of [[CHARACTER_FILES.male, 1.311, 0.971], [CHARACTER_FILES.female, 1.27, 0.93]] as const) {
-      const b = readFileSync(new URL(`../apps/web/public${file}`, import.meta.url)); const len = b.readUInt32LE(12); const j = JSON.parse(b.subarray(20, 20 + len).toString("utf8")); const bin0 = 20 + len + 8;
-      let acc: { count: number; bufferView: number; byteOffset?: number } | null = null; for (const m of j.meshes) { const a = j.accessors[m.primitives[0].attributes.POSITION]; if (!acc || a.count > acc.count) acc = a; }
-      const bv = j.bufferViews[acc!.bufferView]; const off = bin0 + (bv.byteOffset ?? 0) + (acc!.byteOffset ?? 0), stride = bv.byteStride ?? 12, n = acc!.count; const P = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) P[i * 3 + k] = b.readFloatLE(off + i * stride + k * 4);
-      const A = P.slice(); hangStraight(A, n, chest + 0.02, hip - 0.065, 0.2); let max = 0, moved = 0, waist = 0, waistN = 0;
-      for (let i = 0; i < n; i++) { const d = Math.hypot(A[i * 3] - P[i * 3], A[i * 3 + 2] - P[i * 3 + 2]); expect(A[i * 3 + 1]).toBe(P[i * 3 + 1]); if (d > 0) { moved++; max = Math.max(max, d); if (Math.abs(P[i * 3 + 1] - (chest + hip) / 2) < 0.06) { waist += d; waistN++; } } }
-      expect(moved).toBeGreaterThan(200); expect(max).toBeLessThanOrEqual(HANG_MAX + 1e-6); expect(waist / waistN).toBeGreaterThan(0.008); expect(waist / waistN).toBeLessThan(0.05);
+  it("hems are cut exactly along the line, keeping the cloth on one side", () => {
+    const pos: number[] = [], nor: number[] = [], idx: number[] = [], n = 11; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { pos.push(i / 10, j / 10, 0); nor.push(0, 0, 1); }
+    for (let i = 0; i + 1 < n; i++) for (let j = 0; j + 1 < n; j++) { const a = i * n + j; idx.push(a, a + n, a + n + 1, a, a + n + 1, a + 1); }
+    const cut = trim({ pos, nor, idx }, (x, y) => x + y - 0.93); let area = 0; for (let v = 0; v < cut.pos.length; v += 3) expect(cut.pos[v] + cut.pos[v + 1]).toBeLessThan(0.93 + 1e-9);
+    for (let i = 0; i < cut.idx.length; i += 3) { const [a, b, c] = [0, 1, 2].map(k => cut.idx[i + k] * 3); area += ((cut.pos[b] - cut.pos[a]) * (cut.pos[c + 1] - cut.pos[a + 1]) - (cut.pos[c] - cut.pos[a]) * (cut.pos[b + 1] - cut.pos[a + 1])) / 2; }
+    expect(area).toBeCloseTo(0.93 ** 2 / 2, 6);
+  });
+  it("skin under cloth is hidden; face, hands and bare forearms are not", () => {
+    const half = hides("shirt", false), full = hides("fullshirt", false), forearm: [number, number, number] = [0.448, 1.157, -0.01];
+    expect(half(0, 1.25, 0.11)).toBe(true); expect(half(0.09, 0.6, 0.07)).toBe(true); expect(half(0, 1.65, 0.09)).toBe(false); expect(half(0.09, 0.05, 0.1)).toBe(false); expect(half(...forearm)).toBe(false); expect(full(...forearm)).toBe(true);
+  });
+  it("a dressed person has one skeleton and a bounded number of pieces", () => {
+    for (const f of [false, true]) for (const seed of [3, 8, 21]) {
+      const { root, head } = buildCharacter({ body: f ? "f" : "m", skin: 2, hair: f ? 2 : 1, hairColor: 0, top: 0, bottom: 0, shoes: 0, accessory: 0 }, false, undefined, kitFor(seed, "pedestrian", f)); expect(head).toBeTruthy();
+      const skeletons = new Set<THREE.Skeleton>(); let pieces = 0; root.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isMesh) pieces++; if (m.isSkinnedMesh) skeletons.add(m.skeleton); }); expect(skeletons.size).toBe(1); expect(pieces).toBeLessThanOrEqual(15);
     }
-  });
-});
-
-describe("garment shells on interleaved body data", () => {
-  // The shipped bodies store position, normal, uv, joints and weights in one interleaved buffer (stride 56 bytes).
-  // A shell that edits the raw array as if it were xyz triples corrupts every other attribute; this builds the same layout.
-  const ring = 24, rows = 26, count = ring * rows, stride = 16; const data = new Float32Array(count * stride); const radius = (y: number) => (y >= 1.1 ? 0.11 + 0.04 * ((y - 1.1) / 0.2) : 0.11 + 0.03 * ((1.1 - y) / 0.15));
-  for (let j = 0; j < rows; j++) for (let k = 0; k < ring; k++) { const v = j * ring + k, y = 0.9 + j * 0.02, a = (k / ring) * Math.PI * 2, r = radius(Math.min(y, 1.3));
-    data.set([Math.sin(a) * r, y, Math.cos(a) * r, Math.sin(a), 0, Math.cos(a), k / ring, j / rows, 0, 0, 0, 0, 1, 0, 0, 0], v * stride); }
-  const index: number[] = []; for (let j = 0; j + 1 < rows; j++) for (let k = 0; k < ring; k++) { const a = j * ring + k, b = j * ring + ((k + 1) % ring), c = a + ring, d = b + ring; index.push(a, b, c, b, d, c); }
-  const make = () => { const buf = new THREE.InterleavedBuffer(data.slice(), stride); const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.InterleavedBufferAttribute(buf, 3, 0)); g.setAttribute("normal", new THREE.InterleavedBufferAttribute(buf, 3, 3)); g.setAttribute("uv", new THREE.InterleavedBufferAttribute(buf, 2, 6));
-    g.setAttribute("skinIndex", new THREE.InterleavedBufferAttribute(buf, 4, 8)); g.setAttribute("skinWeight", new THREE.InterleavedBufferAttribute(buf, 4, 12)); g.setIndex(index); return g; };
-  const bones = [{ name: "spine_03" }];
-  it("moves positions only: weights, joints and uv survive, nothing is pulled in or flung out", () => {
-    const src = make(); const g = shell("test:shirt", src, bones, ["spine_03"], 0.012, undefined, { drape: 12, slack: 0.03, hang: { top: 1.32, bottom: 0.94, halfWidth: 0.2 } });
-    const p = g.getAttribute("position"), w = g.getAttribute("skinWeight"), si = g.getAttribute("skinIndex"), uv = g.getAttribute("uv"), sp = src.getAttribute("position"); expect(p.count).toBe(count);
-    for (let v = 0; v < count; v++) { expect([w.getX(v), w.getY(v), w.getZ(v), w.getW(v)]).toEqual([1, 0, 0, 0]); expect([si.getX(v), si.getY(v)]).toEqual([0, 0]); expect(uv.getX(v)).toBeCloseTo((v % ring) / ring, 6);
-      const before = Math.hypot(sp.getX(v), sp.getZ(v)), after = Math.hypot(p.getX(v), p.getZ(v)); expect(Number.isFinite(after)).toBe(true); expect(after).toBeGreaterThanOrEqual(before + 0.011); expect(after).toBeLessThan(before + 0.012 + 0.03 + HANG_MAX + 1e-6); expect(p.getY(v)).toBeCloseTo(sp.getY(v), 6); }
-    // the waist ring is carried out toward the chest line; the source geometry is untouched
-    const waist = 10 * ring; expect(Math.hypot(p.getX(waist), p.getZ(waist))).toBeGreaterThan(0.14); expect(Math.hypot(sp.getX(waist), sp.getZ(waist))).toBeCloseTo(0.11, 5);
-    const n = g.getAttribute("normal"); for (let v = 0; v < count; v++) expect(Math.hypot(n.getX(v), n.getY(v), n.getZ(v))).toBeCloseTo(1, 4);
-  });
-  it("a belt worn over the shirt rides on the shirt, a fixed distance outside it", () => {
-    const src = make(); const shirt = garmentSurface("test:shirt")!; expect(shirt.pos.length).toBe(count * 3);
-    const belt = shell("test:belt", src, bones, ["spine_03"], 0.01, (_, q) => q.y > 0.99 && q.y < 1.05, { under: shirt }); const p = belt.getAttribute("position"); expect(belt.getIndex()!.count).toBeGreaterThan(0);
-    for (let v = 0; v < count; v++) { const over = Math.hypot(p.getX(v), p.getZ(v)) - Math.hypot(shirt.pos[v * 3], shirt.pos[v * 3 + 2]); expect(over).toBeGreaterThan(0.0099); expect(over).toBeLessThan(0.0101); }
   });
 });
