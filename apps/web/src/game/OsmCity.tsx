@@ -7,21 +7,20 @@ import { registerWet } from "./weather";
 import { TreeSystem } from "./TreeSystem";
 import type { FacadeBuilding } from "./facadeKit";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { useFrame, useLoader, useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
+import { surfaceTexture, type SurfaceName } from "./proceduralTextures";
 import * as THREE from "three";
 import { drawFacade, drawShopfronts, FACADE_CELL } from "./facadeArt";
 import { LAYER, OFFSET } from "./layers";
 import { ribbon, building, platformSlab, dashPolylines } from "./worldGeometry";
 import { RigidBody, TrimeshCollider, CuboidCollider } from "@react-three/rapier";
-import { Text as DreiText } from "@react-three/drei";
+import { SignText as Text } from "./SignText";
 import { getGeo, loadGeo, drawableWater, type GeoData } from "./roads";
 import { clearZones } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { playerPos } from "./refs";
 import { Crossing, OsmTrain } from "./RailwayOsm";
 import { Boundary } from "./Boundary";
-const FONT = "/fonts/NotoSansDevanagari-400.woff";
-const Text = (props: React.ComponentProps<typeof DreiText>) => <DreiText font={FONT} {...props} />;
 
 const TILE = 250; const LOAD_R = 2, COLLIDE_R = 1; // tiles
 let extraClear: { x: number; z: number; r: number }[] = []; // station footprints etc. (set when the extract is bucketed)
@@ -30,7 +29,8 @@ const tileKey = (x: number, z: number) => `${Math.floor(x / TILE)},${Math.floor(
 /** Hook: load the extract once; returns null while loading / if missing. */
 export function useGeo() { const [g, setG] = useState<GeoData | null>(getGeo()); useEffect(() => { let on = true; loadGeo().then(d => { if (on) setG(d); }); return () => { on = false; }; }, []); return g; }
 
-function useTex(path: string, rep: number, color = true) { const { gl } = useThree(); const t = useLoader(THREE.TextureLoader, path); useMemo(() => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); if (color) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy()); }, [t, rep, color, gl]); return t; }
+/** A ground or wall surface generated in code (proceduralTextures.ts), shared by every tile. */
+function useSurface(name: SurfaceName, kind: "color" | "normal" = "color", repeat = 1) { const { gl } = useThree(); return useMemo(() => surfaceTexture(name, kind, repeat, Math.min(8, gl.capabilities.getMaxAnisotropy())), [name, kind, repeat, gl]); }
 
 export function OsmCity({ geo }: { geo: GeoData }) {
   const quality = useStore(s => s.settings.quality);
@@ -45,9 +45,9 @@ export function OsmCity({ geo }: { geo: GeoData }) {
     for (const p of geo.parks) get(mid(p.pts)).parks.push(p); for (const p of geo.platforms) get(mid(p.pts)).platforms.push(p);
     return m;
   }, [geo]);
-  // Textures are loaded ONCE here (suspending at the Canvas root boundary) and passed down, so a Tile never suspends:
-  // a suspended tile re-runs its heavy geometry useMemo on every retry and never commits (v0.5.1 "empty city" bug).
-  const tex: TileTex = { asphalt: useTex("/tex/asphalt/color.jpg", 1), asphaltN: useTex("/tex/asphalt/normal.jpg", 1, false), pave: useTex("/tex/pavement/color.jpg", 1), grass: useTex("/tex/grass/color.jpg", 1), concrete: useTex("/tex/concrete/color.jpg", 1), plasterN: useTex("/tex/plaster/normal.jpg", 1, false) };
+  // Surfaces are generated once and passed down, so every tile shares the same few GPU textures.
+  // (prepare.ts makes them during the loading screen.)
+  const tex: TileTex = { asphalt: useSurface("asphalt"), asphaltN: useSurface("asphalt", "normal"), pave: useSurface("pavement"), paveN: useSurface("pavement", "normal"), grass: useSurface("grass"), concrete: useSurface("concrete"), plasterN: useSurface("plaster", "normal") };
   const [active, setActive] = useState<string[]>([]); const [near, setNear] = useState<string[]>([]); const last = useRef("");
   const pending = useRef<string[]>([]); const mounted = useRef<string[]>([]); const nextAt = useRef(0);
   useFrame(() => {
@@ -76,7 +76,7 @@ export function OsmCity({ geo }: { geo: GeoData }) {
 }
 
 function GroundPlane() {
-  const dirt = useTex("/tex/dirt/color.jpg", 600); const n = useTex("/tex/dirt/normal.jpg", 600, false);
+  const dirt = useSurface("dirt", "color", 1500), n = useSurface("dirt", "normal", 1500);
   return <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[12000, 12000]} /><meshStandardMaterial map={dirt} normalMap={n} normalScale={new THREE.Vector2(0.4, 0.4)} roughness={1} color="#cfc3a6" /></mesh>;
 }
 
@@ -115,9 +115,9 @@ export function setCityNight(k: number) { for (const m of nightMats) m.emissiveI
 function shopfrontTex() { const key = 99; const hit = facadeCache.get(key); if (hit) return hit; const c = document.createElement("canvas"); c.width = FACADE_CELL * 4; c.height = FACADE_CELL; drawShopfronts(c.getContext("2d")!);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.25, 1); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; facadeCache.set(key, t); return t; }
 
-type TileTex = { asphalt: THREE.Texture; asphaltN: THREE.Texture; pave: THREE.Texture; grass: THREE.Texture; concrete: THREE.Texture; plasterN: THREE.Texture };
+type TileTex = { asphalt: THREE.Texture; asphaltN: THREE.Texture; pave: THREE.Texture; paveN: THREE.Texture; grass: THREE.Texture; concrete: THREE.Texture; plasterN: THREE.Texture };
 function Tile({ id, t, collide, tex }: { id: string; tex: TileTex; t: { roads: GeoData["roads"]; buildings: GeoData["buildings"]; rails: GeoData["rails"]; water: GeoData["water"]; parks: GeoData["parks"]; platforms: GeoData["platforms"] }; collide: boolean }) {
-  const { asphalt, asphaltN, pave, grass, concrete, plasterN } = tex;
+  const { asphalt, asphaltN, pave, paveN, grass, concrete, plasterN } = tex;
   const quality = useStore(s => s.settings.quality); const lang = useStore(s => s.settings.lang);
   const geo = useMemo(() => {
     const road = worldUV(merge(t.roads.map(r => ribbon(r.pts, r.w, LAYER.road))), 8); const pavement = worldUV(merge(t.roads.filter(r => r.cls !== "service").map(r => ribbon(r.pts, r.w + 4.4, LAYER.pavement, 4))), 4);
@@ -161,7 +161,7 @@ function Tile({ id, t, collide, tex }: { id: string; tex: TileTex; t: { roads: G
   const names = useMemo(() => t.roads.filter(r => r.name && r.pts.length > 1).filter((r, i, arr) => arr.findIndex(x => x.name === r.name) === i).slice(0, 6), [t]);
   void id;
   return <group name={"tile:" + id}>
-    {geo.pavement && <mesh geometry={geo.pavement} receiveShadow><meshStandardMaterial ref={m => registerWet(m, 0.55)} map={pave} roughness={0.95} color="#b8b0a2" polygonOffset polygonOffsetFactor={OFFSET.pavement} polygonOffsetUnits={OFFSET.pavement} /></mesh>}
+    {geo.pavement && <mesh geometry={geo.pavement} receiveShadow><meshStandardMaterial ref={m => registerWet(m, 0.55)} map={pave} normalMap={paveN} normalScale={new THREE.Vector2(0.6, 0.6)} roughness={0.92} color="#d8d0c2" polygonOffset polygonOffsetFactor={OFFSET.pavement} polygonOffsetUnits={OFFSET.pavement} /></mesh>}
     {geo.road && <mesh geometry={geo.road} receiveShadow><meshStandardMaterial ref={m => registerWet(m, 0.22)} map={asphalt} normalMap={asphaltN} normalScale={new THREE.Vector2(0.5, 0.5)} roughness={0.9} polygonOffset polygonOffsetFactor={OFFSET.road} polygonOffsetUnits={OFFSET.road} /></mesh>}
     {geo.marks && quality !== "low" && <mesh geometry={geo.marks} receiveShadow><meshStandardMaterial color="#d8d2bb" roughness={0.75} polygonOffset polygonOffsetFactor={OFFSET.marks} polygonOffsetUnits={OFFSET.marks} /></mesh>}
     {geo.railBed && <mesh geometry={geo.railBed} receiveShadow><meshStandardMaterial color="#6e6a63" roughness={1} polygonOffset polygonOffsetFactor={OFFSET.rail} polygonOffsetUnits={OFFSET.rail} /></mesh>}
@@ -174,7 +174,7 @@ function Tile({ id, t, collide, tex }: { id: string; tex: TileTex; t: { roads: G
     {geo.roofBits && <mesh geometry={geo.roofBits} castShadow receiveShadow><meshStandardMaterial map={concrete} color="#bdb5a6" roughness={1} /></mesh>}
     {geo.tanks && <mesh geometry={geo.tanks} castShadow><meshStandardMaterial color="#17181a" roughness={0.5} /></mesh>}
     {geo.water.map((g, i) => <mesh key={"w" + i} geometry={g}><meshStandardMaterial color="#2f6f8f" roughness={0.12} metalness={0.5} transparent opacity={0.92} /></mesh>)}
-    {geo.parks.map((p, i) => <group key={"p" + i}><mesh geometry={p.g} receiveShadow><meshStandardMaterial map={grass} color="#8fb86a" roughness={1} polygonOffset polygonOffsetFactor={OFFSET.park} polygonOffsetUnits={OFFSET.park} /></mesh>{p.name && <Suspense fallback={null}><Text position={[(bbox(p.pts).x0 + bbox(p.pts).x1) / 2, 6, (bbox(p.pts).z0 + bbox(p.pts).z1) / 2]} fontSize={3} color="#ffd23f" outlineWidth={0.12} outlineColor="#0b0b0d" anchorX="center">{p.name}</Text></Suspense>}</group>)}
+    {geo.parks.map((p, i) => <group key={"p" + i}><mesh geometry={p.g} receiveShadow><meshStandardMaterial map={grass} color="#e4ecc8" roughness={1} polygonOffset polygonOffsetFactor={OFFSET.park} polygonOffsetUnits={OFFSET.park} /></mesh>{p.name && <Suspense fallback={null}><Text position={[(bbox(p.pts).x0 + bbox(p.pts).x1) / 2, 6, (bbox(p.pts).z0 + bbox(p.pts).z1) / 2]} fontSize={3} color="#ffd23f" outlineWidth={0.12} outlineColor="#0b0b0d" anchorX="center">{p.name}</Text></Suspense>}</group>)}
     {collide && <FacadeDetails buildings={geo.facades} />}
     {quality !== "low" && names.map((r, i) => { const m = r.pts[Math.floor(r.pts.length / 2)]; return <group key={i} position={[m[0], 0, m[1]]}><mesh position={[0, 1.6, 0]}><cylinderGeometry args={[0.05, 0.06, 3.2]} /><meshStandardMaterial color="#2e5e3a" /></mesh><mesh position={[0, 3.2, 0]}><boxGeometry args={[Math.min(12, 1 + (r.name!.length) * 0.55), 1.1, 0.06]} /><meshStandardMaterial color="#1f6f45" /></mesh><Suspense fallback={null}><Text position={[0, 3.2, 0.05]} fontSize={0.7} color="#fff" anchorX="center" anchorY="middle">{lang === "english" ? r.name : (r.nameHi ?? r.name)}</Text></Suspense></group>; })}
     {collide && geo.platformBoxes.length > 0 && <RigidBody type="fixed" colliders={false}>{geo.platformBoxes.map((b, i) => <CuboidCollider key={i} args={b.half} position={b.c} rotation={[0, b.yaw, 0]} />)}</RigidBody>}
