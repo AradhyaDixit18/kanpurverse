@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { RigidBody, CuboidCollider } from "@react-three/rapier";
-import { Text as DreiText } from "@react-three/drei";
+import { SignText } from "./SignText";
 import * as THREE from "three";
 import { GEO_WORLD_SIZE, DEFAULT_APPEARANCE } from "@kanpurverse/shared";
 import { getGeo, onRoadsChange, roadsVersion } from "./roads";
@@ -88,7 +88,6 @@ export function Ganga() {
 
 const stone = new THREE.MeshStandardMaterial({ color: 0xc9a77c, roughness: 0.82 }), stoneDark = new THREE.MeshStandardMaterial({ color: 0xa88a64, roughness: 0.9 }), marble = new THREE.MeshStandardMaterial({ color: 0xf1ebe0, roughness: 0.45 });
 const saffron = new THREE.MeshStandardMaterial({ color: 0xff8a1c, roughness: 0.7, side: THREE.DoubleSide }), wood = new THREE.MeshStandardMaterial({ color: 0x5b3a20, roughness: 0.8 }), boatPaint = new THREE.MeshStandardMaterial({ color: 0x2f6f9f, roughness: 0.6 });
-const FONT = "/fonts/NotoSansDevanagari-400.woff";
 const TOP = 1.6, STEPS = 8, STEP_D = 0.75; // promenade height, ghat steps toward the water
 
 /**
@@ -197,8 +196,8 @@ function ParmatGhat() {
     </group>; })}</group>
     {/* name board */}
     <group position={[0, TOP + 3.2, -STEPS * STEP_D - 9.8]}><mesh material={wood}><boxGeometry args={[7, 1.2, 0.15]} /></mesh>
-      <DreiText font={FONT} position={[0, 0.12, -0.09]} rotation={[0, Math.PI, 0]} fontSize={0.55} color="#ffe6a8" anchorX="center" anchorY="middle">परमट घाट</DreiText>
-      <DreiText font={FONT} position={[0, -0.36, -0.09]} rotation={[0, Math.PI, 0]} fontSize={0.22} color="#f1e3c2" anchorX="center" anchorY="middle">Parmat Ghat · गंगा मैया</DreiText></group>
+      <SignText position={[0, 0.12, -0.09]} rotation={[0, Math.PI, 0]} fontSize={0.55} color="#ffe6a8" anchorX="center" anchorY="middle">परमट घाट</SignText>
+      <SignText position={[0, -0.36, -0.09]} rotation={[0, Math.PI, 0]} fontSize={0.22} color="#f1e3c2" anchorX="center" anchorY="middle">Parmat Ghat · गंगा मैया</SignText></group>
   </group>;
 }
 
