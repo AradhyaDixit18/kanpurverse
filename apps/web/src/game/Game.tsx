@@ -37,7 +37,7 @@ import { CAMERA_NEAR } from "./layers";
 import { Dust } from "./Dust";
 import { Boundary } from "./Boundary";
 import { OsmCity, useGeo } from "./OsmCity";
-import { Environment } from "@react-three/drei";
+import { SkyLight } from "./ProceduralIbl";
 import * as THREE from "three";
 import { bindInput } from "./input";
 import { useStore, useGraphics, graphicsNow } from "../state/store";
@@ -59,6 +59,7 @@ function RendererSettings() {
   return null;
 }
 
+export { prepareWorld } from "./prepare";
 export function World() { const geo = useGeo(); return geo ? <OsmCity geo={geo} /> : <><City /><Railway /></>; }
 function CameraFar() { const far = useGraphics().cameraFar; const { camera } = useThree(); useEffect(() => { (camera as THREE.PerspectiveCamera).far = far; camera.updateProjectionMatrix(); }, [far, camera]); return null; }
 /** Adaptive resolution: steps the render DPR down when frame time stays above ~19 ms and back up when it recovers. */
@@ -80,7 +81,8 @@ function AdaptiveResolution() {
     else if (a.cleanFor >= 10 && cur.current < max - 0.01) { cur.current = Math.min(max, cur.current + 0.1); a.lastChange = now; a.cleanFor = 0; setDpr(cur.current); useStore.getState().set({ renderScale: cur.current }); } });
   return null;
 }
-function Ibl() { const period = useStore(s => { const h = s.worldTime * 24; return h < 5.5 || h > 19.5 ? "night" : h < 7.5 || h > 17 ? "sunset" : "day"; }); const ibl = useGraphics().ibl; if (!ibl) return null; const file = period === "night" ? "/hdr/moonless_golf.hdr" : period === "sunset" ? "/hdr/venice_sunset.hdr" : "/hdr/kloofendal_48d_partly_cloudy_puresky.hdr"; return <Boundary name="ibl"><Suspense fallback={null}><Environment key={file} files={file} background={false} environmentIntensity={period === "night" ? 0.25 : 0.6} /></Suspense></Boundary>; }
+/** Sky light and reflections for the current part of the day, computed in code. */
+function Ibl() { const period = useStore(s => { const h = s.worldTime * 24; return h < 5.5 || h > 19.5 ? "night" : h < 7.5 || h > 17 ? "sunset" : "day"; }); return useGraphics().ibl ? <Boundary name="ibl"><SkyLight period={period} /></Boundary> : null; }
 
 export function Game({ qaScenario }: { qaScenario?: "vehicles" } = {}) {
   const qa = process.env.NODE_ENV === "development" && qaScenario === "vehicles";
