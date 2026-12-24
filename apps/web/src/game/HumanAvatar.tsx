@@ -140,7 +140,7 @@ export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: O
   const weave: Weave = protagonist ? (top === "jacket" ? (pt?.color === 0x2a2220 ? "leather" : "denim") : top === "tee" ? "knit" : top === "kurti" ? "print" : "plain") : kit?.weave ?? (top === "jacket" ? "leather" : "plain");
   const saree = legs === "saree";
   wear(topGeometry(top, f, detail), cloth(saree ? kit?.dupatta ?? 0x5a1f2e : topColour, saree ? "plain" : weave));
-  wear(bottomGeometry(legs, detail), cloth(saree ? topColour : legColour, saree ? "silk" : legs === "jeans" && !kit?.uniform ? "denim" : legs === "leggings" ? "knit" : "plain"));
+  wear(bottomGeometry(legs, f, detail), cloth(saree ? topColour : legColour, saree ? "silk" : legs === "jeans" && !kit?.uniform ? "denim" : legs === "leggings" ? "knit" : "plain"));
   const shoes: ShoeCut = ps?.cut === "boots" ? "boots" : ps?.cut === "juttis" || (!protagonist && (f || top === "kurta")) ? "juttis" : "std"; wear(shoeGeometry(shoes, detail), cloth(shoeColour, "leather"));
   if (saree) wear(bandGeometry("pallu", "blouse", f, detail), cloth(topColour, "silk")); else if (kit && kit.dupatta !== null && top === "kurti") wear(bandGeometry("dupatta", top, f, detail), cloth(kit.dupatta, "plain"));
   if (top === "tucked") wear(bandGeometry("belt", top, f, detail), cloth(0x1b1511, "leather"));
