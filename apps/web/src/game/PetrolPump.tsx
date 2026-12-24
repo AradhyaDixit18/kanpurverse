@@ -8,7 +8,7 @@
 import { Suspense, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { RigidBody, CuboidCollider } from "@react-three/rapier";
-import { Text } from "@react-three/drei";
+import { SignText as Text } from "./SignText";
 import * as THREE from "three";
 import { PETROL_PUMP } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
