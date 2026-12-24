@@ -67,7 +67,7 @@ export function makeBones() {
 
 // ---- the figure as a distance field ----
 const TORSO_M: Section[] = [[0.79, 0, -0.004, 0.035, 0.04], [0.83, 0, -0.008, 0.1, 0.078], [0.88, 0, -0.012, 0.15, 0.106], [0.95, 0, -0.014, 0.166, 0.118], [1.02, 0, -0.006, 0.157, 0.108], [1.1, 0, 0, 0.147, 0.1], [1.2, 0, 0, 0.156, 0.107], [1.31, 0, -0.002, 0.168, 0.115], [1.39, 0, -0.01, 0.16, 0.1], [1.445, 0, -0.018, 0.112, 0.078], [1.485, 0, -0.02, 0.07, 0.064], [1.53, 0, -0.016, 0.056, 0.057], [1.6, 0, -0.006, 0.053, 0.055], [1.66, 0, 0, 0.04, 0.045]];
-const TORSO_F: Section[] = [[0.79, 0, -0.004, 0.035, 0.04], [0.83, 0, -0.008, 0.105, 0.08], [0.88, 0, -0.014, 0.157, 0.108], [0.95, 0, -0.016, 0.173, 0.12], [1.02, 0, -0.008, 0.151, 0.104], [1.1, 0, 0, 0.125, 0.088], [1.2, 0, 0, 0.132, 0.094], [1.31, 0, 0, 0.146, 0.102], [1.39, 0, -0.01, 0.138, 0.088], [1.445, 0, -0.018, 0.094, 0.066], [1.485, 0, -0.02, 0.058, 0.053], [1.53, 0, -0.016, 0.046, 0.048], [1.6, 0, -0.006, 0.044, 0.047], [1.66, 0, 0, 0.034, 0.038]];
+const TORSO_F: Section[] = [[0.79, 0, -0.004, 0.035, 0.04], [0.83, 0, -0.008, 0.105, 0.08], [0.88, 0, -0.014, 0.157, 0.108], [0.95, 0, -0.016, 0.173, 0.12], [1.02, 0, -0.008, 0.151, 0.104], [1.1, 0, 0, 0.125, 0.088], [1.2, 0, 0, 0.132, 0.094], [1.31, 0, 0, 0.146, 0.102], [1.39, 0, -0.01, 0.138, 0.088], [1.445, 0, -0.018, 0.094, 0.066], [1.485, 0, -0.02, 0.058, 0.053], [1.53, 0, -0.016, 0.0435, 0.0455], [1.6, 0, -0.006, 0.0415, 0.0445], [1.66, 0, 0, 0.034, 0.038]];
 const LEG: Section[] = [[0.06, 0.087, -0.012, 0.033, 0.042], [0.16, 0.087, -0.014, 0.034, 0.041], [0.3, 0.088, -0.018, 0.047, 0.055], [0.4, 0.089, -0.016, 0.053, 0.06], [0.51, 0.09, 0, 0.053, 0.059], [0.66, 0.092, 0.002, 0.067, 0.073], [0.8, 0.094, 0, 0.081, 0.087], [0.88, 0.094, -0.002, 0.084, 0.092], [0.96, 0.088, -0.002, 0.068, 0.08], [1.02, 0.078, 0, 0.042, 0.054], [1.06, 0.07, 0, 0.015, 0.02]];
 const ARM: Section[] = [[-0.055, 0, 0, 0.018, 0.018], [-0.025, 0, 0, 0.044, 0.046], [0.025, 0.002, 0, 0.055, 0.057], [0.1, 0, 0, 0.048, 0.05], [0.2, 0, 0, 0.041, 0.043], [0.28, 0, 0, 0.037, 0.039], [0.34, 0, 0, 0.039, 0.041], [0.44, 0, 0, 0.03, 0.033], [0.53, 0, 0, 0.021, 0.027], [0.56, 0, 0, 0.018, 0.024]];
 /** Position along the arm (t) and across it (u, towards the back of the hand) for a point on either side. */
@@ -80,27 +80,27 @@ function handField(t: number, u: number, z: number) {
   return smin(d, rod(t, u, z, [0.555, -0.002, 0.03], [0.622, -0.014, 0.066], 0.0125, 0.0088), 0.012);
 }
 /** Skull, cheeks and jaw without features: hair is grown as an offset of this shape. */
-export const skull = (ax: number, y: number, z: number, f: boolean) => smin(smin(egg(ax, y, z, 0, 1.713, -0.014, 0.0755, 0.0895, 0.0955), egg(ax, y, z, 0, 1.67, 0.013, f ? 0.062 : 0.0655, 0.072, 0.072), 0.03), egg(ax, y, z, 0, 1.624, 0.027, f ? 0.045 : 0.051, 0.046, f ? 0.05 : 0.054), 0.03);
+export const skull = (ax: number, y: number, z: number, f: boolean) => smin(smin(egg(ax, y, z, 0, 1.713, -0.014, 0.0755, 0.0895, 0.0955), egg(ax, y, z, 0, 1.67, 0.013, f ? 0.062 : 0.0655, 0.072, 0.072), 0.03), egg(ax, y, z, 0, 1.624, 0.027, f ? 0.0415 : 0.051, 0.046, f ? 0.0485 : 0.054), 0.03);
 /** Eyeball centre, and the lens-shaped opening between the lids (two overlapping circles, outer corner slightly raised). */
 const EYE: V3 = [0.0315, 1.6864, 0.0612];
-const almond = (ax: number, y: number) => { const dx = ax - EYE[0], dy = y - EYE[1] - dx * 0.1; return Math.sqrt(dx * dx + (Math.abs(dy) + 0.0163) ** 2) - 0.0215; };
-const lipField = (ax: number, y: number, z: number, f: boolean) => { const k = f ? 1.12 : 1; return Math.min(rod(ax, y, z, [0, 1.627, 0.0858], [0.0095, 1.6284, 0.0842], 0.0042 * k, 0.004 * k), rod(ax, y, z, [0.0095, 1.6284, 0.0842], [0.0228, 1.6228, 0.0738], 0.004 * k, 0.0016), rod(ax, y, z, [0, 1.6168, 0.0848], [0.021, 1.6212, 0.0744], 0.0056 * k, 0.0018)); };
+const almond = (ax: number, y: number, f: boolean) => { const dx = ax - EYE[0], dy = y - EYE[1] - dx * 0.1; return Math.sqrt(dx * dx + (Math.abs(dy) + (f ? 0.0157 : 0.0163)) ** 2) - 0.0215; };
+const lipField = (ax: number, y: number, z: number, f: boolean) => { const k = f ? 1.08 : 1; return Math.min(rod(ax, y, z, [0, 1.6272, 0.0846], [0.0095, 1.6285, 0.0832], 0.004 * k, 0.0038 * k), rod(ax, y, z, [0.0095, 1.6285, 0.0832], [0.0225, 1.6242, 0.0738], 0.0038 * k, 0.0014), rod(ax, y, z, [0, 1.617, 0.0838], [0.021, 1.6232, 0.0742], 0.0054 * k, 0.0014)); };
 /** Height of the line where the lips meet. */
-const mouthLine = (ax: number) => 1.6221 + 0.0009 * Math.sin(ax * 260);
+const mouthLine = (ax: number) => 1.6219 + 0.085 * ax;
 const nostril = (ax: number, y: number, z: number) => egg(ax, y, z, 0.0056, 1.6468, 0.0975, 0.0032, 0.0035, 0.0055);
 export function headField(ax: number, y: number, z: number, f: boolean) {
   let d = smin(skull(ax, y, z, f), ball(ax, y, z, 0, 1.5925, 0.066, f ? 0.0155 : 0.02), 0.028);
   if (!f) d = smin(d, ball(ax, y, z, 0.045, 1.624, 0.012, 0.0165), 0.028);
   d = smin(d, ball(ax, y, z, 0.0405, 1.664, 0.0515, 0.0205), 0.028);
-  d = smin(d, rod(ax, y, z, [0.011, 1.7035, 0.0765], [0.047, 1.7025, 0.0615], f ? 0.0068 : 0.0095, f ? 0.006 : 0.0085), 0.018);
+  d = smin(d, rod(ax, y, z, [0.011, 1.7035, 0.0765], [0.05, 1.7005, 0.056], f ? 0.0066 : 0.0095, f ? 0.0062 : 0.0088), 0.026);
   d = smax(d, -ball(ax, y, z, 0.0325, 1.6875, 0.0995, 0.0245), 0.014);
   d = smin(d, ball(ax, y, z, EYE[0], EYE[1], EYE[2], 0.0139), 0.006);
-  d = smax(d, -Math.max(almond(ax, y), 0.05 - z), 0.0016);
+  d = smax(d, -Math.max(almond(ax, y, f), 0.05 - z), 0.0016);
   d = smin(d, rod(ax, y, z, [0, 1.695, 0.0785], [0, 1.662, 0.0965], 0.0062, 0.0082), 0.012);
   d = smin(d, ball(ax, y, z, 0, 1.6565, f ? 0.0985 : 0.1005, f ? 0.0092 : 0.0108), 0.01);
   d = smin(d, ball(ax, y, z, f ? 0.0092 : 0.0108, 1.6525, 0.0915, f ? 0.0062 : 0.0074), 0.006);
   d = smax(d, -nostril(ax, y, z), 0.002);
-  d = smin(d, rod(ax, y, z, [0, 1.6221, 0.0838], [0.0215, 1.6222, 0.0736], 0.0036, 0.002), 0.005);
+  d = smin(d, rod(ax, y, z, [0, 1.622, 0.0832], [0.0215, 1.6236, 0.0738], 0.0036, 0.0018), 0.005);
   d = smin(d, lipField(ax, y, z, f), 0.0055);
   const ez = z + 0.012 + (y - 1.678) * 0.28, ear = smax(egg(ax, y, ez, 0.0755, 1.678, 0, 0.0085, 0.0275, 0.0165), -egg(ax, y, ez, 0.0845, 1.681, 0.004, 0.0068, 0.0165, 0.008), 0.004);
   return smin(d, ear, 0.008);
@@ -211,7 +211,7 @@ function skinPaint(f: boolean): Paint {
     if (y > 1.55 && z > 0.02) {
       out.lerp(BLUSH, 0.35 * (1 - ease(0.008, 0.032, ball(ax, y, z, 0.041, 1.655, 0.062, 0))));
       if (!f) out.lerp(STUBBLE, 0.4 * (1 - ease(1.628, 1.655, y)) * ease(1.575, 1.595, y));
-      const rim = almond(ax, y), above = y - EYE[1] - (ax - EYE[0]) * 0.1 > 0;
+      const rim = almond(ax, y, f), above = y - EYE[1] - (ax - EYE[0]) * 0.1 > 0;
       if (z > 0.045 && rim < 0.006) out.lerp(LASH, (1 - ease(0.0002, above ? 0.0034 : 0.0022, Math.abs(rim))) * (above ? (f ? 0.92 : 0.75) : f ? 0.5 : 0.3));
       out.lerp(LIP, (1 - ease(-0.0004, 0.0018, lipField(ax, y, z, f))) * (f ? 0.8 : 0.5)); if (z > 0.06 && ax < 0.024) out.lerp(DARK, 0.6 * (1 - ease(0.0004, 0.0021, Math.abs(y - mouthLine(ax))))); out.lerp(DARK, 1 - ease(0.0002, 0.0022, nostril(ax, y, z)));
     }
@@ -248,20 +248,20 @@ function browsGeometry(f: boolean) {
 /** Lowest point hair grows from, by how far forward the point is: high on the forehead, above the ears, down to the nape. */
 const hairline = (z: number) => 1.618 + 0.078 * ease(-0.085, -0.035, z) + 0.05 * ease(0.004, 0.05, z);
 /** Thickness of hair: under the skin below the hairline, thin at it, full a few centimetres above, so there is no helmet edge. */
-const grown = (x: number, y: number, z: number, full: number) => { const a = y - hairline(z) - 0.007 * ease(0.004, 0.03, Math.abs(x)) * ease(0.03, 0.055, z); return full * ease(0, 0.05, a) - 0.005 * (1 - ease(-0.004, 0.012, a)); };
+const grown = (x: number, y: number, z: number, full: number, f = false) => { const a = y - hairline(z) + (f ? 0.005 : -0.007 * ease(0.004, 0.03, Math.abs(x)) * ease(0.03, 0.055, z)); return full * ease(0, 0.05, a) - 0.005 * (1 - ease(-0.004, 0.012, a)); };
 const groove = (x: number, y: number, at: number, depth: number) => depth * Math.exp(-(((x - at) / 0.0065) ** 2)) * ease(1.745, 1.78, y);
 const HAIR_FALL: Section[] = [[1.33, 0, -0.15, 0.07, 0.012], [1.42, 0, -0.145, 0.088, 0.02], [1.52, 0, -0.105, 0.094, 0.034], [1.6, 0, -0.066, 0.092, 0.05], [1.68, 0, -0.046, 0.089, 0.06], [1.745, 0, -0.036, 0.07, 0.056], [1.775, 0, -0.03, 0.03, 0.03]];
 const beardMask = (ax: number, y: number, z: number) => ease(-0.004, 0.01, 1.63 + 0.05 * ease(0.045, 0.06, ax) - y) * ease(0.0095, 0.014, Math.sqrt((ax * 0.6) ** 2 + (y - 1.6225) ** 2)) * ease(-0.02, 0, z) * ease(1.572, 1.584, y);
 const tacheMask = (ax: number, y: number, z: number) => ease(1.6285, 1.6315, y) * (1 - ease(1.6385, 1.6425, y + ax * 0.12)) * (1 - ease(0.024, 0.031, ax)) * ease(0.05, 0.06, z);
 export interface HairStyle { field: Sdf; min: V3; max: V3; cell?: number; keep: (x: number, y: number, z: number) => boolean }
-const outside = (f: boolean) => (x: number, y: number, z: number) => (z < 0.03 || y > hairline(z) - 0.004) && headField(Math.abs(x), y, z, f) > -0.0035;
+const outside = (f: boolean) => (x: number, y: number, z: number) => (z < 0.03 || y > hairline(z) - 0.009) && headField(Math.abs(x), y, z, f) > -0.0035;
 export const HAIR_STYLES: Record<string, HairStyle> = {
   Hair_Buzzed: { field: (x, y, z) => skull(Math.abs(x), y, z, false) - grown(x, y, z, 0.0055), min: [-0.1, 1.6, -0.13], max: [0.1, 1.83, 0.11], keep: outside(false) },
   Hair_SimpleParted: { field: (x, y, z) => skull(Math.abs(x), y, z, false) - grown(x, y, z, 0.0105 + 0.014 * ease(1.715, 1.785, y) + 0.004 * ease(0, 0.06, z) * ease(1.745, 1.775, y) + 0.004 * ease(-0.03, 0.05, x)) + groove(x, y, -0.03, 0.008), min: [-0.115, 1.59, -0.145], max: [0.115, 1.86, 0.13], keep: outside(false) },
-  Hair_Long: { field: (x, y, z) => smin(skull(Math.abs(x), y, z, true) - grown(x, y, z, 0.0125) + groove(x, y, 0, 0.007), loft(HAIR_FALL, x, y, z), 0.018), min: [-0.125, 1.31, -0.2], max: [0.125, 1.84, 0.12], keep: outside(true) },
-  Hair_Buns: { field: (x, y, z) => smin(skull(Math.abs(x), y, z, true) - grown(x, y, z, 0.0085) + groove(x, y, 0, 0.005), ball(x, y, z, 0, 1.712, -0.132, 0.036), 0.014), min: [-0.11, 1.59, -0.19], max: [0.11, 1.84, 0.12], keep: outside(true) },
-  Hair_Beard: { field: (x, y, z) => { const ax = Math.abs(x); return headField(ax, y, z, false) - (0.0062 * beardMask(ax, y, z) - 0.0028); }, min: [-0.09, 1.56, -0.03], max: [0.09, 1.7, 0.12], cell: 0.0055, keep: (x, y, z) => beardMask(Math.abs(x), y, z) > 0.3 },
-  Hair_Moustache: { field: (x, y, z) => { const ax = Math.abs(x); return headField(ax, y, z, false) - (0.0052 * tacheMask(ax, y, z) - 0.0018); }, min: [-0.04, 1.615, 0.05], max: [0.04, 1.655, 0.115], cell: 0.0034, keep: (x, y, z) => tacheMask(Math.abs(x), y, z) > 0.25 },
+  Hair_Long: { field: (x, y, z) => smin(skull(Math.abs(x), y, z, true) - grown(x, y, z, 0.0125, true) + groove(x, y, 0, 0.007), loft(HAIR_FALL, x, y, z), 0.018), min: [-0.125, 1.31, -0.2], max: [0.125, 1.84, 0.12], keep: outside(true) },
+  Hair_Buns: { field: (x, y, z) => smin(skull(Math.abs(x), y, z, true) - grown(x, y, z, 0.0105, true) + groove(x, y, 0, 0.005), ball(x, y, z, 0, 1.712, -0.132, 0.036), 0.014), min: [-0.11, 1.59, -0.19], max: [0.11, 1.84, 0.12], keep: outside(true) },
+  Hair_Beard: { field: (x, y, z) => { const ax = Math.abs(x); return headField(ax, y, z, false) - (0.0062 * beardMask(ax, y, z) - 0.0028); }, min: [-0.09, 1.56, -0.03], max: [0.09, 1.7, 0.12], cell: 0.0055, keep: (x, y, z) => beardMask(Math.abs(x), y, z) > 0.06 },
+  Hair_Moustache: { field: (x, y, z) => { const ax = Math.abs(x); return headField(ax, y, z, false) - (0.0052 * tacheMask(ax, y, z) - 0.0018); }, min: [-0.04, 1.615, 0.05], max: [0.04, 1.655, 0.115], cell: 0.0034, keep: (x, y, z) => tacheMask(Math.abs(x), y, z) > 0.05 },
 };
 const hairWeights: Weights = (_x, y, z) => { const tail = z < -0.05 ? 1 - ease(1.45, 1.6, y) : 0; if (tail <= 0.001) return [[BONE.Head, 1]]; return tail > 0.5 ? [[BONE.spine_03, tail], [BONE.Head, 1 - tail]] : [[BONE.Head, 1 - tail], [BONE.spine_03, tail]]; };
 let strandTextures: { map: THREE.DataTexture; normalMap: THREE.DataTexture } | null = null;
@@ -319,11 +319,11 @@ export function footPath(g: Gait, phase: number) {
 }
 function gaitPose(g: Gait, k: number): Pose {
   const lift = -g.drop + g.bob * Math.cos(4 * PI * (k - g.stance / 2)), leg = (ph: number) => { const f = footPath(g, ph); return legFor(f.y - (HIP_Y + lift), f.z, f.pitch); }, l = leg(k), r = leg(k + 0.5), c = Math.cos(2 * PI * k), s = Math.sin(2 * PI * k), run = g.elbow > 1;
-  return { lift, tilt: [g.lean * 0.4, -0.09 * c, (run ? 0.03 : 0.045) * s], spine: [g.lean * 0.6, 0.17 * c, (run ? -0.03 : -0.05) * s], head: [-g.lean * 0.7, -0.07 * c, 0], armL: [-g.arm * c + (run ? 0.1 : 0.04), 0.09, 0.14], armR: [g.arm * c + (run ? 0.1 : 0.04), 0.09, 0.14], elbowL: g.elbow - 0.16 * c, elbowR: g.elbow + 0.16 * c, hipL: l.hip + g.lean * 0.4, kneeL: l.knee, footL: l.foot, hipR: r.hip + g.lean * 0.4, kneeR: r.knee, footR: r.foot, grip: run ? 0.95 : 0.42 };
+  return { lift, tilt: [g.lean * 0.4, -0.09 * c, (run ? 0.03 : 0.045) * s], spine: [g.lean * 0.6, 0.17 * c, (run ? -0.03 : -0.05) * s], head: [-g.lean * 0.7, -0.07 * c, 0], armL: [-g.arm * c + (run ? 0.1 : 0.04), 0.14, 0.14], armR: [g.arm * c + (run ? 0.1 : 0.04), 0.14, 0.14], elbowL: g.elbow - 0.16 * c, elbowR: g.elbow + 0.16 * c, hipL: l.hip + g.lean * 0.4, kneeL: l.knee, footL: l.foot, hipR: r.hip + g.lean * 0.4, kneeR: r.knee, footR: r.foot, grip: run ? 0.95 : 0.42 };
 }
 const wave = (k: number, n = 1, off = 0) => Math.sin(2 * PI * (k * n + off));
 const SEAT: Pose = { lift: -0.42, hipL: 1.5, hipR: 1.5, kneeL: 1.5, kneeR: 1.5, splay: 0.09 };
-const breathe = (k: number, extra: Pose = {}): Pose => ({ lift: -0.004, spine: [0.012 * wave(k), 0, 0], chest: [-0.02 * wave(k), 0, 0], head: [0.01 * wave(k, 1, 0.2), 0, 0], armL: [0.02 * wave(k), 0.1, 0.1], armR: [0.02 * wave(k), 0.1, 0.1], hipL: 0.04, kneeL: 0.08, footL: 0.04, hipR: 0.03, kneeR: 0.06, footR: 0.03, ...extra });
+const breathe = (k: number, extra: Pose = {}): Pose => ({ lift: -0.004, spine: [0.012 * wave(k), 0, 0], chest: [-0.02 * wave(k), 0, 0], head: [0.01 * wave(k, 1, 0.2), 0, 0], armL: [0.02 * wave(k), 0.17, 0.12], armR: [0.02 * wave(k), 0.17, 0.12], hipL: 0.04, kneeL: 0.08, footL: 0.04, hipR: 0.03, kneeR: 0.06, footR: 0.03, ...extra });
 const CLIPS: Record<string, [number, (k: number) => Pose]> = {
   Idle_Loop: [4, k => breathe(k)],
   Idle_Talking_Loop: [3.2, k => breathe(k, { armL: [0.35 + 0.12 * wave(k, 2), 0.16, 0.5], elbowL: 1.25 + 0.3 * wave(k, 3), armR: [0.4 + 0.15 * wave(k, 2, 0.3), 0.18, 0.4], elbowR: 1.35 + 0.35 * wave(k, 2, 0.55), head: [0.05 * wave(k, 2), 0.12 * wave(k), 0.03 * wave(k, 3)], grip: 0.2 })],
