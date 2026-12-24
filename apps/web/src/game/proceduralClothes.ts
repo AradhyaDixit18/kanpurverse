@@ -85,7 +85,7 @@ export const TOP_CUTS: Record<TopCut, TopSpec> = {
   tee: { hem: 0.87, cuff: 0.2, loose: 0.002, neck: 0.077, dip: 0.012, collar: "none", placket: 0, skirt: false },
   shirt: { hem: 0.85, cuff: 0.225, loose: 0.006, neck: 0.072, dip: 0.014, collar: "leaf", placket: 0.875, skirt: false },
   fullshirt: { hem: 0.85, cuff: 0.525, loose: 0.006, neck: 0.072, dip: 0.014, collar: "leaf", placket: 0.875, skirt: false },
-  tucked: { hem: 1.005, cuff: 0.225, loose: 0.002, neck: 0.072, dip: 0.014, collar: "leaf", placket: 1.03, skirt: false },
+  tucked: { hem: 1.005, cuff: 0.225, loose: -0.014, neck: 0.072, dip: 0.014, collar: "leaf", placket: 1.03, skirt: false },
   kurta: { hem: 0.55, cuff: 0.525, loose: 0.012, neck: 0.07, dip: 0.004, collar: "band", placket: 1.22, skirt: true },
   kurti: { hem: 0.6, cuff: 0.36, loose: 0.003, neck: 0.076, dip: 0.022, collar: "none", placket: 1.27, skirt: true },
   jacket: { hem: 0.92, cuff: 0.535, loose: 0.018, neck: 0.076, dip: 0.02, collar: "leaf", placket: 0.94, skirt: false },
@@ -101,10 +101,12 @@ function bodice(f: boolean, loose: number, skirt: boolean, clear = CLEAR): Sdf {
     return smin(d - folds(x, y, z), skin(x, y, z) - clear, 0.012);
   };
 }
+/** On the arm rather than on the side of the body or a wide skirt. */
+const onArm = (ax: number, y: number) => ax > 0.2 && armU(ax, y) > -0.115;
 const neckHole = (x: number, y: number, z: number, r: number, dip: number) => y > 1.36 ? r + dip * ease(0.01, 0.075, z) * (1 - ease(0.03, 0.09, Math.abs(x))) - Math.sqrt(x * x + (z + 0.018) ** 2) : -1;
 function makeTop(cut: TopCut, f: boolean, detail: number) {
   const s = TOP_CUTS[cut], outer = bodice(f, s.loose, s.skirt), slim = f ? 0.85 : 1, weights = s.skirt ? skirtWeights : weigh, parts: THREE.BufferGeometry[] = [];
-  const limit: Sdf = (x, y, z) => { const ax = Math.abs(x); return Math.max(s.hem - y, y - 1.56, neckHole(x, y, z, s.neck * (f ? 0.92 : 1), s.dip), ax > 0.2 ? armT(ax, y) - s.cuff : -1); };
+  const limit: Sdf = (x, y, z) => { const ax = Math.abs(x); return Math.max(s.hem - y, y - 1.56, neckHole(x, y, z, s.neck * (f ? 0.92 : 1), s.dip), onArm(ax, y) ? armT(ax, y) - s.cuff : -1); };
   const reach = 0.165 + s.cuff * 0.7072 + 0.085;
   parts.push(toGeometry(sheet(outer, limit, [-reach, s.hem - 0.03, -0.25], [reach, 1.58, 0.25], 0.0135 / detail), shaded((x, y, z) => folds(x, y, z) + (Math.abs(x) > 0.2 ? crush(armT(Math.abs(x), y), z) : 0)), weights, clothUv));
   if (s.collar !== "none") {
@@ -119,6 +121,18 @@ function makeTop(cut: TopCut, f: boolean, detail: number) {
     if (cut !== "jacket") { const dots: Patch = { pos: [], nor: [], idx: [] }; for (let y = open - 0.03; y > s.placket + 0.02; y -= cut === "kurti" ? 0.035 : 0.085) { const z = frontZ(outer, 0, y) + 0.0045, b = dots.pos.length / 3; dots.pos.push(0, y, z + 0.001); dots.nor.push(0, 0, 1); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; dots.pos.push(Math.cos(a) * 0.0058, y + Math.sin(a) * 0.0058, z - 0.002); dots.nor.push(Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0.7); dots.idx.push(b, b + 1 + k, b + 1 + (k + 1) % 8); } } if (dots.idx.length) parts.push(toGeometry(dots, flat(0.5), weights, clothUv)); }
   }
   return mergeGeometries(parts)!;
+}
+
+/**
+ * Where clothes hide the skin, a few centimetres inside every edge. That skin is not drawn at all, so it can never show
+ * through cloth however a person bends.
+ */
+export function hides(top: TopCut, f: boolean) {
+  const s = TOP_CUTS[top], edge = 0.03, neck = s.neck * (f ? 0.92 : 1);
+  return (x: number, y: number, z: number) => {
+    const ax = Math.abs(x), arm = onArm(ax, y); if (!arm && y > 0.2 && y < 1) return true;
+    return y > s.hem + edge && y < 1.56 && neckHole(x, y, z, neck, s.dip) < -edge && (!arm || armT(ax, y) < s.cuff - edge);
+  };
 }
 
 // ---- trousers, salwar, saree ----
@@ -149,7 +163,7 @@ function makeBand(kind: BandCut, cut: TopCut, f: boolean, detail: number) {
     // from the right hip across to the left shoulder, then loose down the back
     pallu: (x, y, z) => Math.min(Math.max(Math.abs(0.88 * x - 0.475 * y + 0.6246) - 0.078, -0.03 - z, 0.98 - y), Math.max(Math.abs(x - 0.095) - 0.085, 0.58 - y, z - 0.035)),
   };
-  const limit: Sdf = (x, y, z) => Math.max(limits[kind](x, y, z), y - 1.56, Math.abs(x) - 0.26, Math.abs(x) > 0.2 ? armT(Math.abs(x), y) - 0.06 : -1, kind === "belt" ? -1 : neckHole(x, y, z, 0.066, 0));
+  const limit: Sdf = (x, y, z) => Math.max(limits[kind](x, y, z), y - 1.56, Math.abs(x) - 0.26, onArm(Math.abs(x), y) ? armT(Math.abs(x), y) - 0.06 : -1, kind === "belt" ? -1 : neckHole(x, y, z, 0.066, 0));
   return toGeometry(sheet(outer, limit, [-0.29, 0.55, -0.28], [0.29, 1.6, 0.28], (kind === "pallu" || kind === "dupatta" ? 0.0125 : 0.0098) / detail), shaded(ripple), kind === "pallu" ? skirtWeights : weigh, clothUv);
 }
 
