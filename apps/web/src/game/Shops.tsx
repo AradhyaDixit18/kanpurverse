@@ -8,7 +8,7 @@
 import { useMemo, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { RigidBody, CuboidCollider } from "@react-three/rapier";
-import { Text as DreiText } from "@react-three/drei";
+import { SignText as Text } from "./SignText";
 import * as THREE from "three";
 import { SHOPS, SHOP_SIZE, DEFAULT_APPEARANCE, type ShopSite, type Appearance } from "@kanpurverse/shared";
 import { Avatar } from "./Avatar";
@@ -17,8 +17,6 @@ import { useStore } from "../state/store";
 import { VehicleMesh } from "./Vehicles";
 import { nightFactor } from "./NightLights";
 
-const FONT = "/fonts/NotoSansDevanagari-400.woff";
-const Text = (props: React.ComponentProps<typeof DreiText>) => <DreiText font={FONT} {...props} />;
 const { w: W, d: D, h: H, door: DOOR } = SHOP_SIZE;
 const T = 0.25; // wall thickness
 
