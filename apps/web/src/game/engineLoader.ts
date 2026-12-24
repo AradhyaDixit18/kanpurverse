@@ -4,7 +4,10 @@ let pending: Promise<typeof import("./Game")> | undefined;
 export function loadGameEngine() {
   if (!pending) {
     useStore.getState().set({ loadProgress: 0 });
-    pending = import("./Game").then(module => { useStore.getState().set({ loadProgress: 100 }); return module; }).catch(error => { pending = undefined; throw error; });
+    pending = import("./Game").then(async module => {
+      const report = (fraction: number) => useStore.getState().set({ loadProgress: Math.round(25 + 75 * fraction) });
+      report(0); await module.prepareWorld(report); return module; // the city appears only when everything in it is built
+    }).catch(error => { pending = undefined; throw error; });
   }
   return pending;
 }
