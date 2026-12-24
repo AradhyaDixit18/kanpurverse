@@ -4,9 +4,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { RigidBody, CuboidCollider } from "@react-three/rapier";
-import { Text as DreiText } from "@react-three/drei";
-const FONT = "/fonts/NotoSansDevanagari-400.woff";
-const Text = (props: React.ComponentProps<typeof DreiText>) => <DreiText font={FONT} {...props} />;
+import { SignText as Text } from "./SignText";
 import { ROADS, LANDMARKS, generateBuildings, WORLD_SIZE, type Building } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 
