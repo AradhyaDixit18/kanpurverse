@@ -13,6 +13,17 @@ export function moveCharacter(body: RigidBody, controller: KinematicCharacterCon
   body.setNextKinematicTranslation(next);
   return { next, grounded: controller.computedGrounded() };
 }
+/** How hard a person can push off, stop, and steer in the air (m/s per second). */
+export const FOOTING = { push: 13, brake: 17, air: 3.5 } as const;
+/**
+ * One tick of momentum on foot. Velocity moves toward what the player asks for at a limited rate, so she takes a step to
+ * get going, a step or two to stop, swings wide when she turns at a run, and cannot change direction in mid-air.
+ */
+export function stepVelocity(vel: { x: number; z: number }, want: { x: number; z: number }, grounded: boolean, dt: number) {
+  const dx = want.x - vel.x, dz = want.z - vel.z, gap = Math.hypot(dx, dz); if (gap < 1e-6) return { x: want.x, z: want.z };
+  const rate = !grounded ? FOOTING.air : Math.hypot(want.x, want.z) < 0.05 ? FOOTING.brake : FOOTING.push, k = Math.min(1, rate * dt / gap);
+  return { x: vel.x + dx * k, z: vel.z + dz * k };
+}
 export function turnLean(deltaYaw: number, dt: number, speed: number) {
   return Math.max(-0.18, Math.min(0.18, -deltaYaw / Math.max(dt, 1e-6) * 0.04)) * Math.min(1, speed / 5);
 }
