@@ -261,6 +261,22 @@ h1, h2, h3 { margin: .2em 0 .5em; letter-spacing: -.01em; }
    room docks at the top so Kanupriya stays visible below it. */
 @media (max-width:760px){.shop-panel{inset:10px;padding:12px 14px}.shop-panel header{flex-wrap:wrap;gap:6px}.shop-panel h2{font-size:21px;line-height:1.15}.shop-greet{font-size:12.5px;margin:2px 0}.shop-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:10px}.shop-detail{max-height:38vh;overflow:auto}.shop-panel.fitting{inset:8px 8px auto 8px;width:auto;height:46vh}}
 
+/* Loading screen: a train runs toward the station name board (ui/LoadingTrain.tsx). */
+.ld { display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; } .ld > *:not(.skyline) { position: relative; z-index: 1; }
+.ld::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 40%, transparent 45%, #05060bcc 100%); pointer-events: none; }
+.ld-head { display: flex; flex-direction: column; align-items: center; gap: .7rem; padding-top: clamp(1.2rem, 6vh, 4rem); }
+.ld-scene { width: 100%; } .ld-board { position: relative; width: max-content; max-width: 92vw; margin: 0 auto; background: linear-gradient(#ffd21f, #f2b900); color: #14110a; border: 6px solid #14110a; border-radius: 7px; padding: .55rem 2.4rem .65rem; text-align: center; display: grid; box-shadow: 0 18px 46px #0009, inset 0 0 0 2px #fff6; }
+.ld-board::before, .ld-board::after { content: ""; position: absolute; top: 100%; width: 11px; height: 92px; background: linear-gradient(90deg, #14110a, #4a4538, #14110a); } .ld-board::before { left: 14%; } .ld-board::after { right: 14%; }
+.ld-board b { font-size: clamp(1.5rem, 4.6vw, 2.9rem); line-height: 1.15; font-weight: 900; } .ld-board b.en { font-size: clamp(.95rem, 2.6vw, 1.55rem); letter-spacing: .14em; } .ld-board small { font-size: clamp(.78rem, 2vw, .98rem); font-weight: 700; opacity: .82; font-variant-numeric: tabular-nums; }
+.ld-track { position: relative; height: clamp(120px, 21vw, 218px); margin-top: 18px; }
+.ld-bed { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: linear-gradient(#c9ced6 0 4px, #59606b 4px 6px, transparent 6px), repeating-linear-gradient(90deg, #6d655a 0 16px, #2a2622 16px 34px); background-size: 100% 100%, 34px 100%; animation: ld-roll .32s linear infinite; box-shadow: 0 -1px 0 #0008; }
+.ld-masts { position: absolute; left: 0; right: 0; bottom: 24px; top: 0; background: repeating-linear-gradient(90deg, #11131a 0 7px, transparent 7px 380px); -webkit-mask: linear-gradient(#000, #000); border-top: 2px solid #11131a; animation: ld-masts 1.9s linear infinite; opacity: .8; }
+.ld-train { position: absolute; bottom: 21px; height: calc(100% - 30px); width: auto; transform: translateX(-100%); overflow: visible; transition: left .7s cubic-bezier(.22, .7, .3, 1); filter: drop-shadow(0 6px 7px #0007); }
+.ld-wheel { transform-box: fill-box; transform-origin: center; animation: ld-spin .55s linear infinite; } .ld-beam { animation: ld-flicker 2.4s ease-in-out infinite; }
+.ld-foot { display: flex; flex-direction: column; align-items: center; gap: .6rem; padding: 1rem 1rem clamp(1.2rem, 5vh, 3rem); text-align: center; }
+@keyframes ld-spin { to { transform: rotate(360deg); } } @keyframes ld-roll { to { background-position: 0 0, -34px 0; } } @keyframes ld-masts { to { background-position: -380px 0; } } @keyframes ld-flicker { 50% { opacity: .78; } }
+@media (prefers-reduced-motion: reduce) { .ld-wheel, .ld-bed, .ld-masts, .ld-beam { animation: none; } }
+
 /* Minimal HUD: a single quiet line top-left instead of the old stats card. */
 .hud-stats{padding:.35em .7em!important;font-size:12px;line-height:1.3;background:rgba(10,14,14,.45)!important;border-left:2px solid #d4ac6599!important;box-shadow:none!important}.hud-mini{font-variant-numeric:tabular-nums;letter-spacing:.02em}.hud-hint,.hud-vehicle{animation:kvfade .4s ease-out}@keyframes kvfade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){.hud-hint,.hud-vehicle{animation:none}}
