@@ -6,6 +6,7 @@ import { RigidBody, CapsuleCollider, useRapier, useBeforePhysicsStep, type Rapie
 import * as THREE from "three";
 import { SPAWN_POINT, NPCS, LANDMARKS, MISSIONS, VEHICLE_SPECS, VEHICLE_INFO, vehicleSeatPose, vehicleLocalToWorld, vehicleYaw, STREET, type AnimState } from "@kanpurverse/shared";
 import { Avatar } from "./Avatar";
+import { locomotion } from "./HumanAvatar";
 import { input, pollKeys, once, consumeLook, consumeZoom, clearOnce, camYaw } from "./input";
 export { camYaw };
 import { useStore, tl } from "../state/store";
@@ -16,11 +17,12 @@ import { net, correction } from "../net/client";
 import { sfx } from "../audio/sfx";
 import { puff } from "./Dust";
 import { findClearVehicleExit } from "./vehicleExit";
-import { CHARACTER, createCharacterController, moveCharacter, turnLean, placeCharacter, cameraClampDistance, embeddedLift, EMBED_PROBE } from "./characterPhysics";
-import { npcPositions, vehicleRuntime, playerPhysicsTelemetry, drivenRender, vehicleTelemetry } from "./refs";
+import { CHARACTER, createCharacterController, moveCharacter, turnLean, placeCharacter, cameraClampDistance, embeddedLift, stepVelocity, EMBED_PROBE } from "./characterPhysics";
+import { npcPositions, vehicleRuntime, playerPhysicsTelemetry, drivenRender, vehicleTelemetry, playerMotion } from "./refs";
 import { stepBoom, newBoom, chaseTarget } from "./chaseCamera";
 
-const WALK = 3.2, RUN = 5.5, SPRINT = 8.5, JUMP_V = 6.5, GRAV = -18;
+/** Metres per second: a stroll (Alt or a light stick), out of breath, the normal jog, and a sprint. */
+const WALK = 1.7, TIRED = 3, RUN = 4.8, SPRINT = 7.8, JUMP_V = 6.2, GRAV = -18;
 import { playerPos as refPos, playerYaw, vehicleTelemetry as _vt } from "./refs";
 void _vt;
 /** Live player position as a Vector3 for 3D code; mirrored into refs.playerPos for UI code. */
@@ -86,13 +88,13 @@ export function Player() {
     let mx = 0, mz = 0; const fwd = paused ? 0 : input.fwd, right = paused ? 0 : input.right;
     if (fwd || right) { const len = Math.hypot(fwd, right) || 1; const f = fwd / len, r = right / len; const cy = camYaw.v; mx = -Math.sin(cy) * f + Math.cos(cy) * r; mz = -Math.cos(cy) * f - Math.sin(cy) * r; }
     const moving = !!(mx || mz); const st = stepStamina(runtime, input.sprint, moving, dt); runtime.stamina = st.stamina; runtime.exhausted = st.exhausted; runtime.sinceSprint = st.sinceSprint;
-    const speed = st.sprinting ? SPRINT : (Math.hypot(fwd, right) > 0.75 ? (runtime.exhausted ? WALK : RUN) : WALK);
+    const speed = st.sprinting ? SPRINT : (Math.hypot(fwd, right) > 0.75 ? (input.walk ? WALK : runtime.exhausted ? TIRED : RUN) : WALK);
     if (moving) { playerYaw.v = Math.atan2(mx, mz); emoteUntil.current = 0; }
     // gravity / jump
     if (grounded.current && once("Space") && !paused) { vy.current = JUMP_V; grounded.current = false; sfx.step(); }
     vy.current += GRAV * dt;
     // smooth acceleration/deceleration so starts, stops and turns don't snap
-    const k = 1 - Math.exp(-dt * (moving ? 9 : 14)); vel.current.x += (mx * speed - vel.current.x) * k; vel.current.z += (mz * speed - vel.current.z) * k;
+    const from = rb.translation(); vel.current = stepVelocity(vel.current, { x: mx * speed, z: mz * speed }, grounded.current, dt);
     const desired = { x: vel.current.x * dt, y: vy.current * dt, z: vel.current.z * dt };
     const impactVy = vy.current; const result = moveCharacter(rb, c, desired); const np = result.next;
     if (result.grounded && !grounded.current && impactVy < -FALL.safeSpeed) hurtPlayer(fallDamage(-impactVy), "fall");
@@ -104,6 +106,10 @@ export function Player() {
       const lifted = embeddedLift(feet, hit ? hit.timeOfImpact : null); if (lifted !== null) { np.y = lifted + CHARACTER.feetOffset; if (vy.current < 0) vy.current = 0; }
     }
     rb.setNextKinematicTranslation(np); playerPos.set(np.x, np.y - 0.95, np.z);
+    { // a wall takes the speed away, so she never runs on the spot
+      const gone = Math.hypot(np.x - from.x, np.z - from.z) / dt; playerMotion.speed = Math.min(gone, SPRINT * 1.1);
+      if (gone < Math.hypot(vel.current.x, vel.current.z) * 0.7) vel.current = { x: (np.x - from.x) / dt, z: (np.z - from.z) / dt };
+    }
     if (process.env.NODE_ENV === "development") {
       const col = rb.collider(0); const shape = col.shape as { halfHeight?: number; radius?: number };
       Object.assign(playerPhysicsTelemetry, { bodyY: np.y, colliderY: col.translation().y, halfHeight: shape.halfHeight, radius: shape.radius, grounded: grounded.current });
@@ -112,7 +118,7 @@ export function Player() {
     const now = performance.now();
     const movingVis = Math.hypot(vel.current.x, vel.current.z) > 0.4;
     if (consuming) anim.current = elapsed < 650 ? "packet" : elapsed < 1250 ? "openpacket" : "consume"; else if (spitting) anim.current = "spit"; else if (emoteUntil.current > now) { /* keep emote */ } else if (!grounded.current) anim.current = vy.current > 0 ? "jump" : "fall"; else if (movingVis) anim.current = st.sprinting && moving ? "sprint" : Math.hypot(vel.current.x, vel.current.z) > WALK + 0.5 ? "run" : "walk"; else anim.current = "idle";
-    if (moving && grounded.current) { stepT.current += dt * speed; if (stepT.current > 2.2) { stepT.current = 0; sfx.step(); if (speed >= RUN) puff(playerPos.x, playerPos.y, playerPos.z, speed === SPRINT ? 1 : 0.6); } }
+    if (moving && grounded.current) { stepT.current += dt * locomotion(playerMotion.speed).cadence * 2; if (stepT.current > 1) { stepT.current -= 1; sfx.step(); if (speed >= RUN) puff(playerPos.x, playerPos.y, playerPos.z, speed === SPRINT ? 1 : 0.6); } }
     if (grounded.current && !wasGrounded.current) { puff(playerPos.x, playerPos.y, playerPos.z, 1.4); sfx.step(); } wasGrounded.current = grounded.current;
     if (vis.current) { vis.current.position.copy(playerPos); const prev = vis.current.rotation.y; vis.current.rotation.y = lerpAngle(prev, playerYaw.v, 1 - Math.exp(-dt * 12)); let dyaw = vis.current.rotation.y - prev; while (dyaw > Math.PI) dyaw -= 2 * Math.PI; while (dyaw < -Math.PI) dyaw += 2 * Math.PI; vis.current.rotation.z = THREE.MathUtils.lerp(vis.current.rotation.z, turnLean(dyaw, dt, Math.hypot(vel.current.x, vel.current.z)), 1 - Math.exp(-dt * 12)); }
     const cam = camera as THREE.PerspectiveCamera; const wantFov = input.sprint && moving ? 68 : 60; if (Math.abs(cam.fov - wantFov) > 0.05) { cam.fov = THREE.MathUtils.lerp(cam.fov, wantFov, 1 - Math.exp(-dt * 4)); cam.updateProjectionMatrix(); }
@@ -217,7 +223,7 @@ export function Player() {
       <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[SPAWN_POINT[0], SPAWN_POINT[1] + 1, SPAWN_POINT[2]]} enabledRotations={[false, false, false]}>
         <CapsuleCollider args={[CHARACTER.halfHeight, CHARACTER.radius]} />
       </RigidBody>
-      <group ref={vis} visible={!inVehicle}><Avatar appearance={appearance} anim={animState} protagonist outfit={outfit} weapon={weapon} speed={animState === "sprint" ? SPRINT : animState === "run" ? RUN : animState === "walk" ? WALK : undefined} /></group>
+      <group ref={vis} visible={!inVehicle}><Avatar appearance={appearance} anim={animState} protagonist outfit={outfit} weapon={weapon} motion={playerMotion} /></group>
     </>
   );
 }
