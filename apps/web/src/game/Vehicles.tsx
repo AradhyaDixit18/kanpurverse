@@ -155,13 +155,14 @@ function VehicleOccupants({ vehicle }: { vehicle: VehicleSnapshot }) {
   return <>{(["driver", "passenger"] as const).map(seat => {
     const id = vehicle[seat], player = id ? players[id] : undefined; if (!player || !id) return null;
     const pose = vehicleSeatPose(vehicle.kind, seat);
-    return <SeatedOccupant key={id} id={id} self={id === selfId} seat={seat} pose={pose} appearance={player.appearance} />;
+    return <SeatedOccupant key={id} id={id} self={id === selfId} seat={seat} pose={pose} appearance={player.appearance} ride={TWO_WHEELERS.includes(vehicle.kind) || vehicle.kind === "cyclerickshaw" ? "bike" : "car"} />;
   })}</>;
 }
-function SeatedOccupant({ id, self, seat, pose, appearance }: { id: string; self: boolean; seat: "driver" | "passenger"; pose: ReturnType<typeof vehicleSeatPose>; appearance: import("@kanpurverse/shared").Appearance }) {
+function SeatedOccupant({ id, self, seat, pose, appearance, ride }: { id: string; self: boolean; seat: "driver" | "passenger"; pose: ReturnType<typeof vehicleSeatPose>; appearance: import("@kanpurverse/shared").Appearance; ride: import("./HumanAvatar").Ride }) {
+  const outfit = useStore(s => s.game.outfit);
   const group = useRef<THREE.Group>(null);
   useFrame(() => { if (group.current) group.current.visible = !self || camYaw.mode !== 3; });
-  return <group name={`occupant:${id}:${seat}`} ref={group} position={pose.p}><Avatar appearance={appearance} anim={seat === "driver" ? "drive" : "sit"} scale={pose.scale} protagonist={self} /></group>;
+  return <group name={`occupant:${id}:${seat}`} ref={group} position={pose.p}><Avatar appearance={appearance} anim={seat === "driver" ? "drive" : "sit"} scale={pose.scale} protagonist={self} outfit={self ? outfit : undefined} ride={ride} /></group>;
 }
 
 function kindEngine(kind: VehicleKind) { return kind === "erickshaw" ? "electric" : kind === "cruiser" ? "thump" : kind === "sportbike" ? "rev" : kind === "auto" ? "putt" : "std"; }
