@@ -3,6 +3,7 @@
  * network palette, what they carry and wear on the face. Pure and deterministic (tests/peopleKit.test.ts): the same seed
  * is always the same person, at every level of detail. Kits are local dressing only and never go over the network.
  */
+import type { BottomCut, TopCut, Weave } from "./proceduralClothes";
 export type Bag = "none" | "backpack" | "jhola" | "thaila";
 export type PersonRole = "pedestrian" | "shopkeeper" | "auto" | "cafe" | "police" | "guide" | "vendor";
 export interface PersonKit {
@@ -14,6 +15,8 @@ export interface PersonKit {
   /** Dupatta colour for women in a kurti, or null. */
   dupatta: number | null;
   uniform: "police" | "khaki" | null;
+  /** What the clothes are: shirt, kurta, kurti, saree blouse..., the lower garment, and the cloth of the top. */
+  cut: TopCut; legs: BottomCut; weave: Weave;
 }
 
 /** Shirts and kurtas seen on a Kanpur street: whites, checks-blue, creams, with a few strong colours. */
@@ -34,7 +37,11 @@ export function kitFor(seed: number, role: PersonRole, female: boolean): PersonK
   const bagRoll = r(7);
   const working = role !== "pedestrian";
   const bag: Bag = working ? "none" : bagRoll < 0.24 ? "backpack" : bagRoll < 0.4 ? "jhola" : bagRoll < 0.62 ? "thaila" : "none";
+  const style = r(15), saree = female && !working && style < 0.36, kurta = !female && !uniform && (role === "shopkeeper" || role === "cafe" ? style < 0.5 : style > 0.84);
+  const cut: TopCut = uniform ? "tucked" : female ? (saree ? "blouse" : "kurti") : kurta ? "kurta" : style < 0.36 ? "shirt" : style < 0.66 ? "fullshirt" : "tee";
   return {
+    cut, legs: uniform ? "jeans" : saree ? "saree" : female ? (r(16) < 0.55 ? "leggings" : r(16) < 0.82 ? "salwar" : "palazzo") : kurta ? "salwar" : "jeans",
+    weave: uniform ? "plain" : female ? (r(17) < 0.6 ? "print" : "plain") : cut === "tee" ? "knit" : kurta ? "plain" : r(17) < 0.34 ? "check" : r(17) < 0.55 ? "stripe" : "plain",
     height: (female ? 0.9 : 0.955) + r(1) * 0.11, build: 0.93 + r(2) * 0.17,
     top: uniform ? KHAKI.shirt : female ? pick(KURTIS, r(3)) : role === "shopkeeper" || role === "cafe" ? pick(SHIRTS, r(3) * 0.34) : pick(SHIRTS, r(3)),
     bottom: uniform ? KHAKI.trousers : female ? pick(LEGGINGS, r(4)) : pick(TROUSERS, r(4)),
