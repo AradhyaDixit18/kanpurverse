@@ -13,9 +13,6 @@ export default function Landing() {
         <p className="muted small">Works on desktop and phones with WebGL. Best in Brave, Chrome or Safari.</p>
       </header>
 
-      <section className="l-gallery" aria-label="Screenshots">
-        {[["03_mall_road_spawn", "The Mall Road at dusk — real OSM streets, chai stall, thela, Hindi shop boards"], ["07_level_crossing", "A real level crossing near Nayaganj: barriers, bell, keeper's cabin"], ["05_driving_erickshaw", "Driving an e-rickshaw past the auto stand"], ["08_kanpur_central", "Kanpur Central — stylised station building, bilingual boards, platforms behind"], ["06_nayaganj_tracks", "Tracks and shophouses at Nayaganj"], ["04_missions_log", "Missions log (J): 14 Kanpuriya missions"]].map(([f, cap]) => <figure key={f}><img src={`/screenshots/${f}.jpg`} alt={cap} loading="lazy" /><figcaption>{cap}</figcaption></figure>)}
-      </section>
 
       <section className="l-grid" id="how">
         <div className="l-card"><h3>असली कानपुर · Real Kanpur</h3><p>OpenStreetMap की असली सड़कें, रेलवे और 49 फाटक, कानपुर सेंट्रल, नाना राव पार्क, फूल बाग़ — {LANDMARKS.filter(l => l.kind !== "park").map(l => l.nameHi).slice(0, 5).join(", ")}। Streets © OpenStreetMap contributors.</p></div>
