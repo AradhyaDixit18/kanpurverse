@@ -16,7 +16,7 @@ import { item, type Appearance, type AnimState, type Outfit } from "@kanpurverse
 import { HAIR_COLORS, TOPS, BOTTOMS, SHOES } from "./avatarPalette";
 import type { PersonKit } from "./peopleKit";
 import { GAITS, humanBody, humanClips, humanHair } from "./proceduralHuman";
-import { bandGeometry, bottomGeometry, cloth, shoeGeometry, solid, topGeometry, type BottomCut, type ShoeCut, type TopCut, type Weave } from "./proceduralClothes";
+import { bandGeometry, bottomGeometry, cloth, hides, shoeGeometry, solid, topGeometry, type BottomCut, type ShoeCut, type TopCut, type Weave } from "./proceduralClothes";
 
 /** What a seated person is sitting on, which decides the driving pose. */
 export type Ride = "car" | "bike" | "boat";
@@ -111,6 +111,16 @@ const tints = new Map<string, THREE.MeshStandardMaterial>();
 const tinted = (key: string, base: THREE.Material, tint: (c: THREE.Color) => void) => { let m = tints.get(key); if (!m) { m = (base as THREE.MeshStandardMaterial).clone(); tint(m.color); tints.set(key, m); } return m; };
 const shapes = new Map<string, THREE.BufferGeometry>();
 const shape = (key: string, make: () => THREE.BufferGeometry) => { let g = shapes.get(key); if (!g) { g = make(); shapes.set(key, g); } return g; };
+/** The body without the skin its clothes hide: same vertices, fewer triangles. */
+function dressedBody(key: string, body: THREE.BufferGeometry, hidden: (x: number, y: number, z: number) => boolean) {
+  return shape("skin:" + key, () => {
+    const g = new THREE.BufferGeometry(), p = body.getAttribute("position"), index = body.getIndex()!, off = new Uint8Array(p.count), keep: number[] = [];
+    for (const [name, a] of Object.entries(body.attributes)) g.setAttribute(name, a);
+    for (let v = 0; v < p.count; v++) off[v] = hidden(p.getX(v), p.getY(v), p.getZ(v)) ? 1 : 0;
+    for (let i = 0; i < index.count; i += 3) { const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2); if (!(off[a] && off[b] && off[c])) keep.push(a, b, c); }
+    g.setIndex(keep); g.boundingSphere = body.boundingSphere; return g;
+  });
+}
 const at = (g: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0) => { if (rx) g.rotateX(rx); return g.translate(x, y, z); };
 const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0, rx = 0) => at(new THREE.BoxGeometry(w, h, d), x, y, z, rx);
 const frames = () => shape("frames", () => { const ring = (x: number) => { const g = new THREE.TorusGeometry(0.0225, 0.0016, 6, 22); g.scale(1, 0.84, 1); return g.translate(x, 0, 0); }; return mergeGeometries([ring(-0.0325), ring(0.0325), box(0.016, 0.0024, 0.0024, 0, 0.004, 0.001), box(0.0022, 0.0032, 0.095, -0.0585, 0.004, -0.046), box(0.0022, 0.0032, 0.095, 0.0585, 0.004, -0.046)])!; });
@@ -121,7 +131,7 @@ export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: O
   const body = root.getObjectByName("Body") as THREE.SkinnedMesh, eyes = root.getObjectByName("Eyes") as THREE.SkinnedMesh, brows = root.getObjectByName("Eyebrows") as THREE.SkinnedMesh, figure = body.parent!, skeleton = body.skeleton;
   body.material = tinted("skin" + app.skin, body.material as THREE.Material, c => c.setScalar(SKIN_SCALE[app.skin] ?? 1)); body.castShadow = true; body.receiveShadow = true;
   for (const m of [eyes, brows]) m.bind(skeleton, body.bindMatrix); // one skeleton to update, not three
-  const wear = (geo: THREE.BufferGeometry, mat: THREE.Material) => { const m = new THREE.SkinnedMesh(geo, mat); m.castShadow = protagonist; m.receiveShadow = true; m.frustumCulled = false; figure.add(m); m.bind(skeleton, body.bindMatrix); };
+  const wear = (geo: THREE.BufferGeometry, mat: THREE.Material, cast = protagonist) => { const m = new THREE.SkinnedMesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; figure.add(m); m.bind(skeleton, body.bindMatrix); };
   /** Fix something rigid to a bone, at a position given in the standing figure's own coordinates. */
   const attach = (bone: string, obj: THREE.Object3D, x: number, y: number, z: number) => { const i = skeleton.bones.findIndex(b => b.name === bone); if (i < 0) return; obj.position.set(x, y, z); obj.updateMatrix(); obj.matrix.premultiply(skeleton.boneInverses[i]).decompose(obj.position, obj.quaternion, obj.scale); skeleton.bones[i].add(obj); };
 
@@ -138,9 +148,9 @@ export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: O
   const legs: BottomCut = protagonist ? (pb?.cut === "palazzo" || pb?.cut === "cargo" ? pb.cut : "jeans") : kit?.legs ?? (f ? "leggings" : top === "kurta" ? "salwar" : "jeans");
   const topColour = pt?.color ?? (protagonist ? 0x1f6f78 : kit?.top ?? TOPS[app.top] ?? 0xc8102e), legColour = pb?.color ?? (protagonist ? 0x2b4f7e : kit?.bottom ?? BOTTOMS[app.bottom] ?? 0x1c1d22), shoeColour = ps?.color ?? (protagonist ? 0xf2f0ea : kit?.shoes ?? SHOES[app.shoes] ?? 0x111111);
   const weave: Weave = protagonist ? (top === "jacket" ? (pt?.color === 0x2a2220 ? "leather" : "denim") : top === "tee" ? "knit" : top === "kurti" ? "print" : "plain") : kit?.weave ?? (top === "jacket" ? "leather" : "plain");
-  const saree = legs === "saree";
-  wear(topGeometry(top, f, detail), cloth(saree ? kit?.dupatta ?? 0x5a1f2e : topColour, saree ? "plain" : weave));
-  wear(bottomGeometry(legs, f, detail), cloth(saree ? topColour : legColour, saree ? "silk" : legs === "jeans" && !kit?.uniform ? "denim" : legs === "leggings" ? "knit" : "plain"));
+  const saree = legs === "saree"; body.geometry = dressedBody([f, detail, top].join(), body.geometry, hides(top, f));
+  wear(topGeometry(top, f, detail), cloth(saree ? kit?.dupatta ?? 0x5a1f2e : topColour, saree ? "plain" : weave), true);
+  wear(bottomGeometry(legs, f, detail), cloth(saree ? topColour : legColour, saree ? "silk" : legs === "jeans" && !kit?.uniform ? "denim" : legs === "leggings" ? "knit" : "plain"), true);
   const shoes: ShoeCut = ps?.cut === "boots" ? "boots" : ps?.cut === "juttis" || (!protagonist && (f || top === "kurta")) ? "juttis" : "std"; wear(shoeGeometry(shoes, detail), cloth(shoeColour, "leather"));
   if (saree) wear(bandGeometry("pallu", "blouse", f, detail), cloth(topColour, "silk")); else if (kit && kit.dupatta !== null && top === "kurti") wear(bandGeometry("dupatta", top, f, detail), cloth(kit.dupatta, "plain"));
   if (top === "tucked") wear(bandGeometry("belt", top, f, detail), cloth(0x1b1511, "leather"));
