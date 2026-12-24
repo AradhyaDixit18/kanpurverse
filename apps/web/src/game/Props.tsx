@@ -6,14 +6,12 @@ import { StaticBatch } from "./StaticBatch";
 import { useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Text as DreiText } from "@react-three/drei";
+import { SignText as Text } from "./SignText";
 import { LANDMARKS, generateBuildings, SPAWN_POINT } from "@kanpurverse/shared";
 import { roadsNear, getRoads, segPoint, roadsVersion, onRoadsChange, getGeo } from "./roads";
 import { propSpotClear, poleSpotClear, PROP_RADIUS, streetPoles, streetStalls } from "./propPlacement";
 import { playerPos } from "./refs";
 import { useStore } from "../state/store";
-const FONT = "/fonts/NotoSansDevanagari-400.woff";
-const Text = (props: React.ComponentProps<typeof DreiText>) => <DreiText font={FONT} {...props} />;
 
 const ADS: [string, string, string][] = [["ठग्गू के लड्डू", "Thaggu ke Laddu", "#c8102e"], ["कानपुर का स्वाद", "Kanpur ka Swaad", "#f2b134"], ["मोबाइल रिचार्ज", "Mobile Recharge", "#3d8bff"], ["बिग सेल 50% OFF", "Big Sale 50% OFF", "#7b2cbf"], ["Green Park Match", "Green Park Match", "#2e8b57"], ["नई सिम सिर्फ़ ₹99", "New SIM just ₹99", "#ff5a3c"], ["पान भंडार", "Paan Bhandar", "#1a3c8c"], ["चाय ₹10", "Chai ₹10", "#8b4513"]];
 const seeded = (seed: number) => { let s = seed; return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; };
