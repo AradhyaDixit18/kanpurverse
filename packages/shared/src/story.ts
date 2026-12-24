@@ -216,8 +216,8 @@ export const CREDITS: [string, string][] = [
   ["Starring", "Kanupriya Tommy"],
   ["Story, design & engineering", "Velto Studios"],
   ["Map data", "© OpenStreetMap contributors (ODbL 1.0)"],
-  ["Textures & skies", "ambientCG, Poly Haven (CC0)"],
-  ["Voices", "Microsoft Edge neural TTS"],
+  ["People, vehicles, city & sky", "Generated entirely in code"],
+  ["Voices", "Your device's own Hindi and English speech"],
   ["Engine", "three.js · React Three Fiber · Rapier · Next.js"],
   ["Thank you", "कानपुर, हमारी कहानियों का शहर"],
 ];
