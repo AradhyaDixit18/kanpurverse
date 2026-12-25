@@ -138,7 +138,7 @@ function buildChunk(sites: TreeSite[], season: Season, opts: { shadows: boolean;
 export function TreeSystem({ geo, avoid }: { geo: GeoData; avoid: { x: number; z: number; r: number }[] }) {
   const g = useGraphics(); const seasonSetting = useStore(s => s.settings.season);
   const season: Season = seasonSetting === "auto" ? seasonFromMonth(new Date().getMonth()) : seasonSetting ?? "monsoon";
-  const sites = useMemo(() => treeSites({ roads: geo.roads, buildings: geo.buildings, rails: geo.rails, water: geo.water, parks: geo.parks, avoid }, 1), [geo, avoid]);
+  const sites = useMemo(() => treeSites({ roads: geo.roads, buildings: [...geo.buildings, ...(geo.outlines ?? [])], rails: geo.rails, water: geo.water, parks: geo.parks, avoid }, 1), [geo, avoid]);
   const buckets = useMemo(() => { const m = new Map<string, TreeSite[]>(); for (const s of sites) { const k = `${Math.floor(s.x / CHUNK)},${Math.floor(s.z / CHUNK)}`; (m.get(k) ?? m.set(k, []).get(k)!).push(s); } return m; }, [sites]);
   const { world, rapier } = useRapier(); const bodies = useRef(new Map<string, RigidBody>()); const lastHit = useRef(new Map<string, number>());
   const root = useRef<THREE.Group>(null); const chunks = useRef(new Map<string, Chunk>()); const st = useRef({ at: 0, x: Infinity, z: Infinity, key: "" });
