@@ -183,16 +183,17 @@ export const MISSIONS: MissionDef[] = [
 export const PETROL_PUMP = { x: 435, z: -271.6, yaw: -0.636, r: 17 } as const;
 
 /** Areas that must stay free of generated buildings (gameplay spots). */
-let _clear: { x: number; z: number; r: number }[] | null = null;
+let _clear: { x: number; z: number; r: number; hard?: boolean }[] | null = null;
+/** `hard` spots have their own structure on them; the rest only need standing room. */
 export function clearZones() {
   if (_clear) return _clear;
-  const out: { x: number; z: number; r: number }[] = [{ x:489,z:-306,r:12 },{ x: SPAWN_POINT[0], z: SPAWN_POINT[2], r: 10 }];
+  const out: { x: number; z: number; r: number; hard?: boolean }[] = [{ x: 489, z: -306, r: 12, hard: true },{ x: SPAWN_POINT[0], z: SPAWN_POINT[2], r: 10 }];
   for (const n of NPCS) for (const p of n.path) out.push({ x: p[0], z: p[1], r: 5 });
   for (const v of VEHICLE_SPAWNS) out.push({ x: v.p[0], z: v.p[1], r: 6 });
   for (const m of MISSIONS) { out.push({ x: m.start[0], z: m.start[1], r: 6 }); for (const c of m.checkpoints) out.push({ x: c[0], z: c[1], r: m.radius + 3 }); }
   for (const l of LANDMARKS) if (l.kind === "cafe" || l.kind === "viewpoint" || l.kind === "garage") out.push({ x: l.p[0], z: l.p[1], r: l.r + 8 });
-  for (const sh of SHOPS) out.push({ x: sh.p[0], z: sh.p[1], r: 9 });
-  out.push({ x: -405, z: -2122, r: 70 }); // Parmat Ghat promenade and stairs
-  out.push({ x: PETROL_PUMP.x, z: PETROL_PUMP.z, r: PETROL_PUMP.r + 3 });
+  for (const sh of SHOPS) out.push({ x: sh.p[0], z: sh.p[1], r: 9, hard: true });
+  out.push({ x: -405, z: -2122, r: 70, hard: true }); // Parmat Ghat promenade and stairs
+  out.push({ x: PETROL_PUMP.x, z: PETROL_PUMP.z, r: PETROL_PUMP.r + 3, hard: true });
   return (_clear = out);
 }
