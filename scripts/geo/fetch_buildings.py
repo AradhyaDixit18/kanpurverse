@@ -69,6 +69,9 @@ def gaps(line, tree, shapes, reach=15.0):
 
 def main():
     geo = json.loads(OSM.read_text(encoding="utf-8")); osm = [q for b in geo["buildings"] if len(b["pts"]) >= 4 for q in clean(Polygon(b["pts"]))]; osm_tree = STRtree(osm)
+    # OpenStreetMap's polygon named "Ganga" is the whole flood plain, villages included; the water itself is two unnamed polygons, below and above the barrage
+    plain, channel = {82296648, 755182407, 428778330}, {10406006, 148465258}
+    geo["water"] = [{**w, "name": "Ganga", "river": True} if w["id"] in channel else w for w in geo["water"] if w["id"] not in plain]
     rivers = [q for w in geo["water"] if len(w["pts"]) >= 4 and w.get("name") == "Ganga" for q in clean(Polygon(w["pts"]))]
     shapes, heights, total, doubled = [], [], 0, 0
     for pts, h in footprints():
