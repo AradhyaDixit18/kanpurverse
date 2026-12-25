@@ -72,6 +72,7 @@ def main():
     # OpenStreetMap's polygon named "Ganga" is the whole flood plain, villages included; the water itself is two unnamed polygons, below and above the barrage
     plain, channel = {82296648, 755182407, 428778330}, {10406006, 148465258}
     geo["water"] = [{**w, "name": "Ganga", "river": True} if w["id"] in channel else w for w in geo["water"] if w["id"] not in plain]
+    geo["water"].sort(key=lambda w: w["id"] != 10406006)  # the river past the ghats comes first
     rivers = [q for w in geo["water"] if len(w["pts"]) >= 4 and w.get("name") == "Ganga" for q in clean(Polygon(w["pts"]))]
     shapes, heights, total, doubled = [], [], 0, 0
     for pts, h in footprints():
