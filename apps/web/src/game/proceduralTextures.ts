@@ -5,6 +5,7 @@
 import * as THREE from "three";
 
 export type SurfaceName = "asphalt" | "pavement" | "grass" | "concrete" | "plaster" | "dirt";
+export const SURFACES: SurfaceName[] = ["asphalt", "pavement", "concrete", "plaster", "grass", "dirt"];
 export const SURFACE_SIZE = 512;
 
 /** Repeatable hash of two integers and a seed, 0..1. */
@@ -75,6 +76,8 @@ const BUMP: Record<SurfaceName, number> = { asphalt: 2.4, pavement: 4, grass: 3,
 
 export interface SurfacePixels { color: Uint8Array<ArrayBuffer>; normal: Uint8Array<ArrayBuffer>; size: number }
 const pixelCache = new Map<string, SurfacePixels>();
+/** One that was painted elsewhere (paintShop.ts). */
+export function keepSurface(name: SurfaceName, px: SurfacePixels) { const key = name + px.size; if (!pixelCache.has(key)) pixelCache.set(key, px); }
 /** Colour and normal pixels for a surface. Pure data, so tests can read it without a GPU. */
 export function surfacePixels(name: SurfaceName, size = SURFACE_SIZE): SurfacePixels {
   const key = name + size; const hit = pixelCache.get(key); if (hit) return hit;

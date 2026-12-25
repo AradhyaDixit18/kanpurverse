@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { VEHICLE_SPAWNS, SPAWN_POINT } from "@kanpurverse/shared";
 import { setGeo, roadsNear, type GeoData } from "../apps/web/src/game/roads";
 import { kerbDistance, clearOfCarriageways } from "../apps/web/src/game/propPlacement";
-import { WILDLIFE, cellLife, wildlifeAround, grazerPose, dogPose, pigeonPose, kitePose, crowPose, gateStep, newGate, inFrontOf, type RoadQuery } from "../apps/web/src/game/wildlife";
+import { WILDLIFE, cellLife, deerIn, wildlifeAround, grazerPose, dogPose, pigeonPose, kitePose, crowPose, gateStep, newGate, inFrontOf, type RoadQuery } from "../apps/web/src/game/wildlife";
 
 setGeo(JSON.parse(readFileSync(new URL("../apps/web/public/geo/kanpur.json", import.meta.url), "utf8")) as GeoData);
 const roads = roadsNear as RoadQuery; const hatch = VEHICLE_SPAWNS.find(v => v.id === "v_hatch_1")!;
@@ -81,7 +81,7 @@ describe("wildlife visibility gate", () => {
     for (const d of [10, 6, 15, 30, 39]) { g = gateStep(g, d, d < 20, R); expect(g.shown).toBe(false); } // stays hidden while the player is near, wherever they look
     g = gateStep(g, 41, false, R); expect(g).toEqual({ shown: true, held: false });
     expect(gateStep(newGate(), 12, false, R).shown).toBe(true); // behind or beside the player: fine
-    expect(gateStep(newGate(), 30, true, R).shown).toBe(true);  // ahead but beyond the guard distance
+    expect(gateStep(newGate(), 30, true, R).shown).toBe(true); // ahead but beyond the guard distance
   });
   it("forward cone follows the game's heading convention", () => {
     expect(inFrontOf(0, 0, 0, 0, 10)).toBe(true); expect(inFrontOf(0, 0, 0, 0, -10)).toBe(false); expect(inFrontOf(0, 0, Math.PI / 2, 10, 0)).toBe(true); expect(inFrontOf(0, 0, 0, 10, 2)).toBe(false);
@@ -89,4 +89,13 @@ describe("wildlife visibility gate", () => {
   it("draw and animation ranges shrink with the quality preset", () => {
     expect(WILDLIFE.draw.low).toBeLessThan(WILDLIFE.draw.high); for (const q of ["low", "medium", "high", "ultra"] as const) expect(WILDLIFE.active[q]).toBeLessThan(WILDLIFE.draw[q]);
   });
+});
+describe("the deer of the zoo", () => {
+  const grass = (x: number, z: number) => x > 0 && x < 900 && z > 0 && z < 900 && Math.hypot(x - 400, z - 400) > 90, none: RoadQuery = () => [];
+  it("live in herds on the grass, never in the lake or beyond the fence, and nowhere else in the city", () => {
+    const w = wildlifeAround(450, 450, 420, none, grass), deer = w.grazers.filter(g => g.kind === "deer"); expect(deer.length).toBeGreaterThan(8); expect(deer.length).toBeLessThanOrEqual(WILDLIFE.max.deer);
+    for (const g of deer) for (let t = 0; t < 200; t += 7) { const p = grazerPose(g, t); expect(grass(p.x, p.z)).toBe(true); }
+    expect(new Set(deer.map(g => g.id)).size).toBe(deer.length); expect(wildlifeAround(450, 450, 420, none).grazers.some(g => g.kind === "deer")).toBe(false);
+  });
+  it("stand apart from one another", () => { for (let cx = 0; cx < 9; cx++) for (let cz = 0; cz < 9; cz++) { const d = deerIn(cx, cz, grass); d.forEach((a, i) => d.slice(i + 1).forEach(b => expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(1.1))); } });
 });

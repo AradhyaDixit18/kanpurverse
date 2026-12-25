@@ -6,6 +6,7 @@
  * - cattle stand, amble and sit on the verge, never in a lane; beside a fast road they keep at least 6 m back
  * - street dogs trot and rest along one footpath and never cross a carriageway
  * - goats graze in small herds beside quiet residential and service lanes only
+ * - spotted deer live in the zoo and nowhere else, in herds on the grass, off the paths and out of the lake
  * - pigeons feed on open ground off the road; a third stay down while the rest rise and circle
  * - nothing appears directly in front of the player at close range (see `gateStep`)
  * - animals are drawn only inside a quality-linked range and animated only inside a shorter one
@@ -28,10 +29,10 @@ export const WILDLIFE = {
   /** Drawn inside this distance (m); animated inside `active`. */
   draw: { low: 70, medium: 105, high: 130, ultra: 170 } as Record<WildQuality, number>,
   active: { low: 55, medium: 80, high: 100, ultra: 120 } as Record<WildQuality, number>,
-  max: { cattle: 12, goat: 16, dog: 8, flocks: 4, flock: 14 },
+  max: { cattle: 12, goat: 16, dog: 8, deer: 22, flocks: 4, flock: 14 },
   /** Close-range appearance guard: an animal that would first appear within `guard` m inside the player's forward cone stays hidden until the player is `release` m away. */
   guard: 22, release: 40, cone: Math.cos(55 * Math.PI / 180),
-  speed: { cattle: 0.45, goat: 0.6, dog: 2.3 },
+  speed: { cattle: 0.45, goat: 0.6, dog: 2.3, deer: 0.8 },
 } as const;
 
 // ───────────────────────── deterministic randomness ─────────────────────────
@@ -39,7 +40,7 @@ export function hash(a: number, b: number, c = 0) { let h = (Math.imul(a | 0, 37
 const seeded = (seed: number) => { let s = (seed * 4294967296) >>> 0 || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
 
 // ───────────────────────── placement ─────────────────────────
-export interface Grazer { id: string; kind: "cattle" | "goat"; x: number; z: number; yaw: number; roam: number; seed: number; tint: number; rests: boolean }
+export interface Grazer { id: string; kind: "cattle" | "goat" | "deer"; x: number; z: number; yaw: number; roam: number; seed: number; tint: number; rests: boolean }
 export interface Dog { id: string; kind: "dog"; ax: number; az: number; dx: number; dz: number; len: number; seed: number; tint: number }
 export interface Flock { id: string; x: number; z: number; radius: number; count: number; seed: number }
 export interface CellLife { grazers: Grazer[]; dogs: Dog[]; flocks: Flock[] }
@@ -75,13 +76,19 @@ export function cellLife(cx: number, cz: number, roads: RoadQuery): CellLife {
   return out;
 }
 
-/** Wildlife in every cell within `range` of a point, nearest first, capped per species. */
-export function wildlifeAround(x: number, z: number, range: number, roads: RoadQuery): CellLife {
+/** The deer of one cell of the zoo's grounds. `grass` tells where there is some. */
+export function deerIn(cx: number, cz: number, grass: (x: number, z: number) => boolean): Grazer[] {
+  const C = WILDLIFE.cell, rnd = seeded(hash(cx, cz, 41)), out: Grazer[] = []; if (rnd() > 0.62) return out; const hx = (cx + 0.2 + rnd() * 0.6) * C, hz = (cz + 0.2 + rnd() * 0.6) * C, n = 4 + Math.floor(rnd() * 6), way = rnd() * Math.PI * 2;
+  for (let i = 0; i < n; i++) { const a = i * 2.39996 + rnd() * 0.6, r = 2.4 * Math.sqrt(i) + rnd(), x = hx + Math.cos(a) * r, z = hz + Math.sin(a) * r; const seed = rnd(), tint = Math.floor(rnd() * 4), rests = rnd() < 0.3, yaw = way + (rnd() - 0.5) * 1.6; if ([[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([p, q]) => grass(x + p, z + q))) out.push({ id: `z${cx}:${cz}:${i}`, kind: "deer", x, z, yaw, roam: 1.6, seed, tint, rests }); }
+  return out;
+}
+/** Wildlife in every cell within `range` of a point, nearest first, capped per species. `grass` is the open ground of the zoo, if there is one. */
+export function wildlifeAround(x: number, z: number, range: number, roads: RoadQuery, grass?: (x: number, z: number) => boolean): CellLife {
   const C = WILDLIFE.cell; const all: CellLife = { grazers: [], dogs: [], flocks: [] };
-  for (let cx = Math.floor((x - range) / C); cx <= Math.floor((x + range) / C); cx++) for (let cz = Math.floor((z - range) / C); cz <= Math.floor((z + range) / C); cz++) { const c = cellLife(cx, cz, roads); all.grazers.push(...c.grazers); all.dogs.push(...c.dogs); all.flocks.push(...c.flocks); }
+  for (let cx = Math.floor((x - range) / C); cx <= Math.floor((x + range) / C); cx++) for (let cz = Math.floor((z - range) / C); cz <= Math.floor((z + range) / C); cz++) { const c = cellLife(cx, cz, roads), zoo = !!grass?.((cx + 0.5) * C, (cz + 0.5) * C); if (grass) all.grazers.push(...deerIn(cx, cz, grass)); all.flocks.push(...c.flocks); if (zoo) continue; /* no strays among the deer */ all.grazers.push(...c.grazers); all.dogs.push(...c.dogs); }
   const by = <T extends { x?: number; z?: number; ax?: number; az?: number }>(a: T, b: T) => Math.hypot((a.x ?? a.ax!) - x, (a.z ?? a.az!) - z) - Math.hypot((b.x ?? b.ax!) - x, (b.z ?? b.az!) - z);
-  const cattle = all.grazers.filter(g => g.kind === "cattle").sort(by).slice(0, WILDLIFE.max.cattle), goats = all.grazers.filter(g => g.kind === "goat").sort(by).slice(0, WILDLIFE.max.goat);
-  return { grazers: [...cattle, ...goats], dogs: all.dogs.sort(by).slice(0, WILDLIFE.max.dog), flocks: all.flocks.sort(by).slice(0, WILDLIFE.max.flocks) };
+  const cattle = all.grazers.filter(g => g.kind === "cattle").sort(by).slice(0, WILDLIFE.max.cattle), goats = all.grazers.filter(g => g.kind === "goat").sort(by).slice(0, WILDLIFE.max.goat), deer = all.grazers.filter(g => g.kind === "deer").sort(by).slice(0, WILDLIFE.max.deer);
+  return { grazers: [...cattle, ...goats, ...deer], dogs: all.dogs.sort(by).slice(0, WILDLIFE.max.dog), flocks: all.flocks.sort(by).slice(0, WILDLIFE.max.flocks) };
 }
 
 // ───────────────────────── behaviour ─────────────────────────
@@ -99,7 +106,7 @@ export function grazerPose(g: Grazer, t: number): GroundPose {
   const moving = !resting && k < 1; let yaw = g.yaw;
   if (dist > 1e-6) yaw = Math.atan2(to[0] - from[0], to[1] - from[1]); else { const p = waypoint(g, n - 2); const d2 = Math.hypot(from[0] - p[0], from[1] - p[1]); if (d2 > 1e-6) yaw = Math.atan2(from[0] - p[0], from[1] - p[1]); }
   const lie = resting ? Math.min(1, u / 2.5, (PERIOD - u) / 2.5) : 0; const graze = moving || resting ? 0 : 0.5 + 0.5 * Math.sin(tt * 0.7 + g.seed * 9);
-  return { x: from[0] + (to[0] - from[0]) * e, z: from[1] + (to[1] - from[1]) * e, yaw, gait: moving ? Math.sin(Math.PI * k) ** 0.5 : 0, down: Math.max(0, lie), head: resting ? 0.1 : moving ? 0.15 : 0.35 + graze * 0.55, phase: tt * (g.kind === "goat" ? 6.5 : 4.2) };
+  return { x: from[0] + (to[0] - from[0]) * e, z: from[1] + (to[1] - from[1]) * e, yaw, gait: moving ? Math.sin(Math.PI * k) ** 0.5 : 0, down: Math.max(0, lie), head: resting ? 0.1 : moving ? 0.15 : 0.35 + graze * 0.55, phase: tt * (g.kind === "cattle" ? 4.2 : 6.5) };
 }
 /** Street dog: trot the footpath one way, sniff, trot back, lie down for a while. */
 export function dogPose(d: Dog, t: number): GroundPose {

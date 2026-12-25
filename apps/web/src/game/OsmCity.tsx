@@ -34,7 +34,7 @@ export function OsmCity({ geo }: { geo: GeoData }) {
   const yard = useMemo(() => new TileYard(cityStream, plan, { world, rapier }), [world, rapier]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { yard.setPlan(plan); }, [yard, plan]); useEffect(() => { yard.open(); city.yard = yard; return () => { if (city.yard === yard) city.yard = null; yard.dispose(); }; }, [yard]);
   const decks = useMemo(() => { LIVE_ZONES.splice(0, LIVE_ZONES.length, ...metroZones(metroPlan(geo, taken))); return flyovers(geo.roads).map(d => ({ d, m: buildDeck(d) })); }, [geo]);
-  useFrame((_, dt) => { waterUniforms.uTime.value += Math.min(dt, 0.1); yard.update(playerPos.x, playerPos.z, yard.progress < 1); });
+  useFrame((_, dt) => { waterUniforms.uTime.value += Math.min(dt, 0.1); yard.update(playerPos.x, playerPos.z, yard.progress < 1 || !useStore.getState().worldReady); }); // at full speed while the curtain is down
   return <group name="osm-city" matrixAutoUpdate={false}>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.1, 0]}><planeGeometry args={[14000, 14000]} /><meshStandardMaterial color="#8f8166" roughness={1} /></mesh>
     <primitive object={yard.root} />

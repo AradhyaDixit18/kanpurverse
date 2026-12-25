@@ -24,6 +24,7 @@ import { cityStream } from "../game/cityStream";
 import { dividers, lanesIn } from "../game/dividers";
 import { along } from "../game/cityStreets";
 import { preloadGameEngine } from "../game/engineLoader";
+import { paintAhead } from "../game/paintShop";
 import { loadGeo, type GeoData } from "../game/roads";
 import { renderWorldTime } from "../game/syncedClock";
 import { playerPos } from "../game/refs";
@@ -102,13 +103,14 @@ function Exposure({ done }: { done: (url: string | null) => void }) {
 }
 
 export default function MenuScene() {
-  const g = useGraphics(), [geo, setGeo] = useState<GeoData | null>(null), [shown, setShown] = useState(false), first = useMemo(() => graphicsNow(), []), ahead = useRef<ReturnType<typeof setTimeout> | undefined>(undefined); useEffect(() => () => clearTimeout(ahead.current), []);
+  const g = useGraphics(), [geo, setGeo] = useState<GeoData | null>(null), [painted, setPainted] = useState(false), [shown, setShown] = useState(false), first = useMemo(() => graphicsNow(), []), ahead = useRef<ReturnType<typeof setTimeout> | undefined>(undefined); useEffect(() => () => clearTimeout(ahead.current), []);
+  useEffect(() => { let on = true; void paintAhead().then(() => { if (on) setPainted(true); }); return () => { on = false; }; }, []);
   useEffect(() => { let on = true; const t = setTimeout(() => { void loadGeo().then(d => { if (on) setGeo(d); }); }, 60); return () => { on = false; clearTimeout(t); }; }, []);
   return <Canvas className={"menu-scene" + (shown ? " on" : "")} shadows={g.shadows !== "off" ? "soft" : false} dpr={[Math.min(1, g.dpr[0]), Math.min(1.5, g.dpr[1])]} camera={{ fov: 43, near: 0.12, far: 900, position: [LENS.x, LENS.y, LENS.z] }} gl={{ antialias: !first.post, powerPreference: "high-performance", stencil: false, alpha: false }}>
     <Spot /><Evening /><Lens /><Sky />
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[LENS.x, -0.9, LENS.z]}><planeGeometry args={[5000, 5000]} /><meshStandardMaterial color="#8f8166" roughness={1} /></mesh>
     <Suspense fallback={null}>
-      <Her />{geo && <><Town geo={geo} ready={() => { setShown(true); if (graphicsNow().near >= 0.5) ahead.current = setTimeout(() => preloadGameEngine(true), 2600); }} /><Boundary name="nightlights"><NightLights /></Boundary>{shown && <Traffic geo={geo} />}</>}
+      {painted && <Her />}{geo && painted && <><Town geo={geo} ready={() => { setShown(true); if (graphicsNow().near >= 0.5) ahead.current = setTimeout(() => preloadGameEngine(true), 2600); }} /><Boundary name="nightlights"><NightLights /></Boundary>{shown && <Traffic geo={geo} />}</>}
       {PARKED.map(p => <group key={p.kind} position={[p.x, VEHICLE_SPECS[p.kind].size[1] / 2, p.z]} rotation={[0, p.yaw, 0]}><VehicleModel kind={p.kind} color={p.color} /></group>)}
     </Suspense>
     <LampPool /><Effects /><CameraFar /><RendererSettings />{shown && <Shutter />}

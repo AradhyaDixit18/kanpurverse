@@ -3,9 +3,8 @@
  * movements. The work is sliced so the loading screen keeps moving, its progress is real, and nobody's clothes have to be
  * cut in the middle of play.
  */
-import { surfacePixels } from "./proceduralTextures";
+import { paintAhead } from "./paintShop";
 import { HAIR_STYLES, humanBody, humanHair } from "./proceduralHuman";
-import { faceArt } from "./faceArt";
 import { halfClips, humanClips } from "./motionClips";
 import { bandGeometry, bottomGeometry, cloth, shoeGeometry, topGeometry } from "./proceduralClothes";
 import { haste } from "./engineLoader";
@@ -46,9 +45,7 @@ const folk = (d: number) => [
 ];
 /** Everything for one picture quality: `herself` and `figures` say how finely people are modelled. */
 export const stepsFor = ({ herself, figures }: { herself: number; figures: number }): (() => unknown)[] => [
-  ...(["asphalt", "pavement", "grass", "concrete", "plaster", "dirt"] as const).map(s => () => surfacePixels(s)),
   () => { humanClips(); halfClips(); },
-  () => faceArt(true), () => faceArt(false),
   // Kanupriya
   () => humanBody(true, herself), () => humanHair("Hair_Plait", herself), () => topGeometry("kurti", true, herself), () => bottomGeometry("jeans", true, herself), () => shoeGeometry("std", herself), () => bandGeometry("strap", "kurti", true, herself),
   // everyone else, and the same people coarser, across the street or riding in the traffic
@@ -68,17 +65,19 @@ function streetsAhead() { const g = graphicsNow(), tx = Math.floor(playerPos.x /
 const cast = () => [...HOMES.flatMap(h => (h.host ? [elder(h.host.seed, h.host.body === "f")] : [])), ...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...STRANGERS.map(stranger), ...POLICE, ...SQUAD, ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit)).concat(() => { movesTexture(); }, ...passers(graphicsNow().crowd).map(l => () => { farPerson(l.app, l.kit); }));
 /** Every kind of vehicle in the traffic with everybody who rides it, as seen from far off. */
 const fleet = () => [...new Map(FLEET.slice(0, graphicsNow().traffic).map((k, i) => [k + farCrew(k, i), [k, farCrew(k, i)] as const])).values()].map(([k, c]) => () => { farModels(k, c); });
+/** Let the page breathe between two steps. A timer would wait four milliseconds each time, four hundred times over. */
+const breathe = () => new Promise<void>(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 let ready: Promise<void> | null = null;
 /** Run every step once, reporting 0..1. Later calls share the same promise. */
 export function prepareWorld(report: (fraction: number) => void = () => undefined): Promise<void> {
   return (ready ??= (async () => {
-    const sounds = makeSounds(), rooms = roomsAhead(nearRooms(), graphicsNow().near >= 0.75); streetsAhead(); let last = performance.now(); const things = stepsFor(graphicsNow()), steps = [...things, ...cast(), ...fleet()], rest = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const sounds = makeSounds(), paint = paintAhead(), rooms = roomsAhead(nearRooms(), graphicsNow().near >= 0.75); streetsAhead(); let last = performance.now(); const things = stepsFor(graphicsNow()), steps = [...things, ...cast(), ...fleet()], rest = (ms: number) => new Promise(r => setTimeout(r, ms));
     for (let i = 0; i < steps.length; i++) {
       while (haste.gentle && i >= things.length) { await rest(80); last = performance.now(); } // dressing people is the heavy part: it waits for Play
       steps[i]();
       if (haste.gentle) { await rest(80); last = performance.now(); continue; }
-      if (performance.now() - last > 12) { report((i + 1) / steps.length); await rest(0); last = performance.now(); }
+      if (performance.now() - last > 28) { report((i + 1) / steps.length); await breathe(); last = performance.now(); }
     }
-    await Promise.race([Promise.all([sounds, rooms]), rest(9000)]); report(1);
+    await Promise.race([Promise.all([sounds, rooms, paint]), rest(9000)]); report(1);
   })());
 }

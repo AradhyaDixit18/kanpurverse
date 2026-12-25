@@ -145,6 +145,11 @@ export function pointInPoly(p: P2, poly: P2[]) { let inside = false; for (let i 
 export function polyArea(poly: P2[]) { let a = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += (poly[j][0] + poly[i][0]) * (poly[j][1] - poly[i][1]); return Math.abs(a / 2); }
 export function bbox(poly: P2[]) { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of poly) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return { x0, z0, x1, z1 }; }
 export function distToSegment(p: P2, a: P2, b: P2) { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz); }
+/** The same answer as pointInPoly for a long outline asked about often, a river say: its edges are filed by the strip of map they cross. */
+export function insideTest(poly: P2[], strip = 40): (x: number, z: number) => boolean {
+  const rows = new Map<number, number[]>(); for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const zi = poly[i][1], zj = poly[j][1]; if (zi === zj) continue; for (let r = Math.floor(Math.min(zi, zj) / strip); r <= Math.floor(Math.max(zi, zj) / strip); r++) { const l = rows.get(r); if (l) l.push(i); else rows.set(r, [i]); } }
+  return (x, z) => { const row = rows.get(Math.floor(z / strip)); if (!row) return false; let inside = false; for (const i of row) { const a = poly[i], b = poly[i ? i - 1 : poly.length - 1]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside; } return inside; };
+}
 /** Smooth value noise in [0, 1] on a coarse grid, for neighbourhood-scale density. */
 export function valueNoise(x: number, z: number, seed = 0) {
   const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
@@ -176,23 +181,23 @@ class Grid<T> {
  * building, on a railway, in water, or inside a reserved gameplay area, and no two trunks are closer than 7 m.
  */
 export function treeSites(inp: SiteInput, seed = 1): TreeSite[] {
-  const roadGrid = new Grid<{ a: P2; b: P2; w: number; id: number }>(48); const bGrid = new Grid<P2[]>(48); const railGrid = new Grid<{ a: P2; b: P2 }>(48);
+  const roadGrid = new Grid<{ a: P2; b: P2; w: number; id: number }>(48); const bGrid = new Grid<{ pts: P2[]; bb: ReturnType<typeof bbox> }>(48), within = (x: number, z: number, b: ReturnType<typeof bbox>, r = 0) => x >= b.x0 - r && x <= b.x1 + r && z >= b.z0 - r && z <= b.z1 + r; const railGrid = new Grid<{ a: P2; b: P2 }>(48);
   for (const r of inp.roads) for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1]; roadGrid.add(Math.min(a[0], b[0]) - 8, Math.min(a[1], b[1]) - 8, Math.max(a[0], b[0]) + 8, Math.max(a[1], b[1]) + 8, { a, b, w: r.w, id: r.id }); }
-  for (const b of inp.buildings) { const bb = bbox(b.pts); bGrid.add(bb.x0 - 1, bb.z0 - 1, bb.x1 + 1, bb.z1 + 1, b.pts); }
+  for (const b of inp.buildings) { const bb = bbox(b.pts); bGrid.add(bb.x0 - 1, bb.z0 - 1, bb.x1 + 1, bb.z1 + 1, { pts: b.pts, bb }); }
   for (const r of inp.rails) for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1]; railGrid.add(Math.min(a[0], b[0]) - 8, Math.min(a[1], b[1]) - 8, Math.max(a[0], b[0]) + 8, Math.max(a[1], b[1]) + 8, { a, b }); }
-  const waters = inp.water.map(w => ({ pts: w.pts, bb: bbox(w.pts) })), kept = new Grid<{ x: number; z: number; r: number }>(48); for (const a of inp.avoid) kept.add(a.x - a.r - 2, a.z - a.r - 2, a.x + a.r + 2, a.z + a.r + 2, a);
+  const waters = inp.water.map(w => ({ wet: insideTest(w.pts), bb: bbox(w.pts) })), kept = new Grid<{ x: number; z: number; r: number }>(48); for (const a of inp.avoid) kept.add(a.x - a.r - 2, a.z - a.r - 2, a.x + a.r + 2, a.z + a.r + 2, a);
   const taken = new Grid<P2>(8); const out: TreeSite[] = [];
   const free = (x: number, z: number, ownRoad: number | null): boolean => {
     const p: P2 = [x, z]; for (const t of taken.at(x, z)) if (Math.hypot(t[0] - x, t[1] - z) < 7) return false;
     for (const s of roadGrid.at(x, z)) { if (s.id === ownRoad) continue; if (distToSegment(p, s.a, s.b) < s.w / 2 + 1.3) return false; }
-    for (const poly of bGrid.at(x, z)) if (pointInPoly(p, poly)) return false;
+    for (const b of bGrid.at(x, z)) if (within(x, z, b.bb) && pointInPoly(p, b.pts)) return false;
     for (const s of railGrid.at(x, z)) if (distToSegment(p, s.a, s.b) < 6) return false;
-    for (const { pts, bb } of waters) { if (x > bb.x0 - 1 && x < bb.x1 + 1 && z > bb.z0 - 1 && z < bb.z1 + 1 && pointInPoly(p, pts)) return false; }
+    for (const { wet, bb } of waters) if (within(x, z, bb) && wet(x, z)) return false;
     for (const a of kept.at(x, z)) if (Math.hypot(a.x - x, a.z - z) < a.r + 2) return false;
     return true;
   };
   /** Room for an old tree to have spread: no wall within four metres. */
-  const roomy = (x: number, z: number) => { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, p: P2 = [x + Math.cos(a) * 4.2, z + Math.sin(a) * 4.2]; for (const poly of bGrid.at(p[0], p[1])) if (pointInPoly(p, poly)) return false; } return true; };
+  const roomy = (x: number, z: number) => { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, p: P2 = [x + Math.cos(a) * 4.2, z + Math.sin(a) * 4.2]; for (const b of bGrid.at(p[0], p[1])) if (within(p[0], p[1], b.bb) && pointInPoly(p, b.pts)) return false; } return true; };
   const place = (x: number, z: number, species: Species, rr: () => number, where: "road" | "park", own: number | null) => {
     if (!free(x, z, own)) return; taken.add(x - 7, z - 7, x + 7, z + 7, [x, z]); const seed2 = Math.floor(rr() * 1e9), u = rr(), old = OLD.has(species) && (seed2 % 100) / 100 < (where === "park" ? 0.4 : 0.34) && roomy(x, z);
     out.push({ x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, species, seed: seed2, scale: old ? 1.32 + u * 0.46 : 0.82 + u * 0.4, where });
@@ -221,7 +226,7 @@ export function treeSites(inp: SiteInput, seed = 1): TreeSite[] {
   if (inp.yards) { // neem and ashoka behind compound walls: one try per 20 m square, more in the leafy neighbourhoods
     const { x0, z0, x1, z1 } = inp.yards, C = 20; for (let cx = Math.floor(x0 / C); cx * C < x1; cx++) for (let cz = Math.floor(z0 / C); cz * C < z1; cz++) {
       const rr = rng(seed * 6151 + cx * 7349 + cz * 104147), x = (cx + rr()) * C, z = (cz + rr()) * C; if (rr() > 0.24 + 0.7 * valueNoise(x / 420, z / 420, seed + 5)) continue;
-      if (bGrid.at(x, z).some(poly => poly.some((a, i) => distToSegment([x, z], a, poly[(i + 1) % poly.length]) < 2.6)) || roadGrid.at(x, z).some(s => distToSegment([x, z], s.a, s.b) < s.w / 2 + 3.4)) continue;
+      if (bGrid.at(x, z).some(b => within(x, z, b.bb, 2.6) && b.pts.some((a, i) => distToSegment([x, z], a, b.pts[(i + 1) % b.pts.length]) < 2.6)) || roadGrid.at(x, z).some(s => distToSegment([x, z], s.a, s.b) < s.w / 2 + 3.4)) continue;
       place(x, z, pickSpecies(rr(), PARK_WEIGHTS), rr, "park", null); }
   }
   return out;

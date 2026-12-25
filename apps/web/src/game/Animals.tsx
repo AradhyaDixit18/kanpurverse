@@ -1,6 +1,6 @@
 "use client";
 /**
- * Street wildlife renderer: desi cattle, street dogs and goats on the ground; pigeons, crows and black kites in the air.
+ * Street wildlife renderer: desi cattle, street dogs and goats on the ground, spotted deer in the zoo; pigeons, crows and black kites in the air.
  * Where animals live and how they move is decided in wildlife.ts (pure, tested); this file only draws it.
  *
  * Every species is drawn with instanced part meshes (torso, head, upper and lower legs, tail; body and two wings for birds), so the
@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { roadsNear, roadsVersion, onRoadsChange } from "./roads";
+import { getGeo, insideBuilding, roadsNear, roadsVersion, onRoadsChange } from "./roads";
 import { useStore } from "../state/store";
 import { playerPos, playerYaw } from "./refs";
 import { LAYER } from "./layers";
@@ -74,31 +74,37 @@ const PIGEON = [0x7b808a, 0x9aa0a8, 0x5e636c], CROW = 0x15151a, KITE = 0x6b4a2e;
 const wrapAngle = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const MAX_CROWS = 16, MAX_KITES = 5;
 
+/** The zoo's open ground: inside its fence, out of its lakes, off its paths. */
+function zooGrass() {
+  const g = getGeo(), zoo = g?.parks?.find(p => p.kind === "zoo"); if (!g || !zoo) return undefined; const inside = (p: [number, number][], x: number, z: number) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
+  const lakes = g.water.filter(w => w.pts.some(q => inside(zoo.pts, q[0], q[1]))); return (x: number, z: number) => inside(zoo.pts, x, z) && !lakes.some(w => inside(w.pts, x, z)) && !insideBuilding(x, z) && !roadsNear(x, z, 12).some(r => Math.abs((x - r.a[0]) * r.nx + (z - r.a[1]) * r.nz) < r.w / 2 + 1);
+}
+
 export function Animals() {
   const q = useStore(s => s.settings.quality) as WildQuality;
   const [ver, setVer] = useState(roadsVersion()); useEffect(() => onRoadsChange(() => setVer(roadsVersion())), []);
   const [center, setCenter] = useState<[number, number]>([playerPos.x, playerPos.z]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `ver` is the road network's change counter
-  const life = useMemo(() => wildlifeAround(center[0], center[1], WILDLIFE.draw[q] + 70, roadsNear as RoadQuery), [center, ver, q]);
+  const grass = useMemo(() => zooGrass(), [ver]), life = useMemo(() => wildlifeAround(center[0], center[1], WILDLIFE.draw[q] + 70, roadsNear as RoadQuery, grass), [center, ver, q, grass]);
 
   const gpu = useMemo(() => {
-    const rigs = animalRigs(), fur = coatMaterial(true), hair = coatMaterial(false), feather = coatMaterial(false, true), made = birdParts(), bird = { ...made, body: coarsen(made.body, 0.014, true) }; made.body.dispose();
-    const herds = { cattle: new Herd(rigs.cattle, WILDLIFE.max.cattle, fur), goat: new Herd(rigs.goat, WILDLIFE.max.goat, hair), dog: new Herd(rigs.dog, WILDLIFE.max.dog, fur) };
+    const rigs = animalRigs(), fur = coatMaterial(true), hair = coatMaterial(false), feather = coatMaterial(false, true), fawn = coatMaterial(false, false, true), made = birdParts(), bird = { ...made, body: coarsen(made.body, 0.014, true) }; made.body.dispose();
+    const herds = { cattle: new Herd(rigs.cattle, WILDLIFE.max.cattle, fur), goat: new Herd(rigs.goat, WILDLIFE.max.goat, hair), dog: new Herd(rigs.dog, WILDLIFE.max.dog, fur), deer: new Herd(rigs.deer, WILDLIFE.max.deer, fawn) };
     const birds = new Swarm(WILDLIFE.max.flocks * WILDLIFE.max.flock + MAX_CROWS + MAX_KITES, bird, feather);
-    const dispose = () => { for (const h of Object.values(herds)) h.dispose(); birds.dispose(); for (const r of Object.values(rigs)) { r.torso.dispose(); r.head.dispose(); r.upper.dispose(); r.lower.dispose(); r.tail.dispose(); } bird.body.dispose(); bird.left.dispose(); bird.right.dispose(); fur.dispose(); hair.dispose(); feather.dispose(); };
+    const dispose = () => { for (const h of Object.values(herds)) h.dispose(); birds.dispose(); for (const r of Object.values(rigs)) { r.torso.dispose(); r.head.dispose(); r.upper.dispose(); r.lower.dispose(); r.tail.dispose(); } bird.body.dispose(); bird.left.dispose(); bird.right.dispose(); fur.dispose(); hair.dispose(); feather.dispose(); fawn.dispose(); };
     return { herds, birds, dispose };
   }, []);
   useEffect(() => gpu.dispose, [gpu]);
 
   const S = useRef({ t: 0, frame: 0, gates: new Map<string, Gate>(), yaw: new Map<string, number>(), at: new Map<string, [number, number]>(), visible: new Set<string>(),
-    lists: { cattle: [] as Grazer[], goat: [] as Grazer[], dog: [] as Dog[], flocks: [] as Flock[] }, kite: [playerPos.x, playerPos.z] as [number, number], perches: [] as V3[], polesVer: -1, perchAt: [Infinity, Infinity] as [number, number] });
+    lists: { cattle: [] as Grazer[], goat: [] as Grazer[], deer: [] as Grazer[], dog: [] as Dog[], flocks: [] as Flock[] }, kite: [playerPos.x, playerPos.z] as [number, number], perches: [] as V3[], polesVer: -1, perchAt: [Infinity, Infinity] as [number, number] });
 
   // A new layout (the player moved on, the map loaded, or the quality changed): re-slot the instances. Gates persist
   // by animal id, so an animal already in view stays in view and one being held hidden stays hidden.
   useEffect(() => {
-    const st = S.current; const cattle = life.grazers.filter(g => g.kind === "cattle"), goat = life.grazers.filter(g => g.kind === "goat");
-    st.lists = { cattle, goat, dog: life.dogs, flocks: life.flocks }; st.visible.clear();
-    gpu.herds.cattle.reset(cattle.map(g => g.tint)); gpu.herds.goat.reset(goat.map(g => g.tint)); gpu.herds.dog.reset(life.dogs.map(d => d.tint));
+    const st = S.current; const cattle = life.grazers.filter(g => g.kind === "cattle"), goat = life.grazers.filter(g => g.kind === "goat"), deer = life.grazers.filter(g => g.kind === "deer");
+    st.lists = { cattle, goat, deer, dog: life.dogs, flocks: life.flocks }; st.visible.clear();
+    gpu.herds.cattle.reset(cattle.map(g => g.tint)); gpu.herds.goat.reset(goat.map(g => g.tint)); gpu.herds.deer.reset(deer.map(g => g.tint)); gpu.herds.dog.reset(life.dogs.map(d => d.tint));
     const keep = new Set<string>([...life.grazers, ...life.dogs, ...life.flocks].map(a => a.id)); for (const m of [st.gates, st.yaw, st.at]) for (const id of m.keys()) if (!keep.has(id)) m.delete(id);
   }, [life, gpu]);
 
@@ -107,7 +113,7 @@ export function Animals() {
     const px = playerPos.x, pz = playerPos.z, heading = playerYaw.v; const draw = WILDLIFE.draw[q], active = WILDLIFE.active[q];
     if (Math.hypot(px - center[0], pz - center[1]) > 60) setCenter([px, pz]);
 
-    for (const kind of ["cattle", "goat", "dog"] as const) {
+    for (const kind of ["cattle", "goat", "deer", "dog"] as const) {
       const herd = gpu.herds[kind], list = st.lists[kind]; let dirty = false; const n = Math.min(list.length, herd.max);
       for (let i = 0; i < n; i++) {
         const a = list[i]; const last = st.at.get(a.id); const ax = last ? last[0] : a.kind === "dog" ? a.ax : a.x, az = last ? last[1] : a.kind === "dog" ? a.az : a.z; const d = Math.hypot(ax - px, az - pz);
@@ -117,7 +123,7 @@ export function Animals() {
         const p = a.kind === "dog" ? dogPose(a, t) : grazerPose(a, t);
         const y0 = st.yaw.get(a.id); const yaw = fresh || y0 === undefined || d > active ? p.yaw : y0 + wrapAngle(p.yaw - y0) * (1 - Math.exp(-dt * 3)); st.yaw.set(a.id, yaw);
         if (last) { last[0] = p.x; last[1] = p.z; } else st.at.set(a.id, [p.x, p.z]); st.visible.add(a.id);
-        const look = d < 6 && kind !== "goat" && p.gait === 0 ? THREE.MathUtils.clamp(wrapAngle(Math.atan2(px - p.x, pz - p.z) - yaw), -0.9, 0.9) : 0; // cattle and dogs watch a passer-by
+        const look = d < (kind === "deer" ? 14 : 6) && kind !== "goat" && p.gait === 0 ? THREE.MathUtils.clamp(wrapAngle(Math.atan2(px - p.x, pz - p.z) - yaw), -0.9, 0.9) : 0; // cattle and dogs watch a passer-by
         herd.pose(i, p, yaw, look, t, d); dirty = true;
       }
       if (dirty) herd.flush();

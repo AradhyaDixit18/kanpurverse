@@ -1,6 +1,6 @@
 /**
  * The animals of a Kanpur street, sculpted in code: humped desi cattle with their dewlap and swept horns, lean street dogs, bearded
- * goats, and pigeons, crows and kites with proper wings. Each animal is a few parts hinged at the joints (body, head and neck, upper and
+ * goats, the spotted deer of the zoo, and pigeons, crows and kites with proper wings. Each animal is a few parts hinged at the joints (body, head and neck, upper and
  * lower leg, tail) so a herd is drawn with instancing. The coat takes each animal's own colour; hooves, horns, eyes and noses keep theirs.
  */
 import * as THREE from "three";
@@ -48,7 +48,14 @@ function dog(): Rig {
   const tail = new Clay().tube([[0, -0.02, 0.03], [0, 0.09, -0.06], [0, 0.2, -0.07], [0, 0.25, 0.01], [0, 0.21, 0.07]], 0.021, 0.011, WHITE, 1);
   return { torso, head: head.geometry(), ...leg([0.043, 0.024, 0.17], [0.0165, 0.18], HOOF, 0.024, 0.0145), tail: tail.geometry(), hips: hips(0.062, 0.35, 0.17, -0.24), knee: 0.17, neck: [0, 0.55, 0.29], tailAt: [0, 0.52, -0.33], drop: 0.27, swing: 0.6, tailRest: 0, tints: [0xb08a58, 0x3a2c22, 0xd6cdbd, 0x7a5636] };
 }
-export const animalRigs = (): Record<"cattle" | "goat" | "dog", Rig> => ({ cattle: cattle(), goat: goat(), dog: dog() });
+/** Chital, the spotted deer of the zoo: fine legs, a long neck held high, white under the throat, the belly and the tail. */
+function deer(): Rig {
+  const CREAM = new THREE.Color(0xe6dccb), torso = new Clay().solid((x, y, z) => { let d = egg(x, y, z, 0, 0.72, -0.02, 0.135, 0.155, 0.38); d = smin(d, egg(x, y, z, 0, 0.72, 0.27, 0.118, 0.18, 0.16), 0.07); d = smin(d, egg(x, y, z, 0, 0.75, -0.3, 0.128, 0.16, 0.16), 0.07); return smin(d, rod(x, y, z, [0, 0.79, 0.32], [0, 1.03, 0.5], 0.092, 0.058), 0.06); }, [-0.22, 0.48, -0.54], [0.22, 1.13, 0.6], 0.03, (_x, y, z, c) => { if (y < 0.605 || (z > 0.42 && y < 0.98 && z - 0.42 > (y - 0.8) * 0.55)) { c.copy(CREAM); return 0; } c.setScalar(1.1 - 0.42 * Math.min(1, Math.max(0, (y - 0.66) / 0.24)) * (z < 0.34 ? 1 : 0.3)); return 1; }).geometry();
+  const head = new Clay().solid((x, y, z) => { const a = Math.abs(x); let d = rod(x, y, z, [0, -0.03, -0.03], [0, 0.09, 0.05], 0.06, 0.047); d = smin(d, egg(x, y, z, 0, 0.14, 0.09, 0.049, 0.053, 0.075), 0.03); d = smin(d, rod(x, y, z, [0, 0.13, 0.13], [0, 0.075, 0.27], 0.04, 0.023), 0.022); return smin(d, egg(a, y - 0.7 * (a - 0.06), z, 0.095, 0.17, 0.045, 0.058, 0.03, 0.018), 0.014); }, [-0.19, -0.13, -0.12], [0.19, 0.3, 0.32], 0.0165, (_x, y, z, c) => { if (z > 0.268) { c.copy(BLACK); return 0; } if (y < 0.075 && z > 0.02) { c.copy(CREAM); return 0; } c.setScalar(z > 0.2 ? 0.72 : 1); return 1; }).eye(0.042, 0.155, 0.128, 0.0115);
+  const tail = new Clay().solid((x, y, z) => egg(x, y, z, 0, -0.06, -0.02, 0.024, 0.085, 0.022), [-0.05, -0.17, -0.06], [0.05, 0.05, 0.04], 0.013, (_x, _y, z, c) => { if (z > -0.018) { c.copy(CREAM); return 0; } c.setScalar(0.8); return 1; });
+  return { torso, head: head.geometry(), ...leg([0.066, 0.027, 0.27], [0.0165, 0.35], HOOF, 0.036, 0.019), tail: tail.geometry(), hips: hips(0.078, 0.62, 0.27, -0.31), knee: 0.27, neck: [0, 1.0, 0.47], tailAt: [0, 0.83, -0.45], drop: 0.47, swing: 0.5, tailRest: 0.15, tints: [0xb06a34, 0xa35f2c, 0xbd7a42, 0x965527] };
+}
+export const animalRigs = (): Record<"cattle" | "goat" | "dog" | "deer", Rig> => ({ cattle: cattle(), goat: goat(), dog: dog(), deer: deer() });
 
 /** A bird about the size of a pigeon, facing +z: body with a fanned tail, and one wing for each side hinged at the shoulder. */
 export function birdParts() {
@@ -56,8 +63,8 @@ export function birdParts() {
   const wing = (side: 1 | -1) => { const w = new Clay(), edge = [[0, 0.05, -0.07], [0.09, 0.066, -0.085], [0.18, 0.05, -0.1], [0.25, 0.014, -0.115], [0.31, -0.04, -0.12], [0.345, -0.085, -0.115]], base = w.pos.length / 3; edge.forEach(([x, lead, trail], i) => { for (const [z, h] of [[lead, 0], [(lead + trail) / 2, 0.012 * (1 - i / 6)], [trail, 0]]) { w.pos.push(side * x, h, z); w.nor.push(0, 1, 0); const k = i > 3 || z === trail ? 0.55 : 0.95; w.col.push(k, k, k); w.coat.push(1); } }); for (let i = 0; i + 1 < edge.length; i++) for (let j = 0; j < 2; j++) { const a = base + i * 3 + j, b = a + 3; if (side > 0) w.idx.push(a, a + 1, b, b, a + 1, b + 1); else w.idx.push(a, b, a + 1, b, b + 1, a + 1); } return w.geometry(); };
   return { body: body.geometry(), left: wing(1), right: wing(-1) };
 }
-/** Hide, hair and feather. Some cattle and dogs are patched; every animal's patches fall differently. */
-export function coatMaterial(patched: boolean, both = false) {
+/** Hide, hair and feather. Some cattle and dogs are patched, and deer have rows of white spots along the flanks; every animal's fall differently. */
+export function coatMaterial(patched: boolean, both = false, spotted = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: both ? THREE.DoubleSide : THREE.FrontSide });
   m.onBeforeCompile = s => {
     s.vertexShader = "attribute float aCoat; varying float vCoat; varying vec3 vHide; varying float vSeed;\n" + s.vertexShader.replace("#include <color_vertex>", `vColor = vec3(1.0); vCoat = aCoat; vHide = position; vSeed = 0.0;
@@ -67,6 +74,6 @@ export function coatMaterial(patched: boolean, both = false) {
         vColor = color;
       #endif`);
     s.fragmentShader = "varying float vCoat; varying vec3 vHide; varying float vSeed;\n float ah(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\n float an(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(ah(i), ah(i + vec3(1, 0, 0)), f.x), mix(ah(i + vec3(0, 1, 0)), ah(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(ah(i + vec3(0, 0, 1)), ah(i + vec3(1, 0, 1)), f.x), mix(ah(i + vec3(0, 1, 1)), ah(i + vec3(1, 1, 1)), f.x), f.y), f.z); }\n" + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
-      { float hair = an(vHide * vec3(150.0, 60.0, 90.0)); diffuseColor.rgb *= 1.0 + (hair - 0.5) * 0.22 * vCoat; ${patched ? "float p = an(vHide * 3.1 + vSeed * 19.0) * 0.7 + an(vHide * 8.0) * 0.3; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.05, 0.036), step(0.52, vSeed) * smoothstep(0.55, 0.58, p) * vCoat);" : ""} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.25, 0.19), 0.12 * vCoat); }`);
-  }; m.customProgramCacheKey = () => "kanpur-coat" + patched; return m;
+      { float hair = an(vHide * vec3(150.0, 60.0, 90.0)); diffuseColor.rgb *= 1.0 + (hair - 0.5) * 0.22 * vCoat; ${patched ? "float p = an(vHide * 3.1 + vSeed * 19.0) * 0.7 + an(vHide * 8.0) * 0.3; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.05, 0.036), step(0.52, vSeed) * smoothstep(0.55, 0.58, p) * vCoat);" : ""}${spotted ? "if (vHide.y > 0.62 && vHide.z < 0.4) { float row = floor(vHide.y * 21.0); vec2 q = vec2(vHide.z * 15.0 + row * 0.5 + vSeed * 9.0, vHide.y * 21.0), k = floor(q), o = (vec2(ah(vec3(k, 1.0)), ah(vec3(k, 2.0))) - 0.5) * 0.36; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.7, 0.58), smoothstep(0.3, 0.2, length(fract(q) - 0.5 + o)) * smoothstep(0.92, 0.86, vHide.y) * vCoat); }" : ""} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.25, 0.19), 0.12 * vCoat); }`);
+  }; m.customProgramCacheKey = () => "kanpur-coat" + patched + spotted; return m;
 }

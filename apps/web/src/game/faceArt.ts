@@ -54,7 +54,10 @@ export function paintFace(f: boolean): FaceArt {
   if (!f) for (let q = 0; q < 9000; q++) { const x = (hash(q, 1) - 0.5) * 0.132, y = 1.572 + hash(q, 2) * 0.092, ax = Math.abs(x), beard = ease(1.633 + ax * 0.62, 1.622 + ax * 0.62, y) * ease(1.573, 1.585, y), tache = ease(1.6335, 1.6355, y) * ease(1.6465, 1.643, y) * ease(0.03, 0.022, ax), k = Math.max(beard, tache); if (hash(q, 3) > k || lipIn(ax, y, f) > -0.0008) continue; hair(x, y, x + (hash(q, 4) - 0.5) * 0.0007, y - 0.0009, 0.0002, 0.3, 0.05); }
   const colour = new Uint8Array(n * 4), relief = new Uint8Array(n * 2), srgb = (v: number) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(Math.min(1, v), 1 / 2.4) - 0.055)); for (let o = 0; o < n; o++) { for (let c = 0; c < 3; c++) colour[o * 4 + c] = srgb(Math.max(0, R[o * 3 + c])); colour[o * 4 + 3] = Math.round(255 * Math.min(1, root[o])); relief[o * 2] = Math.max(0, Math.min(255, Math.round(128 + hi[o] * 127))); relief[o * 2 + 1] = Math.max(0, Math.min(255, Math.round(sh[o] * 255))); } return { colour, relief };
 }
-const arts = new Map<boolean, FaceArt>(); export const faceArt = (f: boolean) => { let a = arts.get(f); if (!a) { a = paintFace(f); arts.set(f, a); } return a; };
+const arts = new Map<boolean, FaceArt>();
+/** One that was painted elsewhere (paintShop.ts). */
+export function keepFace(f: boolean, a: FaceArt) { if (!arts.has(f)) arts.set(f, a); }
+export const faceArt = (f: boolean) => { let a = arts.get(f); if (!a) { a = paintFace(f); arts.set(f, a); } return a; };
 
 // ---- showing it ----
 const maps = new Map<boolean, { colour: THREE.DataTexture; relief: THREE.DataTexture }>();

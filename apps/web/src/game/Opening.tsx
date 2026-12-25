@@ -36,7 +36,7 @@ export function rehearseAll(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera:
   try { gl.setRenderTarget(target); gl.render(scene, camera); } catch (e) { console.warn("rehearsal:", e); } finally { gl.setRenderTarget(was); target?.dispose(); for (const f of undo) f(); }
 }
 export function Opening() {
-  const gl = useThree(s => s.gl), scene = useThree(s => s.scene), camera = useThree(s => s.camera), g = useGraphics(), run = useRef({ stage: 0, from: 0, calm: 0, shown: false });
+  const gl = useThree(s => s.gl), scene = useThree(s => s.scene), camera = useThree(s => s.camera), g = useGraphics(), run = useRef({ stage: 0, from: 0, calm: 0, shown: false, early: false });
   useEffect(() => {
     const canvas = gl.domElement, lost = (e: Event) => { e.preventDefault(); net.save(); comeBack(); }; canvas.addEventListener("webglcontextlost", lost);
     const beat = setInterval(() => { if (document.visibilityState === "visible" && useStore.getState().worldReady) stillPlaying(true); }, 4000), bye = () => stillPlaying(false); window.addEventListener("pagehide", bye); document.addEventListener("visibilitychange", bye);
@@ -44,7 +44,8 @@ export function Opening() {
   }, [gl]);
   useFrame((_, dt) => {
     const s = useStore.getState(), r = run.current; if (s.worldReady) return; const now = performance.now(); r.from ||= now; const waited = (now - r.from) / 1000, report = (p: number) => { const n = Math.round(p); if (n > (s.loadProgress ?? 0)) s.set({ loadProgress: n }); };
-    if (r.stage === 0) { report(78 + 13 * (city.yard?.progress ?? 0)); const standing = (city.yard?.settled && !ridersWaiting()) || (!city.yard && getGeo() === null && waited > 12); if (standing || waited > LIMIT * 0.6) { r.stage = 1; void buildShaders(gl, scene as THREE.Scene, camera, g.post).catch(() => undefined).then(() => { r.stage = 2; }); } }
+    if (r.stage === 0) { report(78 + 13 * (city.yard?.progress ?? 0)); if (!r.early && waited > 0.25) { r.early = true; void buildShaders(gl, scene as THREE.Scene, camera, g.post).catch(() => undefined); } // the graphics card can begin with what is there while the streets go up
+      const standing = (city.yard?.settled && !ridersWaiting()) || (!city.yard && getGeo() === null && waited > 12); if (standing || waited > LIMIT * 0.6) { r.stage = 1; void buildShaders(gl, scene as THREE.Scene, camera, g.post).catch(() => undefined).then(() => { r.stage = 2; }); } }
     else if (r.stage === 2) { if (!r.shown) { r.shown = true; rehearseAll(gl, scene as THREE.Scene, camera, g.post); return; } r.calm = dt < 0.055 ? r.calm + 1 : 0; report(92 + Math.min(7, r.calm / 3)); if (r.calm > 24 || waited > LIMIT) { cityStream().forgetEarly(); s.set({ worldReady: true, loadProgress: 100 }); } }
   });
   return null;
