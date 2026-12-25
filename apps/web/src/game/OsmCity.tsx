@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
-import { RigidBody, TrimeshCollider, CuboidCollider } from "@react-three/rapier";
+import { RigidBody, TrimeshCollider } from "@react-three/rapier";
 import * as THREE from "three";
 import { clearZones } from "@kanpurverse/shared";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -16,14 +16,13 @@ import { facadeUniforms, openingMaterial, wallMaterial } from "./facadeMaterial"
 import { signTexture } from "./signAtlas";
 import { buildBlocks, enclose, StreetIndex, type Outline, type Parts, type TileBlocks } from "./cityBlocks";
 import { groundMaterial, groundQuad, paintGround, TILE } from "./cityGround";
-import { buildDeck, flyovers, isDeck, StreetNetwork, tileOf, type StreetRoad, type StreetTile } from "./cityStreets";
+import { buildBank, buildDeck, buildPlatform, flyovers, isDeck, StreetNetwork, tileOf, type StreetRoad, type StreetTile } from "./cityStreets";
 import { waterMaterial, waterSheet, waterUniforms } from "./water";
-import { platformSlab } from "./worldGeometry";
 import { nearFade } from "./nearFade";
 import { weatherNow } from "./weather";
 import { TreeSystem } from "./TreeSystem";
 import { Crossings, OsmTrain } from "./RailwayOsm";
-import { Landmarks, MODELLED } from "./Landmarks";
+import { Landmarks, MODELLED, RESERVED } from "./Landmarks";
 import { Boundary } from "./Boundary";
 import { useStore } from "../state/store";
 import { playerPos } from "./refs";
@@ -33,16 +32,16 @@ export function useGeo() { const [g, setG] = useState<GeoData | null>(getGeo());
 
 const NEAR = 1; // tiles around the player's own that get full detail and collision
 interface TileSource { key: string; x0: number; z0: number; outlines: Outline[]; parks: [number, number][][]; water: [number, number][][]; lakes: [number, number][][]; platforms: [number, number][][]; rails: [number, number][][] }
-interface TileData { key: string; group: THREE.Group; detail: THREE.Group; hull: Float32Array; platforms: ReturnType<typeof platformSlab>["boxes"]; dispose: () => void }
+interface TileData { key: string; group: THREE.Group; detail: THREE.Group; hull: Float32Array; dispose: () => void }
 
-let kit: { box: THREE.BufferGeometry; rail: THREE.BufferGeometry; tank: THREE.BufferGeometry; boxMat: THREE.Material; railMat: THREE.Material; tankMat: THREE.Material; roofMat: THREE.Material; signMat: THREE.MeshStandardMaterial; markMat: THREE.Material; kerbMat: THREE.Material; bedMat: THREE.Material; steelMat: THREE.Material; slabMat: THREE.Material } | null = null;
+let kit: { box: THREE.BufferGeometry; rail: THREE.BufferGeometry; tank: THREE.BufferGeometry; boxMat: THREE.Material; railMat: THREE.Material; tankMat: THREE.Material; roofMat: THREE.Material; signMat: THREE.MeshStandardMaterial; markMat: THREE.Material; kerbMat: THREE.Material; bedMat: THREE.Material; steelMat: THREE.Material } | null = null;
 function parts() {
   if (kit) return kit; const bars: THREE.BufferGeometry[] = []; for (let i = 0; i < 8; i++) bars.push(new THREE.BoxGeometry(0.018, 1, 0.018).translate(-0.4375 + i / 8, 0.5, 0)); for (const y of [0.07, 0.55, 1]) bars.push(new THREE.BoxGeometry(1, 0.035, 0.035).translate(0, y, 0));
   const tank = new THREE.LatheGeometry(([[0.98, 0], [1, 0.02], [1, 0.35], [0.94, 0.38], [1, 0.4], [1, 0.57], [0.94, 0.6], [1, 0.62], [1, 0.76], [0.8, 0.86], [0.38, 0.93], [0.35, 1], [0, 1]] as [number, number][]).map(p => new THREE.Vector2(p[0], p[1])), 16);
   const concrete = surfaceTexture("concrete", "color", 1 / 6), worn = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   worn.onBeforeCompile = s => { s.vertexShader = "varying vec3 vPw;\n" + s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vPw = (modelMatrix * vec4(transformed, 1.0)).xyz;"); s.fragmentShader = "varying vec3 vPw;\n float ph(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }\n float pn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ph(i), ph(i + vec2(1, 0)), f.x), mix(ph(i + vec2(0, 1)), ph(i + vec2(1, 1)), f.x), f.y); }\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n { float wear = pn(vPw.xz * 2.3) * 0.55 + pn(vPw.xz * 9.0) * 0.45; if (wear < 0.36) discard; diffuseColor.rgb *= 0.72 + 0.4 * wear; }"); }; worn.customProgramCacheKey = () => "kanpur-marks"; // traffic wears road paint away
   return (kit = { box: new THREE.BoxGeometry(1, 1, 1), rail: mergeGeometries(bars)!, tank, boxMat: nearFade(new THREE.MeshStandardMaterial({ roughness: 0.86 })), railMat: nearFade(new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.45 })), tankMat: new THREE.MeshStandardMaterial({ roughness: 0.52 }),
-    roofMat: new THREE.MeshStandardMaterial({ map: concrete, vertexColors: true, roughness: 0.98 }), signMat: new THREE.MeshStandardMaterial({ map: signTexture(), emissiveMap: signTexture(), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.55 }), markMat: worn, kerbMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), bedMat: new THREE.MeshStandardMaterial({ vertexColors: true, map: surfaceTexture("dirt", "color"), roughness: 1 }), steelMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.85 }), slabMat: new THREE.MeshStandardMaterial({ map: surfaceTexture("concrete", "color", 1), color: 0xcfc9bd, roughness: 0.95, side: THREE.DoubleSide }) });
+    roofMat: new THREE.MeshStandardMaterial({ map: concrete, vertexColors: true, roughness: 0.98 }), signMat: new THREE.MeshStandardMaterial({ map: signTexture(), emissiveMap: signTexture(), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.55 }), markMat: worn, kerbMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), bedMat: new THREE.MeshStandardMaterial({ vertexColors: true, map: surfaceTexture("dirt", "color"), roughness: 1 }), steelMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.85 }) });
 }
 /** Called every frame by NightLights with the 0..1 night factor. */
 export function setCityNight(k: number) { facadeUniforms.uNight.value = k; facadeUniforms.uWet.value = weatherNow.wet; parts().signMat.emissiveIntensity = k * 0.55; }
@@ -59,14 +58,14 @@ function* makeTile(src: TileSource, net: StreetNetwork, streets: StreetIndex, cl
   const roads = net.roadsIn(src.key).filter(r => !isDeck(r)), mask = paintGround(low ? 512 : 1024, src.x0, src.z0, roads, src.parks, [], src.water), ground = groundMaterial(mask); own.push(mask, ground); put(groundQuad(src.x0, src.z0), ground); yield;
   const lines: StreetTile | null = net.tile(src.key); yield;
   if (lines) { put(lines.marks.geometry(), K.markMat); put(lines.kerbs.geometry(), K.kerbMat, true); put(lines.ballast.geometry(), K.kerbMat); put(lines.steel.geometry(), K.steelMat, false); put(lines.sleepers.geometry(), K.kerbMat, false, detail); }
-  for (const p of src.lakes) put(waterSheet(p), waterMaterial("lake", 0x31422f, [0.01, 0.02], 0.55));
-  const slabs = src.platforms.map(p => platformSlab(p)); for (const s of slabs) put(s.geo, K.slabMat, true); yield;
+  const solid: number[] = []; for (const p of src.lakes) { put(waterSheet(p), waterMaterial("lake", 0x31422f, [0.01, 0.02], 0.55)); const b = buildBank(p, 1.1, (x, z) => RESERVED.some(r => Math.hypot(r.x - x, r.z - z) < r.r + 6)); put(b.geometry, K.kerbMat); for (const v of b.solid) solid.push(v); }
+  for (const p of src.platforms) { const s = buildPlatform(p); put(s.geometry, K.kerbMat, true); for (const v of s.solid) solid.push(v); } yield;
   const blocks: TileBlocks = yield* buildBlocks(src.outlines, streets, clear);
   if (!low) { const spots = clear.filter(c => c.x > src.x0 - 80 && c.x < src.x0 + TILE + 80 && c.z > src.z0 - 80 && c.z < src.z0 + TILE + 80); yield* enclose(blocks, roads, src.x0, src.z0, TILE, (x, z, r) => !insideBuilding(x, z, 0.9) && !net.crossed(x, z, r as StreetRoad, 0.5) && !spots.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 5) && !src.water.some(w => inPoly(x, z, w)) && !src.rails.some(p => nearLine(x, z, p, 5))); }
   put(blocks.walls.geometry(), wallMaterial(), true); yield; put(blocks.openings.geometry(), openingMaterial()); yield;
   const roof = blocks.roofs.geometry(); if (roof) { roof.setAttribute("color", roof.getAttribute("aTint")); roof.deleteAttribute("aFace"); roof.deleteAttribute("aTint"); put(roof, K.roofMat); } put(blocks.signs.geometry(), K.signMat); yield;
   for (const m of [instances(blocks.boxes, K.box, K.boxMat, !low), instances(blocks.rails, K.rail, K.railMat, !low), instances(blocks.tanks, K.tank, K.tankMat, !low)]) if (m) { detail.add(m); own.push(m); }
-  return { key: src.key, group, detail, hull: new Float32Array(blocks.hull), platforms: slabs.flatMap(s => s.boxes), dispose: () => { for (const d of own) d.dispose(); } };
+  return { key: src.key, group, detail, hull: new Float32Array([...blocks.hull, ...solid]), dispose: () => { for (const d of own) d.dispose(); } };
 }
 
 export function OsmCity({ geo }: { geo: GeoData }) {
@@ -78,7 +77,7 @@ export function OsmCity({ geo }: { geo: GeoData }) {
     for (const p of geo.parks) for (const k of over(p.pts)) get(k).parks.push(p.pts); for (const p of geo.platforms) get(mid(p.pts)).platforms.push(p.pts); for (const r of geo.rails) for (const k of over(r.pts)) get(k).rails.push(r.pts);
     for (const w of drawableWater(geo)) if (w.pts.length > 3) { for (const k of over(w.pts)) get(k).water.push(w.pts); if (w.name !== "Ganga") get(mid(w.pts)).lakes.push(w.pts); }
     const net = new StreetNetwork(geo.roads, geo.rails), streets = new StreetIndex(geo.roads); for (const r of [...geo.roads, ...geo.rails]) for (const p of r.pts) if (Math.abs(p[0]) < 6000 && Math.abs(p[1]) < 6000) get(tileOf(p[0], p[1]));
-    const clear = clearZones().map(z => ({ x: z.x, z: z.z, r: z.hard ? z.r : Math.min(z.r, 4) })); for (const s of geo.stations) if (s.name === "Kanpur Central") clear.push({ x: s.p[0], z: s.p[1], r: 60 });
+    const clear = clearZones().map(z => ({ x: z.x, z: z.z, r: z.hard ? z.r : Math.min(z.r, 4) })); for (const s of geo.stations) if (s.name === "Kanpur Central") clear.push({ x: s.p[0] + 14, z: s.p[1] + 4, r: 24 }); clear.push(...RESERVED);
     return { get, net, streets, clear, decks: flyovers(geo.roads).map(d => ({ d, m: buildDeck(d) })) };
   }, [geo]);
   const [active, setActive] = useState<TileData[]>([]), [near, setNear] = useState<string[]>([]), ready = useRef(new Map<string, TileData>()), queue = useRef<string[]>([]), job = useRef<{ key: string; run: Generator<void, TileData> } | null>(null), last = useRef(""), started = useRef(0);
@@ -97,7 +96,7 @@ export function OsmCity({ geo }: { geo: GeoData }) {
   return <group name="osm-city">
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.1, 0]}><planeGeometry args={[14000, 14000]} /><meshStandardMaterial color="#8f8166" roughness={1} /></mesh>
     {active.map(t => <primitive key={t.key} object={t.group} />)}
-    {active.filter(t => near.includes(t.key)).map(t => <RigidBody key={"c" + t.key} type="fixed" colliders={false}>{t.hull.length > 0 && <TrimeshCollider args={[t.hull, Uint32Array.from({ length: t.hull.length / 3 }, (_, i) => i)]} />}{t.platforms.map((b, i) => <CuboidCollider key={i} args={b.half} position={b.c} rotation={[0, b.yaw, 0]} />)}</RigidBody>)}
+    {active.filter(t => near.includes(t.key)).map(t => <RigidBody key={"c" + t.key} type="fixed" colliders={false}>{t.hull.length > 0 && <TrimeshCollider args={[t.hull, Uint32Array.from({ length: t.hull.length / 3 }, (_, i) => i)]} />}</RigidBody>)}
     {world.decks.map(({ d, m }, i) => <group key={d.name + i} name={d.name}><mesh geometry={m.body} castShadow receiveShadow material={parts().kerbMat} /><mesh geometry={m.road} receiveShadow material={parts().kerbMat} />{m.marks && <mesh geometry={m.marks} material={parts().markMat} />}<RigidBody type="fixed" colliders={false}><TrimeshCollider args={[new Float32Array(m.solid), Uint32Array.from({ length: m.solid.length / 3 }, (_, k) => k)]} /></RigidBody></group>)}
     <Boundary name="trees"><TreeSystem geo={geo} avoid={trees} /></Boundary>
     <Boundary name="landmarks"><Landmarks geo={geo} /></Boundary>
