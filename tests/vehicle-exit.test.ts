@@ -17,9 +17,10 @@ describe("safe exits in the actual Rapier scene", () => {
     it(`${kind}: uses the opposite door when a wall blocks the preferred door`, () => {
       const { world, body, v } = fixture();
       try {
-        world.createCollider(RAPIER.ColliderDesc.cuboid(0.06, 3, spec.size[2]).setTranslation(spec.size[0] / 2 + 0.12, 3, 0)); world.step();
+        const side = Math.sign(vehicleExitCandidates(v.kind, v.p, v.q, "driver")[0][0]);
+        world.createCollider(RAPIER.ColliderDesc.cuboid(0.06, 3, spec.size[2]).setTranslation(side * (spec.size[0] / 2 + 0.12), 3, 0)); world.step();
         const exit = findClearVehicleExit(world, RAPIER, v, "driver", undefined, body);
-        expect(exit).not.toBeNull(); expect(exit![0]).toBeLessThan(0); expect(exit![1]).toBeCloseTo(0);
+        expect(exit).not.toBeNull(); expect(Math.sign(exit![0])).toBe(-side); expect(exit![1]).toBeCloseTo(0);
       } finally { world.free(); }
     });
     it(`${kind}: refuses to exit a fully blocked chassis`, () => {
@@ -47,3 +48,4 @@ it("exiting a disabled occupant capsule refreshes queries before ground snapping
     expect(body.translation().y).toBeCloseTo(CHARACTER.feetOffset, 2); world.removeCharacterController(c);
   } finally { world.free(); }
 });
+
