@@ -33,7 +33,7 @@ describe("single-player runtime", () => {
     expect(parseSoloSave('{"version":99}')).toBeNull();
   });
   it("preserves economy, inventory and position across reconnect", () => {
-    net.sendState([480, 1, -326], 0, "idle");
+    net.sendState([488.5, 1, -302.7], 0, "idle");
     net.send({ t: "shop.buy", item: "gutka" });
     net.save();
     net.disconnect();
@@ -45,7 +45,7 @@ describe("single-player runtime", () => {
   it("guards consumption and spitting cooldowns", () => {
     net.send({ t: "street.consume" });
     expect(useStore.getState().profile?.inventory?.gutka).toBe(0);
-    net.sendState([480, 1, -326], 0, "idle");
+    net.sendState([488.5, 1, -302.7], 0, "idle");
     net.send({ t: "shop.buy", item: "gutka" });
     net.send({ t: "street.consume" });
     net.send({ t: "street.spit" });
