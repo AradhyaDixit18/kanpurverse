@@ -68,10 +68,10 @@ export function archOutline(x: number, y: number, w: number, h: number, pointed 
   const r = w / 2, spring = y + h - r * (1 + pointed), out: [number, number][] = [[x - r, y], [x + r, y]]; for (let i = 0; i <= seg; i++) { const a = (Math.PI * i) / seg, k = Math.sin(a); out.push([x + Math.cos(a) * r, spring + k * r * (1 + pointed * k * k)]); } return out;
 }
 
-let model: THREE.MeshStandardMaterial | null = null;
-/** The one material behind every Mesher model. Dust settles on ledges and the lower edges are grubbier, as they are in the city. */
-export function modelMaterial() {
-  if (model) return model; const m = new THREE.MeshStandardMaterial({ vertexColors: true });
+const models: THREE.MeshStandardMaterial[] = [];
+/** The one material behind every Mesher model. Dust settles on ledges and the lower edges are grubbier, as they are in the city. `moving` pins the grime to the object instead of the ground, for wheels and people. */
+export function modelMaterial(moving = false) {
+  if (models[+moving]) return models[+moving]; const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: moving ? THREE.DoubleSide : THREE.FrontSide });
   m.onBeforeCompile = s => {
     s.uniforms.uNight = facadeUniforms.uNight; s.uniforms.uWet = facadeUniforms.uWet;
     s.vertexShader = "attribute vec3 aPbr; varying vec3 vPbr; varying vec3 vMw; varying float vUp;\n" + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
@@ -79,7 +79,7 @@ export function modelMaterial() {
       #ifdef USE_INSTANCING
         mw = instanceMatrix * mw; mn = mat3(instanceMatrix) * mn;
       #endif
-      vMw = (modelMatrix * mw).xyz; vUp = normalize(mat3(modelMatrix) * mn).y; vPbr = aPbr; }`);
+      vMw = ${moving ? "transformed" : "(modelMatrix * mw).xyz"}; vUp = normalize(mat3(modelMatrix) * mn).y; vPbr = aPbr; }`);
     s.fragmentShader = `uniform float uNight; uniform float uWet; varying vec3 vPbr; varying vec3 vMw; varying float vUp;
       float mh(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float mn3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(mh(i), mh(i + vec3(1, 0, 0)), f.x), mix(mh(i + vec3(0, 1, 0)), mh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(mh(i + vec3(0, 0, 1)), mh(i + vec3(1, 0, 1)), f.x), mix(mh(i + vec3(0, 1, 1)), mh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
@@ -90,5 +90,5 @@ export function modelMaterial() {
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vPbr.y;")
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vColor.rgb * (vPbr.z < 0.0 ? -vPbr.z : vPbr.z * uNight);");
   };
-  m.customProgramCacheKey = () => "kanpur-model"; return (model = m);
+  m.customProgramCacheKey = () => "kanpur-model" + moving; return (models[+moving] = m);
 }
