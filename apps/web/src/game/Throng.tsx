@@ -34,6 +34,8 @@ class Cast {
   private dress(i: number) {
     const { mat, shade } = skins(), p = this.people[i]; return (this.sets[i] = farPerson(p.app, p.kit).map((g, k) => { const own = new THREE.BufferGeometry(), row = new THREE.InstancedBufferAttribute(new Float32Array(ROOM[k]), 1); for (const [n, a] of Object.entries(g.attributes)) own.setAttribute(n, a); own.setIndex(g.getIndex()); own.setAttribute("aRow", row); const mesh = new THREE.InstancedMesh(own, mat, ROOM[k]); mesh.name = "throng"; mesh.customDepthMaterial = shade; mesh.castShadow = this.shadow && k === 0; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 200); mesh.count = 0; mesh.visible = false; row.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.root.add(mesh); return { mesh, row }; }));
   }
+  /** Everybody gets dressed before the curtain first goes up, so that nobody has to be in the middle of the street. */
+  dressNext() { const i = this.sets.indexOf(null); if (i >= 0) this.dress(i); }
   /** At most one person is dressed in a frame, unless there is a curtain in front. */
   draw(streets: StreetFolk, camera: THREE.Camera, frame: number, hidden: boolean) {
     const { near, people } = graphicsNow(), p = camera.position; let dressed = 0; for (const c of this.n) c[0] = c[1] = 0;
@@ -53,7 +55,7 @@ export function Throng({ people }: { people: Passer[] }) {
   const g = useGraphics(), shadow = g.shadows !== "off" && g.smallShadows, streets = useMemo(() => new StreetFolk(people.length, g.throng, Math.min(g.people, 170)), [people, g.throng, g.people]), cast = useMemo(() => new Cast(people, shadow), [people, shadow]), last = useRef({ yard: -1, x: 1e9, z: 1e9, open: 3 });
   about.now = streets; useEffect(() => { about.now = streets; return () => { if (about.now === streets) about.now = null; }; }, [streets]); useEffect(() => () => cast.dispose(), [cast]);
   useFrame(({ camera, clock }, raw) => {
-    const s = useStore.getState(), q = last.current, yard = city.yard; if (yard && yard.version !== q.yard) { q.yard = yard.version; streets.counters(yard.buyers()); if (!s.worldReady) q.open = 3; }
+    const s = useStore.getState(), q = last.current, yard = city.yard; if (!s.worldReady) cast.dressNext(); if (yard && yard.version !== q.yard) { q.yard = yard.version; streets.counters(yard.buyers()); if (!s.worldReady) q.open = 3; }
     // set down somewhere else: whoever is about there is there already
     if (Math.hypot(playerPos.x - q.x, playerPos.z - q.z) > 45) q.open = 6; q.x = playerPos.x; q.z = playerPos.z; const open = !s.worldReady || q.open > 0; if (q.open > 0) q.open--;
     if (!s.paused) { const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, view: Look = { x: e[12], z: e[14], dx: -e[8] / l, dz: -e[10] / l }; streets.ring = ring(); streets.step(Math.min(raw, 0.1), playerPos.x, playerPos.z, s.worldTime, view, s.wanted >= 5 ? 0 : s.wanted === 4 ? g.throng * 0.35 : Infinity, open); } cast.draw(streets, camera, clock.elapsedTime, open);

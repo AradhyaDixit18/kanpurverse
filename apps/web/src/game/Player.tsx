@@ -13,10 +13,11 @@ import * as THREE from "three";
 import { SPAWN_POINT, NPCS, LANDMARKS, VEHICLE_SPECS, VEHICLE_INFO, vehicleSeatPose, vehicleLocalToWorld, vehicleYaw, STREET, SETS, SHOPS, STEPS, shopCounterPoint, type AnimState } from "@kanpurverse/shared";
 import { Avatar } from "./Avatar";
 import { locomotion } from "./HumanAvatar";
-import { input, pollKeys, once, consumeLook, consumeZoom, clearOnce, camYaw, START_YAW } from "./input";
+import { input, gaze, pollKeys, once, consumeLook, consumeZoom, clearOnce, camYaw, START_YAW } from "./input";
+import { drawTo } from "./thumbs";
 import { useStore, tl } from "../state/store";
 import { stepStamina, runtime, fallDamage, FALL } from "./playerStatus";
-import { blowsTaken, hostile, hurtPlayer, cycleWeapon, defence, enemies, tally } from "./combatRuntime";
+import { blowsTaken, hostile, hurtPlayer, cycleWeapon, defence, enemies, standing, tally } from "./combatRuntime";
 import { folk } from "./folk";
 import { Ragdoll } from "./ragdoll";
 import { begin, haulOut, keep, rideOff, takeable, takeLabel, type Jack } from "./carjack";
@@ -51,7 +52,7 @@ export function Player() {
   const appearance = useStore(s => s.appearance), outfit = useStore(s => s.previewOutfit ?? s.game.outfit), weapon = useStore(s => (s.cutscene ? undefined : s.prop ?? s.game.equipped)), inVehicle = useStore(s => s.inVehicle), seat = useStore(s => s.seat);
   const [animState, setAnimState] = useState<AnimState>("idle"), anim = useRef<AnimState>("idle"), walker = useRef<Walker>(newWalker(START_YAW)), vy = useRef(0), grounded = useRef(true), was = useRef(true), airFor = useRef(0), climb = useRef<Climb | null>(null), emote = useRef<{ until: number } | null>(null), foot = useRef(0), low = useRef(false), landings = useRef(0), idleAt = useRef(0);
   const controller = useRef<ReturnType<typeof world.createCharacterController> | null>(null), lastStreet = useRef(useStore.getState().streetAction?.at ?? -1), fight = useRef(new PlayerCombat());
-  const drawn = useRef({ from: new THREE.Vector3(...SPAWN_POINT), to: new THREE.Vector3(...SPAWN_POINT), at: new THREE.Vector3(...SPAWN_POINT), yaw0: START_YAW, yaw1: START_YAW, lean: 0, debt: 0 }), boom = useRef(newBoom()), camScale = useRef(1), target = useRef(new THREE.Vector3()), ball = useRef<InstanceType<typeof rapier.Ball> | null>(null), arrival = useRef<{ until: number; next: number; faced: boolean } | null>(null), fitting = useRef<{ shop: string; yaw: number; far: number } | null>(null), jack = useRef<Jack | null>(null), fallen = useRef<{ x: number; y: number; z: number; yaw: number; t: number; rise: boolean } | null>(null), paces = useRef(0), pendingFall = useRef<{ x: number; y: number; z: number } | null>(null);
+  const drawn = useRef({ from: new THREE.Vector3(...SPAWN_POINT), to: new THREE.Vector3(...SPAWN_POINT), at: new THREE.Vector3(...SPAWN_POINT), yaw0: START_YAW, yaw1: START_YAW, lean: 0, debt: 0 }), boom = useRef(newBoom()), camScale = useRef(1), target = useRef(new THREE.Vector3()), ball = useRef<InstanceType<typeof rapier.Ball> | null>(null), arrival = useRef<{ until: number; next: number; faced: boolean } | null>(null), fitting = useRef<{ shop: string; yaw: number; far: number } | null>(null), jack = useRef<Jack | null>(null), fallen = useRef<{ x: number; y: number; z: number; yaw: number; t: number; rise: boolean } | null>(null), paces = useRef(0), helped = useRef({ back: 0, up: 0 }), pendingFall = useRef<{ x: number; y: number; z: number } | null>(null);
   useEffect(() => { const c = createCharacterController(world); controller.current = c; return () => { world.removeCharacterController(c); }; }, [world]);
 
   useBeforePhysicsStep(() => {
@@ -78,7 +79,7 @@ export function Player() {
     // what she is asked to do
     const fwd = halted || pin ? 0 : input.fwd, right = halted || pin ? 0 : input.right, size = Math.min(1, Math.hypot(fwd, right)), cy = camYaw.v; let mx = 0, mz = 0; if (size > 0.05) { const f = fwd / Math.hypot(fwd, right), r = right / Math.hypot(fwd, right); mx = -Math.sin(cy) * f + Math.cos(cy) * r; mz = -Math.cos(cy) * f - Math.sin(cy) * r; }
     const moving = size > 0.05, st = stepStamina(runtime, input.sprint && !input.aim && !low.current, moving, dt); runtime.stamina = st.stamina; runtime.exhausted = st.exhausted; runtime.sinceSprint = st.sinceSprint; if (once("KeyX") && !halted) { low.current = !low.current; } if (st.sprinting || !grounded.current) low.current = false; if (moving) emote.current = null;
-    let speed = !moving ? 0 : st.sprinting ? SPRINT * (runtime.wind ? 1.95 : 1) : low.current ? SNEAK : size > 0.75 ? (input.walk ? STROLL : runtime.exhausted ? TIRED : RUN) : STROLL;
+    let speed = !moving ? 0 : st.sprinting ? SPRINT * (runtime.wind ? 1.95 : 1) : low.current ? SNEAK : input.analog ? Math.min(runtime.exhausted ? TIRED : RUN, STROLL * Math.min(1, 0.55 + size) + (RUN - STROLL) * Math.max(0, Math.min(1, (size - 0.45) / 0.5))) : size > 0.75 ? (input.walk ? STROLL : runtime.exhausted ? TIRED : RUN) : STROLL;
     // blows, guard and sights
     camera.getWorldDirection(_head); const order: CombatOrder = s.prop ? { slow: 1 } : fight.current.update(dt, me, { x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw: W.yaw }, { attack: !halted && !lens && (once("Mouse0") || once("KeyK")), fire: input.fire && !halted && !lens, aim: input.aim && !halted && !lens, moving: moving ? { x: mx, z: mz } : null, speed: Math.hypot(W.x, W.z), grounded: grounded.current, camera: camera.position, look: _head, camYaw: cy, pitch: camYaw.pitch - VIEWS[camYaw.mode].pitch * 0.4, blocked: halted || !!lens || !!emote.current || stage.held > 0, clear, throwIt: throwCracker }); speed *= order.slow;
     for (const b of blowsTaken.splice(0)) { shoulderCamera.jolt(Math.min(0.7, 0.2 + b.amount * 0.02)); if (b.from) { const side = wrap(Math.atan2(b.from.x - playerPos.x, b.from.z - playerPos.z) - W.yaw); if (!defence.up) { fight.current.flinch(me, Math.abs(side) < 0.7 ? 0 : Math.sign(side)); W.x -= Math.sin(W.yaw + side) * 1.6; W.z -= Math.cos(W.yaw + side) * 1.6; } } }
@@ -177,8 +178,8 @@ export function Player() {
   const groundUnder = useRef((x: number, z: number) => { const y = drawn.current.at.y, hit = world.castRay(new rapier.Ray({ x, y: y + 0.5, z }, { x: 0, y: -1, z: 0 }), 1.0, true, rapier.QueryFilterFlags.ONLY_FIXED, undefined, undefined, body.current ?? undefined); return hit && hit.timeOfImpact > 0.06 ? y + 0.5 - hit.timeOfImpact : y; }); // a ray that starts inside something says nothing about the ground
 
   useFrame((_, raw) => {
-    const dt = Math.min(raw, 0.1), s = useStore.getState(), d = drawn.current, cam = camera as THREE.PerspectiveCamera, look = consumeLook(), halted = s.paused || !!s.dialogue || !!s.cutscene || !!s.credits || !!s.shop || !!s.metro; const zoomed = sights.on ? 0.55 : 1, sens = 0.0024 * s.settings.sensitivity * zoomed;
-    if (!halted) { camYaw.v -= look.dx * sens; camYaw.pitch = THREE.MathUtils.clamp(camYaw.pitch + look.dy * sens * (s.settings.invertY ? -1 : 1), -0.75, 1.15); } camYaw.dist = THREE.MathUtils.clamp(camYaw.dist + consumeZoom() * 0.45, s.inVehicle ? 2.5 : 1.8, 12);
+    const dt = Math.min(raw, 0.1), s = useStore.getState(), d = drawn.current, cam = camera as THREE.PerspectiveCamera, look = consumeLook(dt), halted = s.paused || !!s.dialogue || !!s.cutscene || !!s.credits || !!s.shop || !!s.metro; const zoomed = sights.on ? 0.55 : 1, sens = 0.0024 * s.settings.sensitivity * zoomed;
+    if (!halted) { camYaw.v -= look.dx * sens; camYaw.pitch = THREE.MathUtils.clamp(camYaw.pitch + look.dy * sens * (s.settings.invertY ? -1 : 1), -0.75, 1.15); if (input.touch.on) thumbHelp(cam, s, dt); } camYaw.dist = THREE.MathUtils.clamp(camYaw.dist + consumeZoom() * 0.45, s.inVehicle ? 2.5 : 1.8, 12);
     // where she is right now, between the last two physics steps
     d.debt = Math.min(world.timestep, d.debt + dt); const k = THREE.MathUtils.clamp(d.debt / world.timestep, 0, 1); d.at.lerpVectors(d.from, d.to, k); drawnPos.x = d.at.x; drawnPos.y = d.at.y; drawnPos.z = d.at.z; const yaw = d.yaw0 + wrap(d.yaw1 - d.yaw0) * k, v = vis.current;
     const down = fallen.current; if (v && !s.inVehicle && down && !down.rise) { v.position.set(down.x, down.y, down.z); v.rotation.set(0, down.yaw, 0, "YXZ"); } else if (v && !s.inVehicle) { v.position.copy(d.at); v.rotation.set(0, yaw, 0, "YXZ"); v.rotation.z += (d.lean - v.rotation.z) * Math.min(1, dt * 9); const walls = d.at.y > 0.03 || playerPos.y > 0.03; playerMotion.ground = grounded.current && !climb.current && walls ? groundUnder.current : null; }
@@ -193,6 +194,15 @@ export function Player() {
     const dist = aiming ? 1.5 : camYaw.dist + (playerMotion.speed > 6.2 ? 0.55 : 0), portrait = cam.aspect < 1 ? 1.35 : 1; shoulderCamera.update(cam, { x: d.at.x, y: d.at.y + height, z: d.at.z, yaw: back, pitch: camYaw.pitch, dist: dist * portrait, shoulder: aiming ? 0.52 : view.side * (camYaw.lookBack ? -1 : 1) / Math.max(1, portrait), fov: aiming ? (styleOf(s.game.equipped) === "spray" ? 56 : styleOf(s.game.equipped) === "long" ? 40 : 44) : playerMotion.speed > 6.2 && !s.settings.reduceMotion ? 67 : 58, speed: playerMotion.speed, phase: playerMotion.phase ?? 0, steady: s.settings.reduceMotion }, dt, feel);
     if (v) v.visible = shoulderCamera.gap > 0.62; // squeezed right against her by a wall: hide her rather than show the inside of her head
   });
+  /** What a thumb cannot do as well as a mouse: the picture follows her round bends, comes back behind her at a double tap, and the sights find their mark. */
+  function thumbHelp(cam: THREE.PerspectiveCamera, s: ReturnType<typeof useStore.getState>, dt: number) {
+    const now = performance.now(), h = helped.current, T = input.touch; if (T.recentre) { T.recentre = false; h.back = 0.34; } if (now - gaze.last < 80) h.back = 0;
+    if (h.back > 0) { h.back -= dt; const k = 1 - Math.exp(-dt * 13), yaw = s.inVehicle ? playerYaw.v : drawn.current.yaw1; camYaw.v += wrap(yaw + Math.PI - camYaw.v) * k; camYaw.pitch += (VIEWS[camYaw.mode].pitch - camYaw.pitch) * k; }
+    const up = sights.on || sights.loose; if (!up) { h.up = 0; gaze.grip = 0; if (!s.inVehicle && s.settings.followCam !== false && now - gaze.last > 650 && playerMotion.speed > 0.8 && Math.abs(T.joy.x) > 0.16 && T.joy.y < 0.55 && !fallen.current && !climb.current) camYaw.v -= T.joy.x * Math.min(1, playerMotion.speed / RUN) * 1.05 * dt * Math.min(1, (now - gaze.last - 650) / 500); return; }
+    h.up += dt; if (s.settings.aimHelp === false) return; const marks: { x: number; y: number; z: number }[] = [], look = _b.set(-Math.sin(camYaw.v) * Math.cos(camYaw.pitch), -Math.sin(camYaw.pitch), -Math.cos(camYaw.v) * Math.cos(camYaw.pitch));
+    for (const e of standing()) { if (!hostile(e)) continue; const dx = e.pos.x - cam.position.x, dy = e.pos.y + 1.22 - cam.position.y, dz = e.pos.z - cam.position.z, d = Math.hypot(dx, dy, dz); if (d > 46 || (dx * look.x + dy * look.y + dz * look.z) / d < 0.86 || clear(cam.position, _c.set(dx / d, dy / d, dz / d), d) < d - 1.1) continue; marks.push({ x: e.pos.x, y: e.pos.y + 1.22, z: e.pos.z }); }
+    const t = drawTo({ x: cam.position.x, y: cam.position.y, z: cam.position.z, yaw: camYaw.v, pitch: camYaw.pitch }, marks, dt, h.up); camYaw.v += t.yaw; camYaw.pitch += t.pitch; gaze.grip = t.grip;
+  }
   const fov = (cam: THREE.PerspectiveCamera, want: number, dt: number) => { if (Math.abs(cam.fov - want) > 0.05) { cam.fov = THREE.MathUtils.lerp(cam.fov, want, 1 - Math.exp(-dt * 6)); cam.updateProjectionMatrix(); } };
 
   function driveCamera(cam: THREE.PerspectiveCamera, s: ReturnType<typeof useStore.getState>, dt: number) {

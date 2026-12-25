@@ -24,15 +24,17 @@ import { PARKED, parkedModels } from "./ParkedBikes";
 import { farCrew, farModels } from "./FarTraffic";
 import { FLEET } from "./Traffic";
 import { WEAPON_IDS, weaponGeometry } from "./weaponModels";
+import { weaponIcon } from "../ui/modelIcon";
 import { RECIPES, sound } from "../audio/bank";
-import { shopKinds, shopParts } from "./Shops";
-import { homeFan, homeModel } from "./Homes";
-import { plainOf } from "./Standing";
+import { wallAd, WALL_ADS } from "./Shops";
+import { homeFan } from "./Homes";
+import { roomNow } from "./rooms";
+import { homeRoom, shopRoom } from "./roomModels";
 import { playerPos } from "./refs";
-import { HOMES, NPCS, VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
+import { HOMES, NPCS, SHOPS, VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
 
-/** A phone gets ready only what stands near where she starts; the rest is made as she comes to it. */
-const within = (p: [number, number]) => graphicsNow().near >= 0.5 || Math.hypot(p[0] - playerPos.x, p[1] - playerPos.z) < 700;
+/** Shops and houses near where she starts; the rest are made as she comes towards them (rooms.ts). */
+const within = (p: [number, number]) => Math.hypot(p[0] - playerPos.x, p[1] - playerPos.z) < 260;
 /** Bodies, hair and clothes at one fineness, for the many who wear them. */
 const folk = (d: number) => [
   () => humanBody(true, d), () => humanBody(false, d), ...Object.keys(HAIR_STYLES).map(n => () => humanHair(n, d)),
@@ -53,9 +55,9 @@ export const stepsFor = ({ herself, figures }: { herself: number; figures: numbe
   ...(Object.keys(VEHICLE_SPECS) as VehicleKind[]).flatMap(k => [() => (DESIGNS[k] ? kitGeometry(k) : plainly(kitGeometry(k))), () => { for (const w of wheelLayout(k)) plainly(wheelMesh(VEHICLE_SPECS[k].wheelR, w.width, w.style)); }, ...(DESIGNS[k] ? [() => carGeometry(k), () => carGeometry(k, 0.1)] : [])]),
   ...PARKED.map(k => () => parkedModels(k)),
   ...(["plain", "check", "stripe", "print", "denim", "silk", "leather", "knit"] as const).map(w => () => cloth(0xffffff, w)),
-  ...Object.keys(YARD).map(n => () => yardGrades(n)), () => fanGeometry(), ...WEAPON_IDS.map(w => () => weaponGeometry(w)), ...Object.keys(RECIPES).map(n => () => sound(n)),
+  ...Object.keys(YARD).map(n => () => yardGrades(n)), () => fanGeometry(), ...WEAPON_IDS.flatMap(w => [() => weaponGeometry(w), () => weaponIcon(w)]), ...Object.keys(RECIPES).map(n => () => sound(n)),
   // shops and houses, near and far
-  ...shopKinds.filter(([s]) => within(s.p)).map(([s, i]) => () => plainOf(shopParts(s, i).shell)), ...[...new Set(HOMES.filter(h => within(h.p)).map(h => h.style))].flatMap(i => [() => plainOf(homeModel("shell", i)), () => homeModel("inside", i), () => homeModel("door", i)]), () => homeFan(),
+  ...[...new Set([...SHOPS.map((s, i) => (within(s.p) ? shopRoom(s, i) : "")), ...HOMES.map(h => (within(h.p) ? homeRoom(h.style) : ""))])].filter(Boolean).map(id => () => { roomNow(id); }), () => homeFan(), ...WALL_ADS.map((_, i) => () => wallAd(i)),
 ];
 /** Everyone who can turn up in the street, dressed in advance. */
 const cast = () => [...HOMES.flatMap(h => (h.host ? [elder(h.host.seed, h.host.body === "f")] : [])), ...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...STRANGERS.map(stranger), ...POLICE, ...SQUAD, ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit)).concat(() => { movesTexture(); }, ...passers(graphicsNow().crowd).map(l => () => { farPerson(l.app, l.kit); }));

@@ -18,7 +18,7 @@ import { drivenRender, playerYaw, vehicleRuntime, vehicleTelemetry } from "./ref
 import { fuelLevels, fuelWarnings, updateFuelTelemetry } from "./fuelRuntime";
 import { yawFromQuaternion } from "./driving";
 import { VehicleOccupants } from "./Vehicles";
-import { camYaw, input, once, pollKeys } from "./input";
+import { camYaw, gaze, input, once, pollKeys } from "./input";
 import { net, vehicleCorrections } from "../net/client";
 import { useStore } from "../state/store";
 import { sfx } from "../audio/sfx";
@@ -60,7 +60,7 @@ function OneBoat({ snap }: { snap: VehicleSnapshot }) {
       if (fuelUses(kind)) { const left = halted ? level : Math.max(0, level - fuelBurn(kind, Math.abs(b.u) * dt, throttle, Math.abs(b.u) < 0.5 ? dt : 0)); fuelLevels.set(snap.id, left); fuelWarnings(snap.id, kind, left); updateFuelTelemetry(kind, left, b.x, b.z); } else updateFuelTelemetry(kind, level, b.x, b.z);
       sfx.engine(!spec.oars, Math.abs(b.u) * 1.6, "boat", "putt", Math.max(0, throttle)); if (spec.oars && b.effort > 0.3) { const pull = b.stroke < 0.1; if (pull && told.current === 0) { told.current = 1; sfx.oar(); } else if (!pull) told.current = 0; }
       vehicleTelemetry.speed = Math.abs(b.u); vehicleTelemetry.kind = kind; vehicleTelemetry.reverse = b.u < -0.2; vehicleTelemetry.indicator = 0; vehicleTelemetry.name = VEHICLE_INFO[kind].name; playerYaw.v = b.yaw; if (input.horn || once("KeyH")) { if (!spec.oars) sfx.horn(); }
-      if (!s.settings.reduceMotion && Math.abs(b.u) > 1) { let d = b.yaw + Math.PI - camYaw.v; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; camYaw.v += d * (1 - Math.exp(-dt * 1.3)); } net.sendVehicle(snap.id, [b.x, H / 2 + 0.05, b.z], [0, Math.sin(b.yaw / 2), 0, Math.cos(b.yaw / 2)], b.u);
+      if (!s.settings.reduceMotion && Math.abs(b.u) > 1 && performance.now() - gaze.last > 1100) { let d = b.yaw + Math.PI - camYaw.v; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; camYaw.v += d * (1 - Math.exp(-dt * 1.3)); } net.sendVehicle(snap.id, [b.x, H / 2 + 0.05, b.z], [0, Math.sin(b.yaw / 2), 0, Math.cos(b.yaw / 2)], b.u);
     } else { b.effort *= 1 - Math.min(1, dt * 3); b.u *= 1 - Math.min(1, dt); }
     const r = ride(b, spec, clock.current); _q.setFromEuler(_e.set(r.pitch, b.yaw, r.roll)); rb.setNextKinematicTranslation({ x: b.x, y: WATER_Y + H / 2 + r.y, z: b.z }); rb.setNextKinematicRotation(_q); vehicleRuntime.set(snap.id, { x: b.x, y: WATER_Y + H / 2 + r.y, z: b.z, handle: rb.handle });
   });

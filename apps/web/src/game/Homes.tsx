@@ -12,7 +12,9 @@ import { Avatar } from "./Avatar";
 import { elder } from "./cast";
 import { SignText } from "./SignText";
 import { Standing } from "./Standing";
-import { homeDoor, homeInside, homeShell, HOME_SOLIDS } from "./homeModels";
+import { HOME_SOLIDS } from "./homeModels";
+import { roomNow, roomReady, roomSoon } from "./rooms";
+import { homeRoom } from "./roomModels";
 import { indoors, lookIndoors, welcome } from "./homeLife";
 import { useLamp } from "./lampPool";
 import { Mesher, modelMaterial } from "./mesher";
@@ -23,21 +25,18 @@ import { shopFan } from "./shopModels";
 import { useStore } from "../state/store";
 import { sfx } from "../audio/sfx";
 
-type Model = "shell" | "inside" | "door"; const made = new Map<string, THREE.BufferGeometry>();
-/** One model of each style, kept for good. */
-export function homeModel(what: Model, style: number) { const id = what + style; let g = made.get(id); if (!g) { const k = new Mesher(); if (what === "shell") homeShell(k, style); else if (what === "inside") homeInside(k, style); else homeDoor(k, style); g = slim(k.geometry()); made.set(id, g); } return g; }
 let fan: THREE.BufferGeometry | null = null; export const homeFan = () => { if (!fan) { const k = new Mesher(); shopFan(k); fan = slim(k.geometry()); } return fan; };
 
-/** Those of `list` within `reach` metres of her, looked up twice a second. One more at a time, so arriving somewhere never costs a whole street at once. */
-export function useClose<S extends { id: string; p: [number, number] }>(list: readonly S[], reach: number): S[] {
-  const [near, setNear] = useState<S[]>(() => list.filter(s => Math.hypot(s.p[0] - playerPos.x, s.p[1] - playerPos.z) < reach)), wait = useRef(0);
-  useFrame((_, dt) => { wait.current -= dt; if (wait.current > 0) return; wait.current = 0.4; const d = (s: S) => Math.hypot(s.p[0] - playerPos.x, s.p[1] - playerPos.z), gone = near.filter(s => d(s) > reach + 45); if (gone.length) { setNear(near.filter(s => !gone.includes(s))); return; } const more = list.filter(s => !near.includes(s) && d(s) < reach).sort((a, b) => d(a) - d(b))[0]; if (more) setNear([...near, more]); }); return near;
+/** Those of `list` within `reach` metres of her, looked up twice a second. One more at a time, so arriving somewhere never costs a whole street at once; and not before its model (`room`) is there, which is asked for well ahead. */
+export function useClose<S extends { id: string; p: [number, number] }>(list: readonly S[], reach: number, room: (s: S) => string): S[] {
+  const [near, setNear] = useState<S[]>(() => list.filter(s => Math.hypot(s.p[0] - playerPos.x, s.p[1] - playerPos.z) < reach && roomReady(room(s)))), wait = useRef(0);
+  useFrame((_, dt) => { wait.current -= dt; if (wait.current > 0) return; wait.current = 0.4; const d = (s: S) => Math.hypot(s.p[0] - playerPos.x, s.p[1] - playerPos.z), gone = near.filter(s => d(s) > reach + 45); if (gone.length) { setNear(near.filter(s => !gone.includes(s))); return; } const more = list.filter(s => !near.includes(s) && d(s) < reach + 320).sort((a, b) => d(a) - d(b)), next = more.find(s => !roomReady(room(s))), up = more.find(s => d(s) < reach && roomReady(room(s))); if (next) { if (d(next) < 26) roomNow(room(next)); else roomSoon(room(next)); } if (up) setNear([...near, up]); }); return near;
 }
-export function Homes() { const near = useClose(HOMES, 170); useFrame(() => { lookIndoors(); }); return <>{near.map(h => <Home key={h.id} site={h} />)}</>; }
+export function Homes() { const near = useClose(HOMES, 170, h => homeRoom(h.style)); useFrame(() => { lookIndoors(); }); return <>{near.map(h => <Home key={h.id} site={h} />)}</>; }
 
 const { d: D, h: H, floor: F, wall: T, door: DOOR } = HOME_SIZE;
 function Home({ site }: { site: HomeSite }) {
-  const g = useMemo(() => ({ shell: homeModel("shell", site.style), inside: homeModel("inside", site.style), door: homeModel("door", site.style), fan: homeFan() }), [site.style]), en = useStore(s => s.settings.lang === "english"), who = useMemo(() => (site.host ? elder(site.host.seed, site.host.body === "f") : null), [site]);
+  const g = useMemo(() => ({ ...roomNow(homeRoom(site.style)), fan: homeFan() }), [site.style]), en = useStore(s => s.settings.lang === "english"), who = useMemo(() => (site.host ? elder(site.host.seed, site.host.body === "f") : null), [site]);
   const at = (x: number, y: number, z: number, reach: number) => () => { const [a, b] = homeToWorld(site, x, z); return { x: a, y, z: b, color: "#fff0d8", power: 0, reach }; }, room = useLamp(at(-2.4, F + 2.5, 3.3, 10), [site]), bed = useLamp(at(3, F + 2.5, -0.35, 7), [site]), kitchen = useLamp(at(3, F + 2.4, -1.4, 6), [site]), porch = useLamp(at(DOOR.x, 2.6, D / 2 + 0.6, 7), [site]);
   const leaf = useRef<THREE.Group>(null), shut = useRef<RapierCollider>(null), inside = useRef<THREE.Group>(null), fans = useRef<THREE.Group>(null), host = useRef<THREE.Group>(null), q = useRef({ open: 0, want: false, spoke: -1e9, line: 0, solid: true });
   useFrame((_, dt) => {
@@ -52,7 +51,7 @@ function Home({ site }: { site: HomeSite }) {
       {HOME_SOLIDS.map((s, i) => <CuboidCollider key={i} args={s.h} position={s.p} rotation={[0, 0, s.turn ?? 0]} />)}
       <CuboidCollider ref={shut} args={[DOOR.w / 2, DOOR.h / 2, 0.04]} position={[DOOR.x, F + DOOR.h / 2, D / 2 - T / 2]} />
     </RigidBody>
-    <Standing model={g.shell} reach={40} />
+    <Standing model={g.shell!} reach={40} />
     <group ref={leaf} position={[DOOR.x - DOOR.w / 2 + 0.02, 0, D / 2 - T / 2]}><mesh geometry={g.door} material={modelMaterial()} castShadow receiveShadow /></group>
     <SignText position={[DOOR.x + 1.36, 2.22, D / 2 + 0.03]} fontSize={0.115} color="#3a2412" maxWidth={0.95}>{en ? site.name : site.nameHi}</SignText>
     <group ref={inside} visible={false}>

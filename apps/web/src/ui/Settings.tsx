@@ -4,11 +4,23 @@ import type { GraphicsOverrides } from "../game/graphics";
 import { guessQuality, readDevice } from "../game/deviceTier";
 import { speak } from "../audio/voice";
 import { linesFor } from "../game/dialogueData";
+import { isTouch, startTilt } from "./phone";
 
 export function SettingsPanel() {
   const st = useStore(s => s.settings); const set = useStore(s => s.setSettings); const g = useGraphics(); const gfx = (p: GraphicsOverrides) => set({ gfx: { ...(st.gfx ?? {}), ...p } }); const lang = st.lang; const t = (en: string, hi: string) => lang === "english" ? en : hi;
   const Row = ({ label, children }: { label: string; children: React.ReactNode }) => <label className="srow"><span>{label}</span>{children}</label>;
   return <div className="settings">
+    {(st.touch || isTouch()) && <fieldset className="s-thumbs"><legend>{t("Playing with your thumbs", "अँगूठों से खेलना")}</legend>
+      <Row label={t(`Look speed · ${Math.round((st.thumbLook ?? 1) * 100)}%`, `घूमने की रफ़्तार · ${Math.round((st.thumbLook ?? 1) * 100)}%`)}><input type="range" min={0.4} max={2.2} step={0.1} value={st.thumbLook ?? 1} onChange={e => set({ thumbLook: +e.target.value })} /></Row>
+      <Row label={t(`Button size · ${Math.round((st.thumbSize ?? 1) * 100)}%`, `बटन का साइज़ · ${Math.round((st.thumbSize ?? 1) * 100)}%`)}><input type="range" min={0.75} max={1.35} step={0.05} value={st.thumbSize ?? 1} onChange={e => set({ thumbSize: +e.target.value })} /></Row>
+      <Row label={t(`Buttons show through · ${Math.round((1 - (st.thumbFade ?? 0.9)) * 100)}%`, `बटन के पार दिखे · ${Math.round((1 - (st.thumbFade ?? 0.9)) * 100)}%`)}><input type="range" min={0.3} max={1} step={0.05} value={st.thumbFade ?? 0.9} onChange={e => set({ thumbFade: +e.target.value })} /></Row>
+      <Row label={t("Steering", "गाड़ी मोड़ना")}><select value={st.steer ?? "stick"} onChange={e => { set({ steer: e.target.value as never }); if (e.target.value === "tilt") void startTilt(); }}><option value="stick">{t("Slide the thumb", "अँगूठा सरकाओ")}</option><option value="arrows">{t("Two buttons", "दो बटन")}</option><option value="tilt">{t("Tilt the phone", "फ़ोन झुकाओ")}</option></select></Row>
+      <Row label={t("Go without holding the pedal", "बिना दबाए चलती रहे")}><input type="checkbox" checked={!!st.autoGas} onChange={e => set({ autoGas: e.target.checked })} /></Row>
+      <Row label={t("Help with aiming", "निशाने में मदद")}><input type="checkbox" checked={st.aimHelp !== false} onChange={e => set({ aimHelp: e.target.checked })} /></Row>
+      <Row label={t("Camera turns with her", "कैमरा साथ-साथ मुड़े")}><input type="checkbox" checked={st.followCam !== false} onChange={e => set({ followCam: e.target.checked })} /></Row>
+      <Row label={t("Left-handed", "बाएँ हाथ से")}><input type="checkbox" checked={!!st.lefty} onChange={e => set({ lefty: e.target.checked })} /></Row>
+      <Row label={t("Vibrate", "कंपन")}><input type="checkbox" checked={!st.noBuzz} onChange={e => set({ noBuzz: !e.target.checked })} /></Row>
+    </fieldset>}
     <Row label={t("Dialogue language", "संवाद भाषा")}><select value={st.lang} onChange={e => set({ lang: e.target.value as never })}><option value="kanpuriya">Kanpuriya Hindi (कनपुरिया)</option><option value="hindi">Standard Hindi (हिंदी)</option><option value="english">English</option></select></Row>
     <Row label={t("English line under Hindi dialogue", "हिंदी संवाद के नीचे अंग्रेज़ी")}><input type="checkbox" checked={!!st.englishSubs} onChange={e => set({ englishSubs: e.target.checked })} /></Row>
     <Row label={t("Clean Language Mode", "साफ़ भाषा मोड")}><input type="checkbox" checked={st.cleanLanguage} onChange={e => set({ cleanLanguage: e.target.checked })} /></Row>

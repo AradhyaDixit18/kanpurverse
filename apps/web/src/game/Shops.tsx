@@ -9,10 +9,13 @@ import { useFrame } from "@react-three/fiber";
 import { RigidBody, CuboidCollider } from "@react-three/rapier";
 import { SignText as Text } from "./SignText";
 import * as THREE from "three";
-import { SHOPS, SHOP_SIZE, DEFAULT_APPEARANCE, shopLocalToWorld, type ShopSite, type Appearance } from "@kanpurverse/shared";
+import { SHOPS, SHOP_SIZE, shopLocalToWorld, type ShopSite } from "@kanpurverse/shared";
 import { Avatar } from "./Avatar";
+import { stallLook } from "./cast";
 import { Standing } from "./Standing";
 import { useClose } from "./Homes";
+import { roomNow } from "./rooms";
+import { shopRoom } from "./roomModels";
 import { indoors } from "./homeLife";
 import { playerPos } from "./refs";
 import { useStore } from "../state/store";
@@ -21,17 +24,12 @@ import { nightFactor } from "./NightLights";
 import { Mesher, modelMaterial } from "./mesher";
 import { slim } from "./packing";
 import { useLamp } from "./lampPool";
-import { shopDoor, shopFan, shopGlass, shopInside, shopShell, SHOP_TOP, tradeOf, type Trade } from "./shopModels";
+import { shopDoor, shopFan, SHOP_TOP, tradeOf, type Trade } from "./shopModels";
 
 const { w: W, d: D, h: H, door: DOOR } = SHOP_SIZE;
 const T = 0.25; // wall thickness
 
-/** The first five stand where the story begins and look like nowhere else; the rest share a few models of their trade. */
-const lookalike = (s: ShopSite, i: number) => (i < 5 ? s.id : s.type + (i % 2)); type Parts = { shell: THREE.BufferGeometry; glass: THREE.BufferGeometry | null; inside: THREE.BufferGeometry }; const parts = new Map<string, Parts>();
-export function shopParts(site: ShopSite, index: number): Parts { const id = lookalike(site, index); let g = parts.get(id); if (!g) { g = { shell: built(k => shopShell(k, site, index)), glass: site.type === "garage" ? null : built(k => shopGlass(k, site)), inside: built(k => shopInside(k, site)) }; parts.set(id, g); } return g; }
-/** One site for every model there is, to be built behind the loading screen. */
-export const shopKinds = (() => { const seen = new Set<string>(); return SHOPS.map((s, i) => [s, i] as const).filter(([s, i]) => { const id = lookalike(s, i); if (seen.has(id)) return false; seen.add(id); return true; }); })();
-export function Shops() { const near = useClose(SHOPS, 190); useFrame(() => { indoors.shop = playerPos.y < H && near.some(s => { const dx = playerPos.x - s.p[0], dz = playerPos.z - s.p[1]; if (Math.abs(dx) > 8 || Math.abs(dz) > 8) return false; const c = Math.cos(s.yaw), n = Math.sin(s.yaw); return Math.abs(dx * c - dz * n) < W / 2 && Math.abs(dx * n + dz * c) < D / 2; }); }); return <>{near.map(s => <Shop key={s.id} site={s} index={SHOPS.indexOf(s)} />)}</>; }
+export function Shops() { const near = useClose(SHOPS, 190, s => shopRoom(s, SHOPS.indexOf(s))); useFrame(() => { indoors.shop = playerPos.y < H && near.some(s => { const dx = playerPos.x - s.p[0], dz = playerPos.z - s.p[1]; if (Math.abs(dx) > 8 || Math.abs(dz) > 8) return false; const c = Math.cos(s.yaw), n = Math.sin(s.yaw); return Math.abs(dx * c - dz * n) < W / 2 && Math.abs(dx * n + dz * c) < D / 2; }); }); return <>{near.map(s => <Shop key={s.id} site={s} index={SHOPS.indexOf(s)} />)}</>; }
 
 /** Window glass shared by every shop. */
 export const paneMaterial = (() => { let m: THREE.MeshStandardMaterial | null = null; return () => (m ??= new THREE.MeshStandardMaterial({ color: 0xa8c4cc, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.24, depthWrite: false })); })();
@@ -46,7 +44,7 @@ export const WALL_ADS: { head: string; sub: string; bg: string; ink: string; ban
   { head: "शेर छाप बीज", sub: "किसान का भरोसा", bg: "#e8742c", ink: "#fff6e0", band: "#1b2a5a" },
 ];
 const adMats = new Map<number, THREE.Material>();
-function wallAd(i: number) {
+export function wallAd(i: number) {
   const k = ((i % WALL_ADS.length) + WALL_ADS.length) % WALL_ADS.length; let mat = adMats.get(k); if (mat) return mat;
   const ad = WALL_ADS[k]; const c = document.createElement("canvas"); c.width = 1024; c.height = 400; const x = c.getContext("2d")!;
   x.fillStyle = ad.bg; x.fillRect(0, 0, 1024, 400); x.fillStyle = ad.band; x.fillRect(0, 0, 1024, 26); x.fillRect(0, 374, 1024, 26);
@@ -70,10 +68,11 @@ const FITTINGS: Record<Trade, [number, number, number, number][]> = {
   garage: [[-4, -1, 0.8, 0.5], [4.3, -1.7, 0.35, 1.1], [-1.5, 1.6, 0.8, 0.35], [-3.1, 2.2, 0.35, 0.25]], hospital: [[-4.45, 0.8, 0.3, 0.95], [4.45, 0.8, 0.3, 0.95], [-3.4, -2.3, 0.4, 1]], dealership: [[-3.7, 0.4, 0.6, 0.35], [0, 1.2, 1, 2.1]], food: [[-4.55, 0.2, 0.3, 2.1], [4.5, -0.9, 0.36, 0.8], [4.4, 1.5, 0.42, 0.9], [0, -3.62, 3.6, 0.24]],
 };
 
-function keeperLook(site: ShopSite): Appearance { const r = (k: number) => Math.floor(((site.keeper.seed * 9301 + k * 49297) % 233280) / 233280 * 6); return { ...DEFAULT_APPEARANCE, body: site.keeper.body, skin: 1 + (r(1) % 4), hair: r(2) % 6, hairColor: r(3) % 3, top: r(4) % 5, bottom: r(5) % 6, shoes: r(6) % 4, accessory: 0 }; }
+/** Behind the counter stands one of the company of vendors (cast.ts), who are dressed before the curtain goes up. */
+const keeperLook = (site: ShopSite) => { const list = site.keeper.body === "f" ? [0, 7] : [1, 2, 3, 4, 5, 6, 8]; return stallLook("vendor", list[site.keeper.seed % list.length]); };
 
 function Shop({ site, index }: { site: ShopSite; index: number }) {
-  const g = useMemo(() => shopParts(site, index), [site, index]); fanShape ??= built(shopFan);
+  const g = useMemo(() => roomNow(shopRoom(site, index)), [site, index]); fanShape ??= built(shopFan);
   const lamp = useLamp(() => { const [x, z] = shopLocalToWorld(site, 0, 0.4); return { x, y: H - 0.7, z, color: "#fff0d8", power: 0, reach: 12 }; }, [site]);
   const doorL = useRef<THREE.Group>(null), doorR = useRef<THREE.Group>(null), keeper = useRef<THREE.Group>(null), inside = useRef<THREE.Group>(null), panes = useRef<THREE.Group>(null), fans = useRef<THREE.Group>(null), open = useRef(0), garage = site.type === "garage", half = (W - DOOR) / 2;
   useFrame((_, dt) => {
@@ -94,7 +93,7 @@ function Shop({ site, index }: { site: ShopSite; index: number }) {
       <CuboidCollider args={[2.2, 0.55, 0.35]} position={[0, 0.55, -1.9]} />
       {FITTINGS[tradeOf(site)].map(([x, z, a, b], i) => <CuboidCollider key={i} args={[a, 0.7, b]} position={[x, 0.7, z]} />)}
     </RigidBody>
-    <Standing model={g.shell} reach={44} />
+    <Standing model={g.shell!} reach={44} />
     {[-1, 1].map(s => <mesh key={s} position={[s * (W / 2 + T / 2 + 0.004), 2.5, -0.2]} rotation={[0, (s * Math.PI) / 2, 0]} material={wallAd(index * 2 + (s > 0 ? 1 : 0))} receiveShadow><planeGeometry args={[6.6, 2.58]} /></mesh>)}
     <Text position={[0, H - 0.5, D / 2 + 0.345]} fontSize={0.5} color="#fff6e0" outlineWidth={0.02} outlineColor="#1a1208">{site.sign}</Text>
     <Text position={[0, H - 0.93, D / 2 + 0.345]} fontSize={0.2} color="#f1e3c2">{site.name}</Text>
@@ -104,7 +103,7 @@ function Shop({ site, index }: { site: ShopSite; index: number }) {
     <group ref={inside} visible={false}>
       <mesh geometry={g.inside} material={modelMaterial()} receiveShadow />
       <group ref={fans}>{[-2.4, 2.4].map(x => <mesh key={x} position={[x, H - 0.5, 0.3]} geometry={fanShape!} material={modelMaterial()} />)}</group>
-      <group ref={keeper} position={[0, garage ? 0.01 : 0.12, -2.7]}><Avatar appearance={look} anim={talking ? "talk" : "idle"} name={site.keeper.nameHi} nameColor="#ffd23f" /></group>
+      <group ref={keeper} position={[0, garage ? 0.01 : 0.12, -2.7]}><Avatar appearance={look.app} kit={look.kit} anim={talking ? "talk" : "idle"} name={site.keeper.nameHi} nameColor="#ffd23f" /></group>
       {site.type === "dealership" && <ShowroomCar />}
     </group>
   </group>;

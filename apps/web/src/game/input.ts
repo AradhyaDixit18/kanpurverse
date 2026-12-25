@@ -1,11 +1,14 @@
 "use client";
 /** Unified input: keyboard + mouse look + touch joystick/buttons. Read by the controller each frame. */
+import { Gaze } from "./thumbs";
 /** Which way she looks when the story opens: across The Mall Road to Z Square, with Babloo beside her. */
 export const START_YAW = 2.44, START_PITCH = 0.02;
 export const camYaw = { v: START_YAW - Math.PI, pitch: START_PITCH, dist: 3.6, mode: 0 as 0 | 1 | 2 | 3, lookBack: false };
+/** Where the right thumb is looking. */
+export const gaze = new Gaze();
 export const input = {
-  fwd: 0, right: 0, jump: false, sprint: false, interact: false, horn: false, exit: false, look: { dx: 0, dy: 0 }, zoom: 0, pointerLocked: false,
-  touch: { joy: { x: 0, y: 0 }, lookActive: false, jump: false, use: false, /** Thumb pushed past the rim of the stick. */ sprint: false, /** Pedals, shown while driving. */ pedals: false, gas: 0, brake: 0 }, lookBackHeld: false,
+  fwd: 0, right: 0, /** Asked for by a stick, which knows slow from fast. */ analog: false, jump: false, sprint: false, interact: false, horn: false, exit: false, look: { dx: 0, dy: 0 }, zoom: 0, pointerLocked: false,
+  touch: { joy: { x: 0, y: 0 }, lookActive: false, jump: false, use: false, /** Thumb pushed past the rim of the stick. */ sprint: false, /** Pedals, shown while driving. */ pedals: false, gas: 0, brake: 0, /** The buttons are on the screen. */ on: false, /** Steering with two buttons: the wheel turns over a moment. */ arrows: false, /** Goes by itself until the brake is touched. */ auto: false, /** Wheel and pedals as they are now. */ wheel: 0, power: 0, /** Put the camera behind her again. */ recentre: false }, lookBackHeld: false,
   /** The weapon wheel is open: the mouse points at a weapon instead of turning the camera. */
   wheel: false, wheelAt: { x: 0, y: 0 },
   /** The action key is held down: tear, open, drink. */
@@ -27,7 +30,7 @@ export function bindInput(canvas: HTMLElement) {
   // held key; otherwise the throttle would stay stuck on when the window came back.
   const up = (e: KeyboardEvent) => { keys.delete(e.code); if (e.code === "MetaLeft" || e.code === "MetaRight") keys.clear(); };
   window.addEventListener("keydown", down); window.addEventListener("keyup", up);
-  const blur = () => { keys.clear(); input.mouseAim = false; input.touchAim = false; input.mouseFire = input.touchFire = input.padFire = false; input.pressedOnce.clear(); Object.assign(input.touch, { jump: false, use: false, sprint: false, gas: 0, brake: 0 }); input.touch.joy.x = 0; input.touch.joy.y = 0; };
+  const blur = () => { keys.clear(); input.mouseAim = false; input.touchAim = false; input.mouseFire = input.touchFire = input.padFire = false; input.pressedOnce.clear(); Object.assign(input.touch, { jump: false, use: false, sprint: false, gas: 0, brake: 0, wheel: 0, power: 0 }); gaze.still(); input.touch.joy.x = 0; input.touch.joy.y = 0; };
   // Losing focus in any form releases every control: window blur, a hidden tab (Chrome can switch tabs without a blur
   // reaching the page in time), the page being frozen or put in the back/forward cache, and the context menu.
   const hidden = () => { if (document.visibilityState === "hidden") blur(); };
@@ -91,7 +94,8 @@ export function pollKeys() {
   const k = (c: string) => keys.has(c); const pad = pollPad(); const h = (c: string) => k(c) || pad.held.has(c);
   const kf = (k("KeyW") || k("ArrowUp") ? 1 : 0) - (k("KeyS") || k("ArrowDown") ? 1 : 0);
   const kr = (k("KeyD") || k("ArrowRight") ? 1 : 0) - (k("KeyA") || k("ArrowLeft") ? 1 : 0);
-  const T = input.touch; input.fwd = kf || pad.fwd || (T.pedals ? T.gas - T.brake : -T.joy.y); input.right = kr || pad.right || input.touch.joy.x;
+  const T = input.touch, to = (v: number, want: number, step: number) => v + Math.min(step, Math.max(-step, want - v)); T.wheel = to(T.wheel, T.pedals ? T.joy.x : 0, T.arrows ? 0.075 : 0.25); T.power = to(T.power, T.pedals ? (T.auto && !T.brake ? 1 : T.gas) - T.brake : 0, 0.13);
+  input.fwd = kf || pad.fwd || (T.pedals ? T.power : -T.joy.y); input.right = kr || pad.right || (T.pedals ? T.wheel : T.joy.x); input.analog = !kf && !kr;
   input.sprint = h("ShiftLeft") || k("ShiftRight") || T.sprint;
   input.jump = h("Space") || input.touch.jump; input.use = h("KeyE") || k("KeyF") || input.touch.use; input.horn = h("KeyH"); input.lookBackHeld = k("KeyQ"); input.walk = k("AltLeft") || k("AltRight"); input.aim = input.mouseAim || input.touchAim || input.padAim || k("KeyZ"); input.fire = input.mouseFire || input.touchFire || input.padFire || k("KeyK");
 }
@@ -99,5 +103,6 @@ export function once(code: string) { const had = input.pressedOnce.has(code); if
 export function clearOnce() { input.pressedOnce.clear(); }
 /** Touch helpers used by the HUD */
 export function touchPress(code: string) { input.pressedOnce.add(code); }
-export function consumeLook() { const l = { ...input.look }; input.look.dx = 0; input.look.dy = 0; return l; }
+/** How far to look round this frame: the mouse at once, a thumb evenly. */
+export function consumeLook(dt = 1 / 60) { const g = gaze.take(dt), l = { dx: input.look.dx + g.dx, dy: input.look.dy + g.dy }; input.look.dx = 0; input.look.dy = 0; return l; }
 export function consumeZoom() { const z = input.zoom; input.zoom = 0; return z; }

@@ -1,5 +1,6 @@
 /** Small pictures of the game's own models for menus and the weapon wheel, drawn with a plain 2D canvas: no image files, no second 3D view. */
 import * as THREE from "three";
+import { coarsen } from "../game/coarsen";
 import { weaponGeometry } from "../game/weaponModels";
 
 const made = new Map<string, string>(), _v = new THREE.Vector3(), LIGHT = new THREE.Vector3(-0.45, 0.72, 0.55).normalize();
@@ -14,4 +15,4 @@ export function modelIcon(key: string, make: () => THREE.BufferGeometry, turn: T
   const url = c.toDataURL("image/png"); made.set(id, url); return url;
 }
 const LONG = new THREE.Matrix4().makeRotationZ(0.42).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)), HANDLED = new THREE.Matrix4().makeRotationZ(0.08).multiply(new THREE.Matrix4().set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1)), UPRIGHT = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
-export const weaponIcon = (id: string, w = 150, h = 84) => modelIcon(id, () => weaponGeometry(id), id === "w_gulel" ? UPRIGHT : id === "w_pellet" || id === "w_spray" ? HANDLED : LONG, w, h);
+export const weaponIcon = (id: string, w = 150, h = 84) => modelIcon(id, () => coarsen(weaponGeometry(id), 0.006), id === "w_gulel" ? UPRIGHT : id === "w_pellet" || id === "w_spray" ? HANDLED : LONG, w, h);

@@ -17,7 +17,7 @@ export function mixer(): Desk {
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext, ctx = new Ctx({ latencyHint: "interactive" }), limit = ctx.createDynamicsCompressor(), g = (v = 1) => { const n = ctx.createGain(); n.gain.value = v; return n; }, out = g(); limit.threshold.value = -13; limit.ratio.value = 7; limit.knee.value = 14; limit.attack.value = 0.002; limit.release.value = 0.16; out.connect(limit); limit.connect(ctx.destination);
     const [sfx, city, music, motor] = [g(), g(), g(), g()], echo = ctx.createConvolver(), wet = g(0.5); echo.buffer = street(ctx); for (const n of [sfx, city, music, motor]) n.connect(out); echo.connect(wet); wet.connect(sfx); desk = { ctx, out, sfx, city, music, motor, echo }; faders();
   }
-  if (desk.ctx.state === "suspended") void desk.ctx.resume(); return desk;
+  if (desk.ctx.state !== "running" && desk.ctx.state !== "closed") void desk.ctx.resume().catch(() => undefined); return desk; // a phone call leaves it "interrupted"
 }
 /** Is there a desk, and may it make a sound? */
 export const awake = () => !!desk && desk.ctx.state === "running";

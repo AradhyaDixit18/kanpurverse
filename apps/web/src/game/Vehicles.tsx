@@ -16,7 +16,7 @@ import * as THREE from "three";
 import { VEHICLE_HEIGHT, VEHICLE_SPAWNS, type VehicleKind, type VehicleSnapshot, vehicleSeatPose, vehicleSeats, type Hold } from "@kanpurverse/shared";
 import { useStore, tl } from "../state/store";
 import { net, vehicleBuf, vehicleCorrections } from "../net/client";
-import { input, pollKeys, once, camYaw } from "./input";
+import { input, pollKeys, once, camYaw, gaze } from "./input";
 import { sfx } from "../audio/sfx";
 import { puff } from "./Dust";
 import { Avatar } from "./Avatar";
@@ -128,7 +128,7 @@ function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
       odo.current += Math.abs(speed.current) * dt; if (odo.current > 200) { tally({ driven: Math.round(odo.current) }); odo.current = 0; }
       if (once("KeyR")) { const p0 = rb.translation(); rb.setTranslation({ x: p0.x, y: spec.size[1] / 2 + 0.6, z: p0.z }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); speed.current = 0; s.toast(tl("गाड़ी सीधी कर दी", "Vehicle reset")); }
       playerYaw.v = yaw.current; // Final QA: the minimap/full-map arrow froze at the last on-foot heading while driving
-      if (!s.settings.reduceMotion && Math.abs(speed.current) > 2) camYaw.v = lerpAngle(camYaw.v, yaw.current + Math.PI, 1 - Math.exp(-dt * 2.2));
+      if (!s.settings.reduceMotion && Math.abs(speed.current) > 2 && performance.now() - gaze.last > 1100) camYaw.v = lerpAngle(camYaw.v, yaw.current + Math.PI, 1 - Math.exp(-dt * 2.2));
       void grip; void TWO_WHEELERS;
       const hl = s.settings.headlights ?? "auto"; const t = s.worldTime;
       state.current = { speed: speed.current, steer: steer.current, brake, accel: next.accel, lat: next.lat, siren: siren.current, indicator: indicator.current, lights: hl === "on" || (hl === "auto" && (t < 0.26 || t > 0.74)) };

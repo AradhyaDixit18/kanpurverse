@@ -31,7 +31,7 @@ import { Sights, WayMark } from "./Sights";
 import { WeaponWheel } from "./WeaponWheel";
 import { Touch } from "./Touch";
 import { StageHud } from "./StageHud";
-import { goBig, isTouch } from "./phone";
+import { goBig, holdPhone, isTouch } from "./phone";
 
 type Kind = "pause" | "cheats" | "trophies" | "map" | "shop" | "settings" | "garage" | "help" | "inventory" | "quests";
 const say = (en: string, hi: string) => (useStore.getState().settings.lang === "english" ? en : hi);
@@ -47,6 +47,7 @@ export function HUD() {
     const shop = () => setPanel("shop"), garage = () => setPanel("garage"); window.addEventListener("keydown", k); window.addEventListener("kv:shop", shop); window.addEventListener("kv:garage", garage); return () => { window.removeEventListener("keydown", k); window.removeEventListener("kv:shop", shop); window.removeEventListener("kv:garage", garage); };
   }, []);
   useEffect(() => { useStore.getState().set({ paused: !!panel || quick }); if (panel && document.pointerLockElement) document.exitPointerLock(); }, [panel, quick]);
+  useEffect(() => (touch ? holdPhone() : undefined), [touch]);
   const open = useCallback((k: Kind) => setPanel(k), []);
   if (photo) return <div className="hud photo"><div className="photo-hint">{say("Photo mode: P to leave · mouse to look · wheel to zoom", "फ़ोटो मोड: P से बाहर · माउस से देखो · व्हील से ज़ूम")}</div>{touch && <button className="t-do out" onPointerDown={() => setPhoto(false)}>{say("Done", "हो गया")}</button>}</div>;
   return <div className={`hud${s.large ? " large" : ""}${s.cb ? " cb" : ""}${touch ? " touch" : ""}${s.driving ? " driving" : ""}${panel ? " paused" : ""}${s.film ? " film" : ""}`}>
