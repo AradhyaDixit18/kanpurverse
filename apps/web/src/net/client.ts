@@ -228,7 +228,7 @@ class SoloSession {
   recoverCaper() {
     const s=useStore.getState(),m=s.mission;
     if(!m || m.def.id!=="laddoo_chakkar" || m.index!==2)return false;
-    const p:[number,number,number]=[489,1,-316];
+    const p:[number,number,number]=[526.3,1,-291.3];
     this.position=p; correction.p=p; correction.at=performance.now();
     const vehicles={...s.vehicles};if(s.inVehicle&&vehicles[s.inVehicle])vehicles[s.inVehicle]={...vehicles[s.inVehicle],driver:undefined};
     s.set({players:s.players.solo?{solo:{...s.players.solo,p}}:s.players,health:Math.max(10,s.health-10),mission:{...m,index:1},inVehicle:undefined,seat:undefined,vehicleTransition:undefined,vehicles});
