@@ -134,3 +134,12 @@ function GateCollider({ w, closedRef }: { w: number; closedRef: React.RefObject<
 }
 import { useState } from "react";
 function useStateSafe<T>(v: T) { return useState(v); }
+
+/** Level crossings at their mapped positions, turned to face the nearest street. */
+export function Crossings({ geo }: { geo: GeoData }) {
+  // orient each OSM level crossing by the nearest road segment direction; de-duplicate crossings closer than 12 m
+  const list = useMemo(() => { const out: { p: [number, number]; yaw: number; w: number }[] = []; for (const c of geo.crossings) { if (c.kind !== "level_crossing") continue; if (out.some(o => Math.hypot(o.p[0] - c.p[0], o.p[1] - c.p[1]) < 12)) continue; let best: { d: number; yaw: number; w: number } | null = null;
+      for (const r of geo.roads) for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1]; const d = Math.hypot((a[0] + b[0]) / 2 - c.p[0], (a[1] + b[1]) / 2 - c.p[1]); if (d < 60 && (!best || d < best.d)) best = { d, yaw: Math.atan2(b[0] - a[0], b[1] - a[1]), w: r.w }; }
+      out.push({ p: c.p, yaw: best?.yaw ?? 0, w: best?.w ?? 8 }); } return out; }, [geo]);
+  return <>{list.map((c, i) => <Crossing key={i} p={c.p} yaw={c.yaw} w={c.w} geo={geo} />)}</>;
+}
