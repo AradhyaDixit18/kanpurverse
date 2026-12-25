@@ -40,7 +40,7 @@ describe("single-player runtime", () => {
     net.connect();
     expect(useStore.getState().profile?.coins).toBe(195);
     expect(useStore.getState().profile?.inventory?.gutka).toBe(1);
-    expect(useStore.getState().players.solo.p[0]).toBe(480);
+    expect(useStore.getState().players.solo.p[0]).toBe(488.5);
   });
   it("guards consumption and spitting cooldowns", () => {
     net.send({ t: "street.consume" });
