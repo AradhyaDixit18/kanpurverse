@@ -4,7 +4,7 @@
  * guidance, and a full-screen map with pan, zoom, selection and "set route".
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LANDMARKS, MISSIONS, SHOPS, chapterFor, storyUnlocked, sideMissionsOpen, type MissionDef } from "@kanpurverse/shared";
+import { SETS, LANDMARKS, MISSIONS, SHOPS, chapterFor, storyUnlocked, sideMissionsOpen, type MissionDef } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { getRoads, roadsNear, getGeo, drawableWater } from "../game/roads";
 import { playerPos, playerYaw } from "../game/refs";
@@ -23,7 +23,7 @@ export function usePois(): Poi[] {
       out.push({ id: "m:" + m.id, kind, p: m.start, hi: m.nameHi, en: m.name, descHi: m.descHi, desc: m.desc, mission: m }); }
     for (const s of SHOPS) out.push({ id: "s:" + s.id, kind: s.type === "hospital" ? "hospital" : s.type === "garage" ? "garage" : s.type === "dealership" ? "dealership" : s.type === "clothing" ? "clothing" : "weapons", p: s.p, hi: s.nameHi, en: s.name });
     for (const l of LANDMARKS) if (l.kind !== "cafe" && l.kind !== "viewpoint") out.push({ id: "l:" + l.id, kind: l.kind === "ghat" ? "ghat" : "landmark", p: l.p, hi: l.nameHi, en: l.name, descHi: l.blurbHi, desc: l.blurb });
-    out.push({ id: "safe", kind: "safe", p: [456, -345], hi: "सेफ़ हाउस (सेव + आराम)", en: "Safe house (save & heal)" });
+    out.push({ id: "safe", kind: "safe", p: [SETS.rest.x, SETS.rest.z], hi: "सेफ़ हाउस (सेव + आराम)", en: "Safe house (save & heal)" });
     for (const k of bought) { const v = vehicles[`own_${k}`]; if (v) out.push({ id: "v:" + v.id, kind: "vehicle", p: [v.p[0], v.p[2]], hi: "आपकी गाड़ी", en: "Your vehicle" }); }
     if (mission) { const cp = mission.def.checkpoints[mission.index]; if (cp) out.push({ id: "obj", kind: "objective", p: cp, hi: "मिशन का लक्ष्य", en: "Mission objective" }); }
     return out;
