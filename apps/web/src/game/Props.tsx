@@ -1,102 +1,77 @@
 "use client";
-/** Indian street dressing: electric poles with sagging wires, rooftop hoardings, festival bunting across streets, thela carts,
- * chai stalls, parked cycle-rickshaws, parked cycles, auto stand, temple bells. Deterministic placement along the road grid. */
-import { StreetColliders } from "./StreetColliders";
-import { StaticBatch } from "./StaticBatch";
-import { useEffect, useMemo, useState } from "react";
+/**
+ * Kerbside life: power poles strung with cable, vendors' carts, tea stalls, parked rickshaws and cycles, hand pumps, letter boxes,
+ * hoardings and festival bunting. Places are repeatable and keep clear of traffic, parked cars, people and buildings. Each kind of
+ * object is one instanced mesh, however many of it there are.
+ */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { SignText as Text } from "./SignText";
-import { LANDMARKS, generateBuildings, SPAWN_POINT } from "@kanpurverse/shared";
-import { roadsNear, getRoads, segPoint, roadsVersion, onRoadsChange, getGeo } from "./roads";
-import { propSpotClear, poleSpotClear, PROP_RADIUS, streetPoles, streetStalls } from "./propPlacement";
+import { LANDMARKS } from "@kanpurverse/shared";
+import { StreetColliders } from "./StreetColliders";
+import { roadsNear, getRoads, segPoint, roadsVersion, onRoadsChange, insideBuilding } from "./roads";
+import { polesAlong, propSpotClear, PROP_RADIUS, streetPoles, streetStalls } from "./propPlacement";
+import { stallCollision, type StallKind } from "./propCollisions";
+import { Mesher, modelMaterial } from "./mesher";
+import { bicycle, hoarding, parkedRickshaw, pole, streetBit, teaCart, vendorCart } from "./streetModels";
+import { SignText } from "./SignText";
+import { rnd } from "./cityBlocks";
 import { playerPos } from "./refs";
-import { useStore } from "../state/store";
+import { useStore, useGraphics } from "../state/store";
 
-const ADS: [string, string, string][] = [["ठग्गू के लड्डू", "Thaggu ke Laddu", "#c8102e"], ["कानपुर का स्वाद", "Kanpur ka Swaad", "#f2b134"], ["मोबाइल रिचार्ज", "Mobile Recharge", "#3d8bff"], ["बिग सेल 50% OFF", "Big Sale 50% OFF", "#7b2cbf"], ["Green Park Match", "Green Park Match", "#2e8b57"], ["नई सिम सिर्फ़ ₹99", "New SIM just ₹99", "#ff5a3c"], ["पान भंडार", "Paan Bhandar", "#1a3c8c"], ["चाय ₹10", "Chai ₹10", "#8b4513"]];
-const seeded = (seed: number) => { let s = seed; return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; };
+type P2 = [number, number];
+interface Spot { x: number; z: number; yaw: number }
+const MODELS: Record<string, (k: Mesher) => void> = {
+  pole: k => pole(k, false), transformer: k => pole(k, true), fruit: k => vendorCart(k, "fruit"), veg: k => vendorCart(k, "veg"), golgappa: k => vendorCart(k, "golgappa"), noodles: k => vendorCart(k, "noodles"), peanuts: k => vendorCart(k, "peanuts"), chai: teaCart,
+  rickshaw0: k => parkedRickshaw(k, 0x8a2f28), rickshaw1: k => parkedRickshaw(k, 0x2c5f50), cycle0: k => bicycle(k, 0x1d1f22), cycle1: k => bicycle(k, 0x7a2420), milkman: k => bicycle(k, 0x24405e, true), pump: k => streetBit(k, 0), letters: k => streetBit(k, 1), bins: k => streetBit(k, 2), stone: k => streetBit(k, 3),
+};
+const built = new Map<string, THREE.BufferGeometry>();
+const model = (name: string) => { let g = built.get(name); if (!g) { const k = new Mesher(); MODELS[name](k); g = k.geometry(); built.set(name, g); } return g; };
+const LOADS = ["fruit", "veg", "golgappa", "noodles", "peanuts"];
+/** Invented hoardings: Hindi line, second line, board colour, letter colour. */
+const ADS: [string, string, number, string][] = [["गंगा मेला", "परमट घाट • इस पूर्णिमा", 0x7a2420, "#ffd98a"], ["सुनहरी मिठाई", "लड्डू ऐसा, कानपुर जैसा", 0x1f4f4a, "#f6d27a"], ["वेल्टो मोटर्स", "नई गाड़ी, पुराना भरोसा", 0x1d3f6e, "#ffffff"], ["स्वच्छ कानपुर", "अपना शहर, अपनी ज़िम्मेदारी", 0x2f7a4a, "#ffffff"], ["चमड़ा हाट", "जैकेट • बैग • जूते", 0x5a3823, "#ffe2b0"], ["ज्ञान कोचिंग", "सपनों की पहली सीढ़ी", 0xe0a81e, "#15161a"]];
 
-/** A pole may not stand in a crossing road's lane or inside a parked vehicle (it is generated beside one segment only). */
-const poleClear = (p: [number, number]) => poleSpotClear(p[0], p[1], roadsNear(p[0], p[1], 40));
-export function Props() {
-  const quality = useStore(s => s.settings.quality); const en = useStore(s => s.settings.lang === "english");
-  const dense = quality !== "low";
-  const [ver, setVer] = useState(roadsVersion()); useEffect(() => onRoadsChange(() => setVer(roadsVersion())), []);
-  const [center, setCenter] = useState<[number, number]>([playerPos.x, playerPos.z]); useFrame(() => { if (Math.hypot(playerPos.x - center[0], playerPos.z - center[1]) > 140) setCenter([playerPos.x, playerPos.z]); });
-  const segs = useMemo(() => { const pool = roadsNear(center[0], center[1], 260).filter(s => s.len > 18 && s.cls !== "service"); return pool.length ? pool : getRoads(); }, [center, ver]);
-  const poles = useMemo(() => { const out: { p: [number, number]; rot: number }[] = []; for (const r of segs) for (let d = 14; d < r.len; d += 36) { const p = segPoint(r, d, r.w / 2 + 2.9); if (poleClear(p)) out.push({ p, rot: Math.atan2(r.dx, r.dz) }); } return out.slice(0, 140); }, [segs]);
-  useEffect(() => { streetPoles.list = poles; streetPoles.version++; return () => { streetPoles.list = []; streetPoles.version++; }; }, [poles]);
-  const wires = useMemo(() => { const geo: THREE.BufferGeometry[] = []; for (const r of segs) { const ps: [number, number][] = []; for (let d = 14; d < r.len; d += 36) { const p = segPoint(r, d, r.w / 2 + 2.9); if (poleClear(p)) ps.push(p); } for (let i = 0; i + 1 < ps.length; i++) for (const dy of [0, -0.35]) { const a = ps[i], b = ps[i + 1]; const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(a[0], 7.6 + dy, a[1]), new THREE.Vector3((a[0] + b[0]) / 2, 6.6 + dy, (a[1] + b[1]) / 2), new THREE.Vector3(b[0], 7.6 + dy, b[1])); geo.push(new THREE.BufferGeometry().setFromPoints(curve.getPoints(10))); } } return geo.slice(0, 260); }, [segs]);
-  const buildings = useMemo(() => { const g = getGeo(); if (g) return g.buildings.filter(b => Math.hypot(b.pts[0][0] - center[0], b.pts[0][1] - center[1]) < 260).slice(0, 60).map(b => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const p of b.pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } return { p: [(x0 + x1) / 2, (z0 + z1) / 2] as [number, number], w: x1 - x0, d: z1 - z0, h: 6.4 + ((b.id % 4) * 3.2), style: b.id % 5, sign: undefined as string | undefined }; }); return generateBuildings(7); }, [center]);
-  const hoardings = useMemo(() => buildings.filter((b, i) => i % 3 === 0 && b.w > 8).slice(0, 14).map((b, i) => ({ b, ad: ADS[i % ADS.length] })), [buildings]);
-  const bunting = useMemo(() => { const out: { a: [number, number, number]; b: [number, number, number]; colors: string[] }[] = []; const rnd = seeded(21); for (const r of segs.filter(s => s.w >= 10).slice(0, 8)) { for (let d = 30; d < r.len; d += 60) { const a = segPoint(r, d, -(r.w / 2 + 1)), b = segPoint(r, d, r.w / 2 + 1); const cols = Array.from({ length: 18 }, () => ["#ff5a3c", "#ffd23f", "#2e8b57", "#3d8bff", "#fff", "#ff8fb1"][Math.floor(rnd() * 6)]); out.push({ a: [a[0], 6.2, a[1]], b: [b[0], 6.2, b[1]], colors: cols }); } } return out.slice(0, 24); }, [segs]);
-  const stalls = useMemo(() => { const out: { p: [number, number]; rot: number; kind: "thela" | "chai" | "rickshaw" | "cycle" | "cart" }[] = []; const rnd = seeded(5); for (const r of segs) { for (let d = 22; d < r.len; d += 44) { if (LANDMARKS.some(l => (l.kind === "lake") && Math.hypot(l.p[0] - r.a[0], l.p[1] - r.a[1]) < l.r + 6)) continue; const side = rnd() < 0.5 ? 1 : -1; const kinds = ["thela", "chai", "rickshaw", "cycle", "cart", "thela"] as const; const p = segPoint(r, d, side * (r.w / 2 + 1.8)), kind = kinds[Math.floor(rnd() * kinds.length)]; if (propSpotClear(p[0], p[1], PROP_RADIUS.stall, roadsNear(p[0], p[1], 40))) out.push({ p, rot: Math.atan2(r.dx, r.dz) + Math.PI / 2 + (side < 0 ? Math.PI : 0), kind }); } } return out.slice(0, 90); }, [segs]);
-  useEffect(() => { streetStalls.list = stalls; streetStalls.version++; return () => { streetStalls.list = []; streetStalls.version++; }; }, [stalls]);
-  return <><StreetColliders poles={poles} stalls={stalls} /><StaticBatch>
-    {/* electric poles + wires */}
-    {poles.map((p, i) => <group key={"p" + i} position={[p.p[0], 0, p.p[1]]} rotation={[0, p.rot, 0]}>
-      <mesh position={[0, 4, 0]} castShadow><boxGeometry args={[0.22, 8, 0.22]} /><meshStandardMaterial color="#6f6a63" /></mesh>
-      <mesh position={[0, 7.6, 0]}><boxGeometry args={[1.4, 0.08, 0.08]} /><meshStandardMaterial color="#3a3a3a" /></mesh>
-      <mesh position={[0, 7.25, 0]}><boxGeometry args={[1.2, 0.08, 0.08]} /><meshStandardMaterial color="#3a3a3a" /></mesh>
-      {i % 4 === 0 && <mesh position={[0, 5.2, 0.3]}><boxGeometry args={[0.5, 0.7, 0.4]} /><meshStandardMaterial color="#8a8f96" /></mesh>}{/* transformer box */}
-    </group>)}
-    {dense && wires.map((g, i) => <line key={"w" + i}><primitive object={g} attach="geometry" /><lineBasicMaterial color="#1a1a1a" /></line>)}
-    {/* rooftop hoardings */}
-    {hoardings.map(({ b, ad }, i) => <group key={"h" + i} position={[b.p[0], b.h + 2.6, b.p[1]]} rotation={[0, (i % 4) * Math.PI / 2, 0]}>
-      <mesh castShadow><boxGeometry args={[Math.min(b.w - 1, 10), 3.4, 0.12]} /><meshStandardMaterial color={ad[2]} /></mesh>
-      <mesh position={[0, 0, 0.07]}><planeGeometry args={[Math.min(b.w - 1, 10) - 0.4, 3]} /><meshStandardMaterial color="#fffaf0" /></mesh>
-      <Text position={[0, 0.3, 0.1]} fontSize={0.9} color={ad[2]} anchorX="center" anchorY="middle" maxWidth={Math.min(b.w - 1, 10) - 0.8}>{en ? ad[1] : ad[0]}</Text>
-      <Text position={[0, -0.9, 0.1]} fontSize={0.4} color="#555" anchorX="center" anchorY="middle">{en ? "Kanpur · since 1947" : "कानपुर · सन् 1947 से"}</Text>
-      {[-1, 1].map(s => <mesh key={s} position={[s * (Math.min(b.w - 1, 10) / 2 - 0.3), -2.4, -0.2]}><boxGeometry args={[0.1, 2.2, 0.1]} /><meshStandardMaterial color="#444" /></mesh>)}
-    </group>)}
-    {/* bunting across streets */}
-    {dense && bunting.map((bn, i) => <group key={"b" + i}>
-      <line><bufferGeometry><bufferAttribute attach="attributes-position" args={[new Float32Array([...bn.a, (bn.a[0] + bn.b[0]) / 2, bn.a[1] - 0.5, (bn.a[2] + bn.b[2]) / 2, ...bn.b]), 3]} /></bufferGeometry><lineBasicMaterial color="#222" /></line>
-      {bn.colors.map((c, k) => { const t = (k + 0.5) / bn.colors.length; const x = bn.a[0] + (bn.b[0] - bn.a[0]) * t, z = bn.a[2] + (bn.b[2] - bn.a[2]) * t; const y = bn.a[1] - 0.5 * Math.sin(t * Math.PI); return <mesh key={k} position={[x, y - 0.3, z]} rotation={[0, Math.atan2(bn.b[0] - bn.a[0], bn.b[2] - bn.a[2]), Math.PI]}><coneGeometry args={[0.22, 0.6, 3]} /><meshStandardMaterial color={c} side={THREE.DoubleSide} /></mesh>; })}
-    </group>)}
-    {/* stalls & carts */}
-    {stalls.map((s, i) => <group key={"s" + i} position={[s.p[0], 0, s.p[1]]} rotation={[0, s.rot, 0]}><Stall kind={s.kind} seed={i} en={en} /></group>)}
-    {/* auto stand board at Cafe Chowk */}
-    <group position={[SPAWN_POINT[0] + 40, 0, SPAWN_POINT[2] + 14]}><mesh position={[0, 1.6, 0]}><boxGeometry args={[0.08, 3.2, 0.08]} /><meshStandardMaterial color="#444" /></mesh><mesh position={[0, 3, 0]}><boxGeometry args={[2.4, 0.9, 0.06]} /><meshStandardMaterial color="#f2b134" /></mesh><Text position={[0, 3, 0.05]} fontSize={0.45} color="#111" anchorX="center" anchorY="middle">{en ? "AUTO STAND" : "ऑटो स्टैंड"}</Text></group>
-  </StaticBatch></>;
+function Many({ name, spots, shadow }: { name: string; spots: Spot[]; shadow: boolean }) {
+  const ref = useRef<THREE.InstancedMesh>(null), g = useMemo(() => model(name), [name]);
+  useLayoutEffect(() => { const m = ref.current; if (!m) return; const o = new THREE.Object3D(); spots.forEach((s, i) => { o.position.set(s.x, 0, s.z); o.rotation.y = s.yaw; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.count = spots.length; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }, [spots]);
+  return <instancedMesh key={spots.length} ref={ref} args={[g, modelMaterial(), Math.max(1, spots.length)]} castShadow={shadow} receiveShadow />;
 }
+/** Sagging cables as thin three-sided strands, and pennants, merged into one mesh each. */
+function strands(spans: { a: THREE.Vector3; b: THREE.Vector3; sag: number; r: number }[]) {
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [], N = 9, p = new THREE.Vector3(); for (const { a, b, sag, r } of spans) { const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l, sz = (b.x - a.x) / l, base = pos.length / 3; for (let i = 0; i <= N; i++) { const t = i / N; p.lerpVectors(a, b, t); p.y -= sag * 4 * t * (1 - t); for (let q = 0; q < 3; q++) { const w = (q / 3) * Math.PI * 2, c = Math.cos(w), s = Math.sin(w); pos.push(p.x + sx * c * r, p.y + s * r, p.z + sz * c * r); nor.push(sx * c, s, sz * c); } } for (let i = 0; i < N; i++) for (let q = 0; q < 3; q++) { const k = base + i * 3 + q, n = base + i * 3 + ((q + 1) % 3); idx.push(k, n, k + 3, n, n + 3, k + 3); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+}
+const PENNANTS = [0xd9541e, 0xe8b52a, 0x2e8b57, 0x2f62a8, 0xf0ece2, 0xc24a7a].map(c => new THREE.Color(c));
+function pennants(lines: { a: P2; b: P2; y: number }[]) { const pos: number[] = [], col: number[] = []; lines.forEach(({ a, b, y }, li) => { const n = 26; for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 0.8) / n, f = (t: number) => [a[0] + (b[0] - a[0]) * t, y - 0.7 * 4 * t * (1 - t), a[1] + (b[1] - a[1]) * t], p = f(t0), q = f(t1), m = f((t0 + t1) / 2), c = PENNANTS[(i + li) % PENNANTS.length]; pos.push(...p, ...q, m[0], m[1] - 0.34, m[2]); for (let j = 0; j < 3; j++) col.push(c.r, c.g, c.b); } }); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; }
+const cable = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.8 }), paper = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
 
-function Stall({ kind, seed, en }: { kind: "thela" | "chai" | "rickshaw" | "cycle" | "cart"; seed: number; en: boolean }) {
-  const rnd = seeded(seed + 1); const fruit = ["#ff8c00", "#e63946", "#ffd23f", "#4caf50", "#8e44ad"][seed % 5];
-  if (kind === "chai") return <group>
-    <mesh position={[0, 0.5, 0]} castShadow><boxGeometry args={[2.2, 1, 1.1]} /><meshStandardMaterial color="#3b6ea5" /></mesh>
-    <mesh position={[0, 1.12, 0]}><boxGeometry args={[2.3, 0.06, 1.2]} /><meshStandardMaterial color="#d9c7a0" /></mesh>
-    <mesh position={[0.6, 1.3, 0.2]}><cylinderGeometry args={[0.18, 0.15, 0.3, 10]} /><meshStandardMaterial color="#c0c0c0" metalness={0.8} roughness={0.3} /></mesh>{/* kettle */}
-    <mesh position={[-0.5, 1.22, 0.2]}><cylinderGeometry args={[0.25, 0.22, 0.14, 12]} /><meshStandardMaterial color="#1a1a1a" /></mesh>{/* stove */}
-    {[-0.3, -0.1, 0.1].map(x => <mesh key={x} position={[x, 1.2, -0.3]}><cylinderGeometry args={[0.04, 0.03, 0.08, 8]} /><meshStandardMaterial color="#e8d8c3" /></mesh>)}{/* kulhads */}
-    <mesh position={[0, 2.35, 0]}><boxGeometry args={[2.8, 0.06, 1.8]} /><meshStandardMaterial color={rnd() < 0.5 ? "#c8102e" : "#2e8b57"} /></mesh>
-    {[-1.3, 1.3].map(x => <mesh key={x} position={[x, 1.7, 0.8]}><cylinderGeometry args={[0.03, 0.03, 1.3]} /><meshStandardMaterial color="#333" /></mesh>)}
-    <mesh position={[0, 2.0, 0.92]}><boxGeometry args={[2.4, 0.5, 0.04]} /><meshStandardMaterial color="#fff8e1" /></mesh>
-    <Text position={[0, 2.0, 0.95]} fontSize={0.28} color="#c8102e" anchorX="center" anchorY="middle">{en ? "Munna Tea Stall · chai ₹10" : "मुन्ना टी स्टॉल · चाय ₹10"}</Text>
-    <mesh position={[1.6, 0.25, 0.4]}><boxGeometry args={[0.4, 0.5, 0.4]} /><meshStandardMaterial color="#c8102e" /></mesh>{/* plastic stool */}
-    <mesh position={[-1.7, 0.25, 0.3]}><boxGeometry args={[0.4, 0.5, 0.4]} /><meshStandardMaterial color="#3d8bff" /></mesh>
-  </group>;
-  if (kind === "thela" || kind === "cart") return <group>
-    <mesh position={[0, 0.75, 0]} castShadow><boxGeometry args={[1.8, 0.14, 1.0]} /><meshStandardMaterial color="#8b5a2b" /></mesh>
-    {[-0.6, 0.6].map(x => <mesh key={x} position={[x, 0.42, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.42, 0.42, 0.08, 14]} /><meshStandardMaterial color="#222" /></mesh>)}
-    <mesh position={[1.1, 0.75, 0]} rotation={[0, 0, 0.1]}><boxGeometry args={[0.8, 0.06, 0.08]} /><meshStandardMaterial color="#8b5a2b" /></mesh>
-    {Array.from({ length: 10 }, (_, k) => <mesh key={k} position={[-0.6 + (k % 5) * 0.3, 0.95 + Math.floor(k / 5) * 0.15, -0.25 + Math.floor(k / 5) * 0.4]}><sphereGeometry args={[0.12, 8, 8]} /><meshStandardMaterial color={kind === "cart" ? "#4caf50" : fruit} /></mesh>)}
-    <mesh position={[0, 1.85, 0]}><boxGeometry args={[2.2, 0.04, 1.4]} /><meshStandardMaterial color={rnd() < 0.5 ? "#3d8bff" : "#ffd23f"} side={THREE.DoubleSide} /></mesh>
-    {[-1, 1].map(x => <mesh key={x} position={[x, 1.3, 0.6]}><cylinderGeometry args={[0.025, 0.025, 1.1]} /><meshStandardMaterial color="#333" /></mesh>)}
-  </group>;
-  if (kind === "rickshaw") return <group rotation={[0, rnd() * 0.6 - 0.3, 0]}>
-    <mesh position={[0, 0.9, -0.3]} castShadow><boxGeometry args={[1.0, 0.5, 0.9]} /><meshStandardMaterial color="#1a3c8c" /></mesh>{/* seat */}
-    <mesh position={[0, 1.35, -0.55]}><boxGeometry args={[1.0, 0.6, 0.1]} /><meshStandardMaterial color="#1a3c8c" /></mesh>
-    <mesh position={[0, 1.9, -0.3]} rotation={[0.2, 0, 0]}><boxGeometry args={[1.1, 0.05, 1.0]} /><meshStandardMaterial color="#c8102e" /></mesh>{/* hood */}
-    {[-0.55, 0.55].map(x => <mesh key={x} position={[x, 0.45, -0.3]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.45, 0.45, 0.05, 16]} /><meshStandardMaterial color="#222" /></mesh>)}
-    <mesh position={[0, 0.4, 0.9]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.4, 0.4, 0.05, 16]} /><meshStandardMaterial color="#222" /></mesh>
-    <mesh position={[0, 0.9, 0.55]} rotation={[0.3, 0, 0]}><cylinderGeometry args={[0.03, 0.03, 1.0]} /><meshStandardMaterial color="#555" /></mesh>
-    <mesh position={[0, 1.3, 0.75]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.02, 0.02, 0.6]} /><meshStandardMaterial color="#555" /></mesh>
-  </group>;
-  return <group rotation={[0, rnd() * 0.5, 0]}>{/* cycle */}
-    {[-0.5, 0.5].map(z => <mesh key={z} position={[0, 0.35, z]} rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.33, 0.03, 8, 20]} /><meshStandardMaterial color="#222" /></mesh>)}
-    <mesh position={[0, 0.6, 0]} rotation={[0.6, 0, 0]}><cylinderGeometry args={[0.02, 0.02, 1.0]} /><meshStandardMaterial color="#1a3c8c" /></mesh>
-    <mesh position={[0, 0.8, -0.1]}><boxGeometry args={[0.1, 0.06, 0.25]} /><meshStandardMaterial color="#111" /></mesh>
-    <mesh position={[0, 0.85, 0.45]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.02, 0.02, 0.5]} /><meshStandardMaterial color="#555" /></mesh>
-  </group>;
+export function Props() {
+  const quality = useStore(s => s.settings.quality), shadow = useGraphics().shadows !== "off", dense = quality !== "low";
+  const [ver, setVer] = useState(roadsVersion()); useEffect(() => onRoadsChange(() => setVer(roadsVersion())), []);
+  const [center, setCenter] = useState<P2>([playerPos.x, playerPos.z]); useFrame(() => { if (Math.hypot(playerPos.x - center[0], playerPos.z - center[1]) > 120) setCenter([playerPos.x, playerPos.z]); });
+  const segs = useMemo(() => { void ver; const pool = roadsNear(center[0], center[1], 260).filter(s => s.len > 18 && s.cls !== "service"); return pool.length ? pool : getRoads(); }, [center, ver]);
+  const poles = useMemo(() => polesAlong(segs), [segs]);
+  useEffect(() => { streetPoles.list = poles; streetPoles.version++; return () => { streetPoles.list = []; streetPoles.version++; }; }, [poles]);
+  const stalls = useMemo(() => {
+    const out: { p: P2; rot: number; kind: StallKind }[] = [], kinds = ["thela", "chai", "rickshaw", "cycle", "cart", "thela", "thela"] as const;
+    for (const r of segs) for (let d = 22; d < r.len && out.length < 70; d += 44) { const seed = Math.round(r.a[0] * 3 + r.a[1] * 7 + d), side = rnd(seed, 1) < 0.5 ? 1 : -1, p = segPoint(r, d, side * (r.w / 2 + 1.8)); if (rnd(seed, 2) > (r.w >= 9 ? 0.86 : 0.5) || LANDMARKS.some(l => l.kind === "lake" && Math.hypot(l.p[0] - p[0], l.p[1] - p[1]) < l.r)) continue; if (!propSpotClear(p[0], p[1], PROP_RADIUS.stall, roadsNear(p[0], p[1], 40)) || insideBuilding(p[0], p[1], 1.1)) continue; out.push({ p, rot: Math.atan2(r.dx, r.dz) + Math.PI / 2 + (side < 0 ? Math.PI : 0), kind: kinds[Math.floor(rnd(seed, 3) * kinds.length)] }); }
+    return out;
+  }, [segs]);
+  useEffect(() => { streetStalls.list = stalls; streetStalls.version++; return () => { streetStalls.list = []; streetStalls.version++; }; }, [stalls]);
+  const groups = useMemo(() => {
+    const m = new Map<string, Spot[]>(), add = (name: string, p: P2, yaw: number) => { const l = m.get(name), s = { x: p[0], z: p[1], yaw }; if (l) l.push(s); else m.set(name, [s]); };
+    poles.forEach((p, i) => add(i % 5 === 0 && p.road.w >= 9 ? "transformer" : "pole", p.p, p.rot)); stalls.forEach((s, i) => { const yaw = s.rot + stallCollision(s.kind, i).yaw, k = Math.abs(Math.round(s.p[0] * 13 + s.p[1] * 7)); add(s.kind === "thela" ? LOADS[k % LOADS.length] : s.kind === "cart" ? "veg" : s.kind === "chai" ? "chai" : s.kind === "rickshaw" ? "rickshaw" + (k % 2) : ["cycle0", "cycle1", "milkman"][k % 3], s.p, yaw); });
+    let bits = 0; if (dense) for (const r of segs) for (let d = 31; d < r.len && bits < 40; d += 83) { const seed = Math.round(r.a[0] * 11 + r.a[1] * 5 + d), side = rnd(seed, 4) < 0.5 ? 1 : -1, p = segPoint(r, d, side * (r.w / 2 + 1.35)); if ((r.pw ?? 2.2) < 1.5 || rnd(seed, 5) > 0.6 || !propSpotClear(p[0], p[1], 0.7, roadsNear(p[0], p[1], 40)) || insideBuilding(p[0], p[1], 0.7) || stalls.some(s => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 3.5) || poles.some(s => Math.hypot(s.p[0] - p[0], s.p[1] - p[1]) < 1.6)) continue; bits++; add(["bins", "letters", "pump", "bins", "stone"][Math.floor(rnd(seed, 6) * 5)], p, Math.atan2(r.dx, r.dz) + (side > 0 ? -1 : 1) * (Math.PI / 2)); }
+    return [...m.entries()];
+  }, [poles, stalls, segs, dense]);
+  const wires = useMemo(() => { if (!dense) return null; const spans: Parameters<typeof strands>[0] = []; for (let i = 0; i + 1 < poles.length; i++) { const a = poles[i], b = poles[i + 1]; if (a.road !== b.road || b.d - a.d > 40) continue; const nx = a.road.nx, nz = a.road.nz, at = (q: typeof a, off: number, y: number) => new THREE.Vector3(q.p[0] + nx * off, y, q.p[1] + nz * off); for (const [o, y] of [[-0.75, 8.36], [0.75, 8.36], [-0.6, 7.66], [0.6, 7.66]]) spans.push({ a: at(a, o, y), b: at(b, o, y), sag: 0.62, r: 0.011 }); for (const [o, y, s] of [[0.1, 6.5, 0.9], [-0.05, 6.3, 1.15], [0.02, 6.1, 0.7]]) spans.push({ a: at(a, o, y), b: at(b, o, y), sag: s, r: 0.017 }); } return spans.length ? strands(spans) : null; }, [poles, dense]);
+  const flags = useMemo(() => { if (!dense) return null; const l = segs.filter(s => s.w >= 9 && s.len > 60).slice(0, 5).flatMap(r => [30, 90].filter(d => d < r.len - 20).map(d => ({ a: segPoint(r, d, -(r.w / 2 + 0.6)), b: segPoint(r, d, r.w / 2 + 0.6), y: 7.2 }))); return l.length ? pennants(l) : null; }, [segs, dense]);
+  useEffect(() => () => { wires?.dispose(); }, [wires]); useEffect(() => () => { flags?.dispose(); }, [flags]);
+  const boards = useMemo(() => { if (!dense) return []; const out: { p: P2; yaw: number; ad: number }[] = []; for (const r of segs) { if (r.w < 10) continue; for (let d = 60; d < r.len && out.length < 5; d += 170) for (const side of [1, -1]) { const p = segPoint(r, d, side * (r.w / 2 + (r.pw ?? 2.2) + 2.2)); if (insideBuilding(p[0], p[1], 3) || !propSpotClear(p[0], p[1], 3.6, roadsNear(p[0], p[1], 60)) || out.some(o => Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < 120)) continue; const yaw = Math.atan2(r.dx, r.dz) + (side > 0 ? -1 : 1) * 0.6 + (side > 0 ? 0 : Math.PI); out.push({ p, yaw, ad: Math.abs(Math.round(p[0] + p[1])) % ADS.length }); break; } } return out; }, [segs, dense]);
+  const boardGeo = useMemo(() => ADS.map(a => { const k = new Mesher(); hoarding(k, a[2]); return k.geometry(); }), []); useEffect(() => () => boardGeo.forEach(g => g.dispose()), [boardGeo]);
+  return <><StreetColliders poles={poles} stalls={stalls} />
+    {groups.map(([name, spots]) => <Many key={name} name={name} spots={spots} shadow={shadow} />)}
+    {wires && <mesh geometry={wires} material={cable} />}{flags && <mesh geometry={flags} material={paper} castShadow={shadow} />}
+    {boards.map(b => { const ad = ADS[b.ad]; return <group key={b.p.join()} position={[b.p[0], 0, b.p[1]]} rotation={[0, b.yaw, 0]}><mesh geometry={boardGeo[b.ad]} material={modelMaterial()} castShadow={shadow} receiveShadow /><SignText position={[0, 6.55, 0.21]} fontSize={1.35} color={ad[3]} maxWidth={6.6}>{ad[0]}</SignText><SignText position={[0, 5.2, 0.21]} fontSize={0.58} color={ad[3]} maxWidth={6.6}>{ad[1]}</SignText></group>; })}
+  </>;
 }
