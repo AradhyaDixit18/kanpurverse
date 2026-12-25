@@ -1,44 +1,87 @@
 "use client";
-/** Ambient traffic: autos, cars and bikes looping on the road grid. Deterministic from the shared world clock, so every
- * client sees the same traffic with zero network cost. Near traffic uses swept chassis contacts and stops for obstacles; route decisions are client-local. */
+/**
+ * The traffic around the player: e-rickshaws, autos, scooters, bikes, cars, buses and lorries with people in and on them, driven by
+ * trafficSim.ts over the real street map. Vehicles are solid, stop for whoever is in the way, honk when they are held up, use their
+ * indicators and brake lights, and switch their headlamps on after dark.
+ */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
-import { RigidBody, CuboidCollider, useBeforePhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
-import { trafficPose, trafficStepClear } from "./trafficMotion";
+import { CuboidCollider, RigidBody, useBeforePhysicsStep, type RapierRigidBody } from "@react-three/rapier";
+import * as THREE from "three";
+import type { VehicleKind } from "@kanpurverse/shared";
 import { SPECS } from "./vehicleSpecs";
-import { type VehicleKind } from "@kanpurverse/shared";
-import { getRoads, roadsNear, roadsVersion, onRoadsChange, type Seg } from "./roads";
-import { VehicleMesh } from "./Vehicles";
-import { LAYER } from "./layers";
-import { useStore, useGraphics } from "../state/store";
-import { playerPos } from "./refs";
+import { VehicleModel, type VehicleVisualState } from "./vehicleModels";
+import { vehicleCullDistance } from "./graphics";
+import { getGeo, onRoadsChange, roadsVersion } from "./roads";
+import { modelMaterial } from "./mesher";
+import { crew, rider, type Rider } from "./riders";
+import { RoadNet, signalJunctions, TrafficSim, type Body, type Mover, type Obstacle } from "./trafficSim";
+import { Signals } from "./Signals";
+import type { BodyPose } from "./suspension";
+import { crossingGates, npcPositions, playerPos, playerYaw, trafficSignals, vehicleRuntime, vehicleTelemetry } from "./refs";
+import { yawFromQuaternion } from "./driving";
+import { graphicsNow, useGraphics, useStore } from "../state/store";
+import { sfx } from "../audio/sfx";
 
-interface Car { kind: VehicleKind; color: number; seg: Seg; lane: 1 | -1; offset: number; speed: number }
-const KINDS: VehicleKind[] = ["auto", "erickshaw", "hatchback", "scooter", "bike", "sedan", "compactsuv", "bus", "taxi", "cruiser", "van", "erickshaw", "muv", "scooter", "cyclerickshaw", "suv", "sportbike", "auto", "schoolbus", "hatchback", "truck", "offroader"];
-const COLORS = [0x2e8b57, 0xf2b134, 0xd8d8d8, 0x3d8bff, 0xc8102e, 0x1c1d22, 0x8fd1ff, 0xf5f5f5];
+/** Who is on Kanpur's roads, in the order they join as the traffic setting goes up. */
+const FLEET: VehicleKind[] = ["erickshaw", "bike", "hatchback", "scooter", "auto", "bike", "sedan", "erickshaw", "scooter", "bus", "cruiser", "compactsuv", "auto", "bike", "van", "scooter", "erickshaw", "suv", "bike", "cyclerickshaw", "hatchback", "auto", "sportbike", "truck", "bike", "erickshaw", "muv", "scooter", "cruiser", "taxi", "bike", "auto", "schoolbus", "hatchback", "offroader", "erickshaw"];
+const CARS = [0xe9e9e6, 0xb9bcc0, 0x5d6166, 0xf2f1ec, 0x8c1a1a, 0x24406e, 0x15161a, 0x7a5a3a], TWO = [0x15161a, 0x8c1a1a, 0x20407a, 0xd9d9d6, 0x5d6166, 0x1f6f78], EASY = [0x1f5fa8, 0xb3231d, 0x1f7a4a, 0x1f5fa8, 0xd08a1d];
+const PAINT: Partial<Record<VehicleKind, number[]>> = { auto: [0x1f7a3d, 0x1f7a3d, 0x23653a], erickshaw: EASY, cyclerickshaw: EASY, taxi: [0x15161a], bus: [0x1d6fa8, 0xc8571f, 0x2f8a57], schoolbus: [0xf2b705], truck: [0xc8571f, 0x8c1a1a], van: [0xf2f0ea, 0xd9d6cc] };
+const TOP: Partial<Record<VehicleKind, number>> = { erickshaw: 5.6, auto: 9.5, cyclerickshaw: 3, bus: 9.5, schoolbus: 9, truck: 9, van: 10.5, scooter: 11, taxi: 11.5 };
+const bodyOf = (kind: VehicleKind): Body => { const s = SPECS[kind], slim = s.cls === "two" || s.cls === "pedal"; return { halfW: s.cls === "two" ? 0.42 : s.size[0] / 2, halfL: s.size[2] / 2, top: TOP[kind] ?? 13, accel: s.cls === "heavy" ? 1.2 : slim ? 2.6 : 2, heavy: s.cls === "heavy" && kind !== "van", slim }; };
+const paintOf = (kind: VehicleKind, i: number) => { const list = PAINT[kind] ?? (SPECS[kind].cls === "two" ? TWO : CARS); return list[(i * 7 + (i >> 2)) % list.length]; };
+/** Dressing a rider takes a few milliseconds, so at most one is done per frame. */
+const waiting: (() => void)[] = [];
 
 export function Traffic() {
-  const traffic = useGraphics().traffic; const [ver, setVer] = useState(roadsVersion()); useEffect(() => onRoadsChange(() => setVer(roadsVersion())), []);
-  const [center, setCenter] = useState<[number, number]>([playerPos.x, playerPos.z]); useFrame(() => { if (Math.hypot(playerPos.x - center[0], playerPos.z - center[1]) > 150) setCenter([playerPos.x, playerPos.z]); });
-  const cars = useMemo<Car[]>(() => { const n = traffic; const pool = roadsNear(center[0], center[1], 320).filter(s => s.len > 25 && s.cls !== "service" && s.cls !== "living_street"); const segs = pool.length ? pool : getRoads(); if (!segs.length) return [];
-    return Array.from({ length: n }, (_, i) => ({ kind: KINDS[i % KINDS.length], color: COLORS[(i * 5) % COLORS.length], seg: segs[(i * 7) % segs.length], lane: i % 2 === 0 ? 1 : -1, offset: (i * 137) % 500, speed: 6 + (i % 4) * 2 })); // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [traffic, ver, center]);
-  return <>{cars.map((c, i) => <Car key={i + ":" + c.seg.a[0]} car={c} />)}</>;
+  const count = useGraphics().traffic, [version, setVersion] = useState(roadsVersion()); useEffect(() => onRoadsChange(() => setVersion(roadsVersion())), []);
+  const sim = useMemo(() => { const geo = getGeo(); if (!geo) return null; const net = new RoadNet(geo.roads), s = new TrafficSim(net, FLEET.slice(0, count).map(bodyOf)); s.signals = signalJunctions(geo.signals ?? [], net); trafficSignals.list = s.signals; return s; }, [count, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const things = useRef<Obstacle[]>([]), honk = useRef(0), look = useRef<[number, number]>([0, 1]);
+  useFrame(({ camera }) => { waiting.shift()?.(); const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; look.current = [-e[8] / l, -e[10] / l]; });
+  useBeforePhysicsStep(world => {
+    if (!sim) return; const s = useStore.getState(); if (s.paused) return; const list = things.current; list.length = 0;
+    if (!s.inVehicle) list.push({ x: playerPos.x, z: playerPos.z, r: 0.45, v: 0 });
+    for (const v of Object.values(s.vehicles)) {
+      const own = v.id === s.inVehicle, live = vehicleRuntime.get(v.id), x = live?.x ?? v.p[0], z = live?.z ?? v.p[2]; if (Math.hypot(x - playerPos.x, z - playerPos.z) > 320) continue;
+      const size = SPECS[v.kind].size, yaw = own ? playerYaw.v : yawFromQuaternion(v.q), n = Math.max(1, Math.round(size[2] / size[0])), speed = own ? vehicleTelemetry.speed * (vehicleTelemetry.reverse ? -1 : 1) : undefined;
+      for (let i = 0; i < n; i++) { const d = ((i + 0.5) / n - 0.5) * (size[2] - size[0] * 0.6); list.push({ x: x + Math.sin(yaw) * d, z: z + Math.cos(yaw) * d, r: size[0] / 2, v: speed }); }
+    }
+    for (const p of npcPositions.values()) if (Math.hypot(p.x - playerPos.x, p.z - playerPos.z) < 200) list.push({ x: p.x, z: p.z, r: 0.4, v: 0 });
+    sim.gates = [...crossingGates.values()]; sim.look = look.current; sim.step(world.timestep, playerPos.x, playerPos.z, list); trafficSignals.time = sim.time;
+    // whoever has been held up for a couple of seconds leans on the horn, most of all behind the player
+    if (sim.time > honk.current) { honk.current = sim.time + 0.7 + Math.random() * 2.6; const held = sim.movers.filter(m => m.live && m.stuck > 1.6 && Math.hypot(m.x - playerPos.x, m.z - playerPos.z) < 70), m = held[Math.floor(Math.random() * held.length)]; if (m) { const dx = m.x - playerPos.x, dz = m.z - playerPos.z, d = Math.hypot(dx, dz), f = look.current; sfx.hornAt(d, (dz * f[0] - dx * f[1]) / Math.max(4, d), m.body.heavy ? 0.55 : m.body.slim ? 1.35 : 1); } }
+  });
+  if (!sim) return null; return <><Signals list={sim.signals} />{sim.movers.map((m, i) => <Vehicle key={count + ":" + version + ":" + i} sim={sim} mover={m} kind={FLEET[i]} index={i} />)}</>;
 }
 
-function Car({ car }: { car: Car }) {
-  const {world,rapier}=useRapier(),body=useRef<RapierRigidBody>(null),spec=SPECS[car.kind];
-  const distance=useRef(car.offset+useStore.getState().worldTime*86400*car.speed+(car.lane<0?car.seg.len:0));
-  const initial=useRef(trafficPose(car.seg,distance.current)),position=useRef<[number,number,number]>([initial.current.x,spec.size[1]/2+.08,initial.current.z]);
-  const rotation=useRef<[number,number,number,number]>([0,Math.sin(initial.current.yaw/2),0,Math.cos(initial.current.yaw/2)]),stopped=useRef(false),state=useRef({speed:0,steer:0,brake:false});
-  const shape=useMemo(()=>new rapier.Cuboid(spec.size[0]/2+.05,spec.size[1]/2,spec.size[2]/2+.05),[rapier,spec]);
-  useBeforePhysicsStep(()=>{
-    const rb=body.current;if(!rb)return;const dt=world.timestep,next=trafficPose(car.seg,distance.current+car.speed*dt),target={...next,y:position.current[1]};
-    const near=Math.hypot(playerPos.x-rb.translation().x,playerPos.z-rb.translation().z)<110;rb.collider(0).setEnabled(near);
-    if(near&&!trafficStepClear(world,rb,shape,target)){stopped.current=true;state.current.speed=0;state.current.brake=true;return;}
-    const previous=trafficPose(car.seg,distance.current);let turn=next.yaw-previous.yaw;while(turn>Math.PI)turn-=2*Math.PI;while(turn< -Math.PI)turn+=2*Math.PI;
-    distance.current+=car.speed*dt;stopped.current=false;state.current={speed:car.speed,steer:Math.max(-1,Math.min(1,-turn/dt*.15)),brake:false};
-    rb.setNextKinematicTranslation(target);rb.setNextKinematicRotation({x:0,y:Math.sin(next.yaw/2),z:0,w:Math.cos(next.yaw/2)});
+let pool: { geo: THREE.PlaneGeometry; mat: THREE.MeshBasicMaterial } | null = null;
+/** The patch of road a pair of headlamps lights up. */
+function beam() {
+  if (!pool) { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d")!, g = x.createRadialGradient(64, 104, 4, 64, 60, 62); g.addColorStop(0, "rgba(255,238,200,0.85)"); g.addColorStop(0.45, "rgba(255,226,170,0.3)"); g.addColorStop(1, "rgba(255,220,160,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2); geo.rotateY(Math.PI); pool = { geo, mat: new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7, toneMapped: false }) }; }
+  return pool;
+}
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YXZ");
+/** Metres: full riders inside the first, plain ones to the second. */
+const SEE = { near: 15, far: 130, cabin: 42 };
+function Vehicle({ sim, mover: m, kind, index }: { sim: TrafficSim; mover: Mover; kind: VehicleKind; index: number }) {
+  const body = useRef<RapierRigidBody>(null), all = useRef<THREE.Group>(null), people = useRef<THREE.Group>(null), light = useRef<THREE.Mesh>(null), spec = SPECS[kind], H = spec.size[1], color = paintOf(kind, index), fresh = useRef(-1), before = useRef({ v: 0, yaw: 0, steer: 0 });
+  const state = useRef<VehicleVisualState>({ speed: 0, steer: 0, brake: false }), pose = useRef<BodyPose>({ pitch: 0, roll: 0, x: 0, y: 0 }), [riders, setRiders] = useState<Rider[]>([]);
+  useEffect(() => { let alive = true; for (const who of crew(kind, index * 3 + 1)) waiting.push(() => { if (alive) { const r = rider(kind, who); setRiders(list => [...list, r]); } }); return () => { alive = false; }; }, [kind, index]);
+  useBeforePhysicsStep(world => {
+    const rb = body.current; if (!rb) return; const dt = world.timestep, near = m.live && Math.hypot(playerPos.x - m.x, playerPos.z - m.z) < 110; if (rb.collider(0).isEnabled() !== near) rb.collider(0).setEnabled(near);
+    const y = (m.live ? m.y : -60) + H / 2 + 0.02; _q.setFromEuler(_e.set(m.pitch, m.yaw, 0)); if (fresh.current !== m.fresh || !m.live) { fresh.current = m.fresh; rb.setTranslation({ x: m.x, y, z: m.z }, false); rb.setRotation(_q, false); before.current = { v: m.v, yaw: m.yaw, steer: 0 }; }
+    rb.setNextKinematicTranslation({ x: m.x, y, z: m.z }); rb.setNextKinematicRotation(_q);
+    const b = before.current; let turn = m.yaw - b.yaw; while (turn > Math.PI) turn -= 2 * Math.PI; while (turn < -Math.PI) turn += 2 * Math.PI; const rate = turn / dt, k = 1 - Math.exp(-dt * 8), want = Math.max(-1, Math.min(1, (-rate * spec.wheelBase) / Math.max(1.5, m.v) / spec.steerLock)); b.steer += (want - b.steer) * k;
+    const st = state.current, hour = useStore.getState().worldTime; st.accel = (st.accel ?? 0) + ((m.v - b.v) / dt - (st.accel ?? 0)) * k; st.lat = (st.lat ?? 0) + (-rate * m.v - (st.lat ?? 0)) * k; st.speed = m.v; st.steer = b.steer; st.brake = m.brake; st.indicator = m.turn > 0 ? 1 : m.turn < 0 ? -1 : 0; st.lights = hour < 0.25 || hour > 0.75; b.v = m.v; b.yaw = m.yaw;
   });
-  return <RigidBody ref={body} type="kinematicPosition" colliders={false} position={position.current} quaternion={rotation.current} ccd><CuboidCollider args={[spec.size[0]/2,spec.size[1]/2,spec.size[2]/2]} restitution={0}/><group position={[0,LAYER.road,0]}><VehicleMesh kind={car.kind} color={car.color} state={state} stoppedRef={stopped}/></group></RigidBody>;
+  useFrame(({ camera }) => {
+    const g = all.current, p = people.current; if (!g || !p) return; g.visible = m.live; g.getWorldPosition(_p); const d = _p.distanceTo(camera.position), cull = Math.min(SEE.far, vehicleCullDistance(graphicsNow().viewDistance)), limit = spec.cls === "car" ? SEE.cabin : cull;
+    p.position.set(pose.current.x, pose.current.y, 0); p.rotation.set(pose.current.pitch, 0, pose.current.roll); p.visible = d < limit; if (p.visible) for (const c of p.children) { c.children[0].visible = d < SEE.near; c.children[1].visible = d >= SEE.near; }
+    if (light.current) light.current.visible = !!state.current.lights && d < 110;
+  });
+  const glow = beam(), wide = spec.cls === "two" ? 2.6 : 4.4;
+  return <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[m.x, H / 2 + 0.02, m.z]}><CuboidCollider args={[spec.size[0] / 2, H / 2, spec.size[2] / 2]} restitution={0} />
+    <group ref={all} position={[0, -0.02, 0]}><VehicleModel kind={kind} color={color} state={state} poseRef={pose} /><mesh ref={light} visible={false} geometry={glow.geo} material={glow.mat} position={[0, 0.03 - H / 2, spec.size[2] / 2 + 4.4]} scale={[wide, 1, 9]} renderOrder={3} />
+      <group ref={people}>{riders.map((r, i) => <group key={i} position={r.p} rotation={[0, r.turn, 0]}><mesh geometry={r.near} material={modelMaterial(true)} castShadow receiveShadow visible={false} /><mesh geometry={r.far} material={modelMaterial(true)} castShadow visible={false} /></group>)}</group>
+    </group></RigidBody>;
 }
