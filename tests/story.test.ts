@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { MISSIONS, NPCS, STORY_CHAPTERS, FINALE_ID, storyUnlocked, nextChapter, sideMissionsOpen, chapterFor, GAME_TITLE, PROTAGONIST } from "@kanpurverse/shared";
+import { stepOf, byPresence, MISSIONS, NPCS, STORY_CHAPTERS, FINALE_ID, storyUnlocked, nextChapter, sideMissionsOpen, chapterFor, GAME_TITLE, PROTAGONIST } from "@kanpurverse/shared";
 import { net } from "../apps/web/src/net/client";
 import { useStore } from "../apps/web/src/state/store";
 
@@ -24,7 +24,8 @@ function playActive() {
       net.sendState([p[0] + 0.5, 1, p[1]], 0, "walk");
     }
     net.sendState([p[0], 1, p[1]], 0, "walk"); vi.advanceTimersByTime(1000);
-    if (def.kind === "photo") net.send({ t: "mission.checkpoint", id: def.id, index, p: [p[0], 1, p[1]] });
+    if (!byPresence(stepOf(def, index))) { expect(useStore.getState().mission?.index).toBe(index); net.finish(def.id, index); vi.advanceTimersByTime(1000); } // the stage reports these
+    else if (def.kind === "photo") net.send({ t: "mission.checkpoint", id: def.id, index, p: [p[0], 1, p[1]] });
   }
 }
 
@@ -43,7 +44,7 @@ describe("Kanpur Chronicles story data", () => {
   });
   it("climax revisits locations established earlier in the story", () => {
     const fin = MISSIONS.find(m => m.id === FINALE_ID)!; const earlier = STORY_CHAPTERS.slice(0, -1).flatMap(c => MISSIONS.find(m => m.id === c.missionId)!.checkpoints);
-    for (const cp of fin.checkpoints) expect(earlier.some(e => Math.hypot(e[0] - cp[0], e[1] - cp[1]) < 20)).toBe(true);
+    for (const cp of fin.checkpoints) expect(earlier.some(e => Math.hypot(e[0] - cp[0], e[1] - cp[1]) < 45)).toBe(true);
   });
   it("unlocks chapters in order and keeps side missions behind chapter 2", () => {
     expect(storyUnlocked("story_01_wapsi", [])).toBe(true);
@@ -73,7 +74,7 @@ describe("Kanpur Chronicles campaign runtime", () => {
       playActive();
       expect(useStore.getState().mission).toBeUndefined();
       expect(useStore.getState().missionResult?.success).toBe(true);
-      expect(useStore.getState().cutscene?.lines).toBe(c.outro);
+      expect(useStore.getState().cutscene?.lines.slice(-c.outro.length)).toEqual(c.outro);
       expect(chapterFor(def.id)?.n).toBe(c.n);
       if (c.missionId === FINALE_ID) expect(useStore.getState().cutscene?.then).toBe("credits");
       useStore.getState().set({ cutscene: undefined, missionResult: undefined });

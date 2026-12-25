@@ -67,7 +67,7 @@ function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
         rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
         yaw.current = yawFromQuaternion(correction.q);
       }
-      const lv = rb.linvel();
+      const lv = rb.linvel(); if (lv.y > 6.5) { lv.y = 6.5; rb.setLinvel(lv, true); } // no knock sends her into the sky
       const actual = lv.x * Math.sin(yaw.current) + lv.z * Math.cos(yaw.current);
       const impact = Math.abs(speed.current) - Math.abs(actual);
       if (impact > 3.5 && Math.abs(speed.current) > 4) { sfx.crash(Math.min(1, impact / 12)); const vh = s.game.vehicleHealth[snap.id] ?? { engine: 100, body: 100 }; s.set({ game: { ...s.game, vehicleHealth: { ...s.game.vehicleHealth, [snap.id]: { body: Math.max(0, vh.body - Math.round(impact * 1.8)), engine: Math.max(15, vh.engine - Math.round(Math.max(0, impact - 6) * 1.2)) } } } }); hurtPlayer(crashDamage(impact), "crash"); }

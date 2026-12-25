@@ -42,6 +42,7 @@ export function SettingsPanel() {
     <Row label={t("Large text", "बड़ा टेक्स्ट")}><input type="checkbox" checked={st.largeText} onChange={e => set({ largeText: e.target.checked })} /></Row>
     <Row label={t("Reduce motion", "कम मोशन")}><input type="checkbox" checked={st.reduceMotion} onChange={e => set({ reduceMotion: e.target.checked })} /></Row>
     <Row label={t("Colour-blind friendly markers", "कलर-ब्लाइंड मार्कर")}><input type="checkbox" checked={st.colorblind} onChange={e => set({ colorblind: e.target.checked })} /></Row>
+    <Row label={t("Route arrows on the road", "सड़क पर रास्ते के तीर")}><input type="checkbox" checked={!!st.gpsArrows} onChange={e => set({ gpsArrows: e.target.checked })} /></Row>
     <Row label={t("Touch controls", "टच कंट्रोल")}><input type="checkbox" checked={st.touch} onChange={e => set({ touch: e.target.checked })} /></Row>
     <Row label={t("Show FPS", "FPS दिखाओ")}><input type="checkbox" checked={st.showFps} onChange={e => set({ showFps: e.target.checked })} /></Row>
   </div>;

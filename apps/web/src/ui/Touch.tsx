@@ -8,6 +8,7 @@ import { useStore } from "../state/store";
 import { input, touchPress } from "../game/input";
 import { playerMotion } from "../game/refs";
 import { RANGED, styleOf } from "../game/playerCombat";
+import { stage } from "../game/stage";
 import { buzz } from "./phone";
 import { weaponIcon } from "./modelIcon";
 import { Pic } from "./Pic";
@@ -30,6 +31,7 @@ export function Touch({ onPause, onMap, onWheel }: { onPause: () => void; onMap:
   const base = useRef<HTMLDivElement>(null), knob = useRef<HTMLDivElement>(null), stick = useRef<{ id: number; x: number; y: number } | null>(null), eye = useRef<{ id: number; x: number; y: number } | null>(null), [aim, setAim] = useState(false), [low, setLow] = useState(false), shoots = RANGED.has(styleOf(equipped));
   useEffect(() => { input.touch.pedals = driving; return () => { input.touch.pedals = false; input.touch.gas = input.touch.brake = 0; }; }, [driving]);
   useEffect(() => { input.touchAim = aim && !riding; return () => { input.touchAim = false; }; }, [aim, riding]); useEffect(() => { setAim(false); }, [equipped, riding]); useEffect(() => { const i = setInterval(() => setLow((playerMotion.low ?? 0) > 0.5), 250); return () => clearInterval(i); }, []);
+  const [lens, setLens] = useState(false); useEffect(() => { const i = setInterval(() => setLens(!!stage.finder?.on), 120); return () => { clearInterval(i); input.touch.use = false; }; }, []);
   const letGo = () => { stick.current = null; input.touch.joy.x = input.touch.joy.y = 0; input.touch.sprint = false; base.current?.classList.remove("on", "run"); if (knob.current) knob.current.style.transform = ""; };
   useEffect(() => letGo, []);
   const moveStick = (e: P) => { const s = stick.current; if (!s || e.pointerId !== s.id) return; const R = 54; let x = (e.clientX - s.x) / R, y = (e.clientY - s.y) / R; const l = Math.hypot(x, y), run = !riding && l > 1.45 && y < -0.7; if (l > 1) { x /= l; y /= l; } if (knob.current) knob.current.style.transform = `translate(${x * 38}px,${y * 38}px)`; const dead = l < 0.12 ? 0 : 1; input.touch.joy.x = x * dead; input.touch.joy.y = driving ? 0 : y * dead; if (run !== input.touch.sprint) { input.touch.sprint = run; base.current?.classList.toggle("run", run); if (run) buzz(12); } };
@@ -38,8 +40,8 @@ export function Touch({ onPause, onMap, onWheel }: { onPause: () => void; onMap:
     <div className="t-look" onPointerDown={e => { if (eye.current) return; e.currentTarget.setPointerCapture(e.pointerId); eye.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; input.touch.lookActive = true; }} onPointerMove={e => { const s = eye.current; if (!s || s.id !== e.pointerId) return; look(e.clientX - s.x, e.clientY - s.y); s.x = e.clientX; s.y = e.clientY; }} onPointerUp={e => { if (eye.current?.id === e.pointerId) eye.current = null; }} onPointerCancel={e => { if (eye.current?.id === e.pointerId) eye.current = null; }} />
     <div ref={base} className="t-stick"><i /><div ref={knob} /></div>
     <div className="t-top"><Hold icon="map" label={t("Map", "नक्शा")} cls="s" down={() => undefined} up={onMap} /><Hold icon="menu" label={t("Pause", "रोको")} cls="s" down={() => undefined} up={onPause} /></div>
-    {nearby && !(riding && nearby.kind === "vehicle") && <button type="button" className="t-do" onPointerDown={e => { e.preventDefault(); e.stopPropagation(); buzz(14); touchPress("KeyE"); }}>{nearby.label}</button>}
-    {!riding ? <div className="t-right">
+    {nearby && !(riding && nearby.kind === "vehicle") && <button type="button" className="t-do" onPointerDown={e => { e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); buzz(14); touchPress("KeyE"); input.touch.use = true; }} onPointerUp={() => { input.touch.use = false; }} onPointerCancel={() => { input.touch.use = false; }}>{nearby.label}{nearby.id === "stage" && stage.offer?.secs ? <small>{t("keep holding", "दबाए रखो")}</small> : null}</button>}
+    {lens ? <div className="t-right"><Hold label={t("Take the picture", "फ़ोटो लो")} cls="xl shutter" down={() => touchPress("KeyK")} /><Hold label={t("Put it away", "कैमरा नीचे")} cls="b1" down={() => touchPress("KeyF")}>✕</Hold></div> : !riding ? <div className="t-right">
       <Hold icon={shoots ? undefined : "fist"} label={t("Strike", "वार")} cls="xl hot" down={() => touchPress("KeyK")}>{equipped && <Pic src={weaponIcon(equipped)} />}</Hold>
       <Hold icon={shoots ? "aim" : "guard"} label={shoots ? t("Aim", "निशाना") : t("Guard", "बचाव")} cls={"b1" + (aim ? " lit" : "")} down={() => (shoots ? setAim(v => !v) : setAim(true))} up={() => { if (!shoots) setAim(false); }} />
       <Hold icon="jump" label={t("Jump, climb", "कूदो, चढ़ो")} cls="b2" down={() => { touchPress("Space"); input.touch.jump = true; }} up={() => { input.touch.jump = false; }} />

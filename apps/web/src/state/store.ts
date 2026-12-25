@@ -4,7 +4,7 @@ import { DEFAULT_APPEARANCE, PROTAGONIST, newGameState, type GameState, type TxR
 
 import { resolveGraphics, type Quality, type GraphicsOverrides, type ResolvedGraphics } from "../game/graphics";
 export type { Quality };
-export interface Settings { atmosphere: "cycle" | "day" | "sunset" | "night"; weather?: "clear" | "overcast" | "rain" | "fog"; season?: "auto" | "summer" | "monsoon" | "winter"; cleanLanguage: boolean; langChosen?: boolean; lang: Language; subtitles: boolean; voice: boolean; master: number; music: number; sfx: number; ambience: number; dialogue: number; quality: Quality; /** Graphics are chosen and adjusted by the game until the player picks a level. */ autoQuality?: boolean; englishSubs?: boolean; gpsArrows?: boolean; gfx?: GraphicsOverrides; headlights?: "auto" | "on" | "off"; sensitivity: number; invertY: boolean; largeText: boolean; reduceMotion: boolean; colorblind: boolean; showFps: boolean; touch: boolean }
+export interface Settings { atmosphere: "cycle" | "day" | "sunset" | "night"; weather?: "clear" | "overcast" | "rain" | "fog"; season?: "auto" | "summer" | "monsoon" | "winter"; cleanLanguage: boolean; langChosen?: boolean; lang: Language; subtitles: boolean; voice: boolean; master: number; music: number; sfx: number; ambience: number; dialogue: number; quality: Quality; /** Graphics are chosen and adjusted by the game until the player picks a level. */ autoQuality?: boolean; englishSubs?: boolean; /** Arrows painted on the road as well as the route on the radar. */ gpsArrows?: boolean; gfx?: GraphicsOverrides; headlights?: "auto" | "on" | "off"; sensitivity: number; invertY: boolean; largeText: boolean; reduceMotion: boolean; colorblind: boolean; showFps: boolean; touch: boolean }
 export interface Subtitle { speaker: string; text: string; roman?: string; until: number }
 export interface MissionState { def: MissionDef; index: number; startedAt: number; status: "started" | "completed" | "failed" }
 
@@ -23,6 +23,8 @@ interface Store {
   connected: boolean; selfId?: string; profile?: PlayerProfile; players: Record<string, PlayerSnapshot>; vehicles: Record<string, VehicleSnapshot>; worldTime: number;
   subtitle?: Subtitle; toasts: { id: number; text: string; kind: string }[]; mission?: MissionState;
   dialogue?: { npc: string; lineId: string }; nearby?: { kind: "npc" | "vehicle" | "landmark" | "checkpoint" | "shop" | "metro"; id: string; label: string };
+  /** Something in her hand that is not a weapon: a glass of chai, a borrowed bat. */
+  prop?: string;
   /** Metro station whose ticket window is open. */
   metro?: string;
   streetAction?: { action: "consume" | "spit"; at: number };

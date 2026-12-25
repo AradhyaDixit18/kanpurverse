@@ -22,6 +22,7 @@ import { crossingGates, npcPositions, playerPos, playerYaw, trafficSignals, vehi
 import { yawFromQuaternion } from "./driving";
 import { graphicsNow, useGraphics, useStore } from "../state/store";
 import { sfx } from "../audio/sfx";
+import { stage } from "./stage";
 
 /** Who is on Kanpur's roads, in the order they join as the traffic setting goes up. */
 const FLEET: VehicleKind[] = ["erickshaw", "bike", "hatchback", "scooter", "auto", "bike", "sedan", "erickshaw", "scooter", "bus", "cruiser", "compactsuv", "auto", "bike", "van", "scooter", "erickshaw", "suv", "bike", "cyclerickshaw", "hatchback", "auto", "sportbike", "truck", "bike", "erickshaw", "muv", "scooter", "cruiser", "taxi", "bike", "auto", "schoolbus", "hatchback", "offroader", "erickshaw"];
@@ -49,7 +50,7 @@ export function Traffic() {
       for (let i = 0; i < n; i++) { const d = ((i + 0.5) / n - 0.5) * (size[2] - size[0] * 0.6); list.push({ x: x + Math.sin(yaw) * d, z: z + Math.cos(yaw) * d, r: size[0] / 2, v: speed }); }
     }
     for (const p of npcPositions.values()) if (Math.hypot(p.x - playerPos.x, p.z - playerPos.z) < 200) list.push({ x: p.x, z: p.z, r: 0.4, v: 0 });
-    sim.gates = [...crossingGates.values()]; sim.look = look.current; sim.step(world.timestep, playerPos.x, playerPos.z, list); trafficSignals.time = sim.time;
+    sim.gates = [...crossingGates.values()]; sim.look = look.current; sim.rush = stage.rush; if (stage.rush) { const q = stage.rush; for (const d of [1.6, -1.6]) list.push({ x: q.x + Math.sin(q.yaw) * d, z: q.z + Math.cos(q.yaw) * d, r: 1, v: q.v }); } sim.step(world.timestep, playerPos.x, playerPos.z, list); trafficSignals.time = sim.time;
     // whoever has been held up for a couple of seconds leans on the horn, most of all behind the player
     if (sim.time > honk.current) { honk.current = sim.time + 0.7 + Math.random() * 2.6; const held = sim.movers.filter(m => m.live && m.stuck > 1.6 && Math.hypot(m.x - playerPos.x, m.z - playerPos.z) < 70), m = held[Math.floor(Math.random() * held.length)]; if (m) { const dx = m.x - playerPos.x, dz = m.z - playerPos.z, d = Math.hypot(dx, dz), f = look.current; sfx.hornAt(d, (dz * f[0] - dx * f[1]) / Math.max(4, d), m.body.heavy ? 0.55 : m.body.slim ? 1.35 : 1); } }
   });

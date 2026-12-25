@@ -506,10 +506,10 @@
       "id": "police_singh.story_7",
       "npc": "police_singh",
       "category": "mission_offer",
-      "text": "शहर में अफ़वाह फैली है कि मेला रद्द है। छह मिनट में सबूत चाहिए।",
+      "text": "शहर में अफ़वाह फैली है कि मेला रद्द है। बारह मिनट में सबूत चाहिए।",
       "emotion": "warm",
       "mission": "story_07_danger",
-      "roman": "Shehar mein afwaah phaili hai ki mela radd hai. Chhah minute mein saboot chahiye."
+      "roman": "Shehar mein afwaah phaili hai ki mela radd hai. Baarah minute mein saboot chahiye."
     },
     {
       "id": "shop_gupta.story_5",
@@ -555,6 +555,76 @@
       "emotion": "warm",
       "mission": "side_mechanic_tow",
       "roman": "Madam, Pappu mistri ko gaadi ka test drive chahiye. Paanch minute mein chakkar lagaake wapas laana hai."
+    },
+    {
+      "id": "ped_vikas.offer_1",
+      "npc": "ped_vikas",
+      "category": "mission_offer",
+      "text": "दीदी, एक बैट्समैन कम है! नौ गेंद में बीस रन चाहिए, पिंटू बॉलिंग कर रहा है। खेलोगी?",
+      "emotion": "excited",
+      "roman": "Didi, ek batsman kam hai! Nau gend mein bees run chahiye, Pintu bowling kar raha hai. Khelogi?",
+      "mission": "gali_cricket"
+    },
+    {
+      "id": "paan_chacha.offer_1",
+      "npc": "paan_chacha",
+      "category": "mission_offer",
+      "text": "बिटिया, पीछे गुब्बारे वाला बड़ा अकड़ता है कि कोई इनाम नहीं जीता। ज़रा गुलेल चलाके दिखाओ!",
+      "emotion": "sly",
+      "roman": "Bitiya, peechhe gubbare wala bada akadta hai ki koi inaam nahi jeeta. Zara gulel chalake dikhao!",
+      "mission": "mela_nishana"
+    },
+    {
+      "id": "ped_rekha.offer_2",
+      "npc": "ped_rekha",
+      "category": "mission_offer",
+      "text": "अरे पकड़ो उसको! हमरा पर्स लेके भागा है, उधर, सड़क की तरफ! टिकट भी उसी में है!",
+      "emotion": "annoyed",
+      "roman": "Are pakdo usko! Hamra purse leke bhaaga hai, udhar, sadak ki taraf! Ticket bhi usi mein hai!",
+      "mission": "purse_snatcher"
+    },
+    {
+      "id": "police_singh.offer_2",
+      "npc": "police_singh",
+      "category": "mission_offer",
+      "text": "सुनो बिटिया, बड़े चौराहे पे काली सिडान खड़ी है, चोरी की। गाड़ी है तुम्हरे पास? पीछे लग जाओ, छोड़ना मत।",
+      "emotion": "neutral",
+      "roman": "Suno bitiya, bade chauraahe pe kaali sedan khadi hai, chori ki. Gaadi hai tumhre paas? Peechhe lag jao, chhodna mat.",
+      "mission": "stolen_car"
+    },
+    {
+      "id": "ped_aman.offer_2",
+      "npc": "ped_aman",
+      "category": "mission_offer",
+      "text": "यार, प्रिया झील पे वेट कर रही है और हम जाम में फँसे हैं। तू मेट्रो से निकल जा ना?",
+      "emotion": "happy",
+      "roman": "Yaar, Priya jheel pe wait kar rahi hai aur hum jaam mein phanse hain. Tu metro se nikal ja na?",
+      "mission": "metro_ride"
+    },
+    {
+      "id": "boat_kallu.greet_1",
+      "npc": "boat_kallu",
+      "category": "greeting",
+      "text": "आओ बिटिया! गंगा मैया का मूड आज अच्छा है, और मोटर बोट का भी।",
+      "emotion": "warm",
+      "roman": "Aao bitiya! Ganga maiya ka mood aaj achha hai, aur motor boat ka bhi."
+    },
+    {
+      "id": "boat_kallu.offer_1",
+      "npc": "boat_kallu",
+      "category": "mission_offer",
+      "text": "छह झंडे लगे हैं नदी में। हमरा रिकॉर्ड दो मिनट पचास का है, बीस साल से कोई नहीं तोड़ा। हिम्मत है?",
+      "emotion": "excited",
+      "roman": "Chhah jhande lage hain nadi mein. Hamra record do minute pachaas ka hai, bees saal se koi nahi toda. Himmat hai?",
+      "mission": "boat_race"
+    },
+    {
+      "id": "boat_kallu.bye_1",
+      "npc": "boat_kallu",
+      "category": "farewell",
+      "text": "हर हर गंगे! पानी से डरना मत, बस इज़्ज़त देना।",
+      "emotion": "warm",
+      "roman": "Har har Gange! Paani se darna mat, bas izzat dena."
     }
   ]
 }

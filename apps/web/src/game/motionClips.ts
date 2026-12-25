@@ -215,6 +215,9 @@ export const STRIKES: Record<string, Strike> = {
 };
 // a bat is held like a stick, with the hands together
 for (const n of ["Over", "Sweep", "Back"]) STRIKES["Bat_" + n] = { ...STRIKES["Stick_" + n], both: -0.1 };
+// at the crease, side on to the bowler (who is to her left): bat down by the back foot, up behind, through the ball and over the shoulder
+const B0: Row = [0, -0.06, 0.88, 0.3, -0.14, -0.96, 0.22, 0.28, 0.42, -0.11, 0, 0, 0];
+STRIKES.Bat_Drive = { time: 0.62, contact: 0.17, step: 0.05, both: -0.1, rows: [B0, [0.07, -0.28, 1.1, 0.2, -0.78, 0.5, -0.12, -0.22, 0.34, -0.1, 0, 0, 0], [0.17, 0.12, 0.92, 0.42, 0.16, -0.92, 0.36, 0.38, 0.42, -0.16, 0, 0, 0], [0.27, 0.34, 1.36, 0.34, 0.6, 0.78, -0.12, 0.82, 0.16, -0.09, 0, 0, 0], [0.4, 0.3, 1.42, 0.2, 0.3, 0.8, -0.5, 0.86, 0.1, -0.07, 0, 0, 0], at(0.62, B0)] };
 /** Smooth curve through rows of numbers whose first column is time. */
 export function through(rows: readonly (readonly number[])[], t: number): number[] {
   const n = rows.length; let i = 0; while (i < n - 2 && t > rows[i + 1][0]) i++; const a = rows[i], b = rows[i + 1], h = b[0] - a[0], q = clamp((t - a[0]) / h, 0, 1), q2 = q * q, q3 = q2 * q;
@@ -233,7 +236,9 @@ export function strikePose(s: Strike, t: number): Pose {
 }
 /** Ready, with a long stick in both hands or something short in one. */
 const ready = (row: Row, both?: number) => (k: number): Pose => { const p = strikePose({ time: 1, contact: 0.5, step: 0, both, rows: [row, at(1, row)] }, 0); return { ...p, lift: (p.lift ?? 0) + 0.008 * wave(k), sway: 0.008 * wave(k, 1, 0.25) }; };
-CLIPS.Stick_Guard_Loop = [1.6, ready(S0, -0.3)]; CLIPS.Bat_Guard_Loop = [1.6, ready(S0, -0.1)]; CLIPS.Club_Guard_Loop = [1.6, ready(C0)];
+CLIPS.Stick_Guard_Loop = [1.6, ready(S0, -0.3)]; CLIPS.Bat_Guard_Loop = [1.6, ready(S0, -0.1)]; CLIPS.Club_Guard_Loop = [1.6, ready(C0)]; CLIPS.Bat_Stance_Loop = [1.8, ready(B0, -0.1)];
+// the arm goes right round and the back follows it down
+CLIPS.Bowl_Over = [0.8, k => { const a = -2.3 + 4.7 * ease(0.1, 0.85, k), late = ease(0.45, 0.9, k), y = 1.42 + 0.6 * Math.cos(a), z = 0.6 * Math.sin(a); return { ...feetSet(0.12, 0.34), lift: -0.05 - 0.06 * late, spine: [-0.18 + 0.62 * late, -0.5 + 0.9 * late, 0], head: [0.1 - 0.4 * late, 0.4 - 0.7 * late, 0], handR: [-0.2 + 0.1 * late, y, z], palmR: [[0, Math.cos(a), Math.sin(a)], [0, -Math.sin(a), Math.cos(a)]], handL: [0.26, 1.72 - 0.75 * ease(0.2, 0.7, k), 0.34 - 0.3 * late], curl: 0.8 }; }];
 for (const [name, s] of Object.entries(STRIKES)) CLIPS[name] = [s.time, k => strikePose(s, k * s.time)];
 for (const [name, g] of Object.entries(GAITS)) CLIPS[name] = [g.time, k => gaitPose(g, k)];
 CLIPS.Sneak_Loop = [SNEAK.time, k => { const p = gaitPose(SNEAK, k); return { ...p, tilt: [0.2, p.tilt![1], p.tilt![2]], spine: [0.38, p.spine![1], p.spine![2]], head: [-0.42, 0, 0] }; }];

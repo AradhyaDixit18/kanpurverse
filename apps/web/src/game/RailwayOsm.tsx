@@ -9,7 +9,7 @@ import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, RigidBody, useBeforePhysicsStep, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import type { GeoData } from "./roads";
-import { insideBuilding, roadsNear } from "./roads";
+import { getGeo, insideBuilding, roadsNear } from "./roads";
 import { Mesher, modelMaterial } from "./mesher";
 import { trainMaterial, trainModel, COACH_LENGTH, LOCO_LENGTH, WAGON_LENGTH } from "./trainModels";
 import { along, approaching, consist, lineOf, nearestOn, throughLines, trainAt, type Line, type P2, type Service } from "./railTraffic";
@@ -30,6 +30,11 @@ export function railPlan(geo: GeoData) {
   let p = plans.get(geo); if (p) return p; const lines = throughLines(geo.rails, 2), stops = (l: Line) => geo.stations.filter(s => /Central|Anwarganj|Govindpuri/.test(s.name ?? "")).map(s => nearestOn(l, s.p[0], s.p[1])).filter(q => q.d < 130).map(q => q.s), runs: Run[] = [];
   if (lines[0]) runs.push({ cars: EXPRESS, service: { line: lines[0], back: false, stops: stops(lines[0]), speed: 19, halt: 45, gap: 16, lengths: EXPRESS.map(lengthOf), start: 0 } }); if (lines[1]) runs.push({ cars: GOODS, service: { line: lines[1], back: true, stops: [], speed: 13, halt: 0, gap: 25, lengths: GOODS.map(lengthOf), start: 90 } });
   p = { runs, lines }; plans.set(geo, p); return p;
+}
+
+/** Brings the next train to a level crossing: its gates start to close after about `soon` seconds. Only the railway's clock moves on. */
+export function callTrain(p: P2, soon: number) {
+  const geo = getGeo(); if (!geo) return; let wait = Infinity; for (const { service } of railPlan(geo).runs) { const at = nearestOn(service.line, p[0], p[1]); if (at.d > 16) continue; for (let t = 0; t < 1200; t++) if (approaching(service, at.s, railClock.s + t)) { wait = Math.min(wait, t); break; } } if (wait < Infinity && wait > soon) railClock.s += wait - soon;
 }
 
 function Train({ run }: { run: Run }) {
@@ -80,7 +85,7 @@ const lamp = { geo: new THREE.CircleGeometry(0.085, 16), on: new THREE.MeshBasic
 
 export function Crossing({ p, yaw, w, geo }: { p: [number, number]; yaw: number; w: number; geo: GeoData }) {
   const runs = useMemo(() => railPlan(geo).runs.map(r => ({ service: r.service, at: nearestOn(r.service.line, p[0], p[1]) })).filter(r => r.at.d < 16), [geo, p]), key = p.join(), boomsRef = useRef<(THREE.Mesh | null)[]>([]), lamps = useRef<(THREE.Mesh | null)[]>([]), lift = useRef(1), bell = useRef(0), [shut, setShut] = useState(false);
-  useEffect(() => { const g = { x: p[0], z: p[1], closed: false }; crossingGates.set(key, g); return () => { crossingGates.delete(key); }; }, [key, p]);
+  useEffect(() => { const g = { x: p[0], z: p[1], yaw, w, closed: false }; crossingGates.set(key, g); return () => { crossingGates.delete(key); }; }, [key, p, yaw, w]);
   useFrame(({ clock }, dt) => {
     const closed = runs.some(r => approaching(r.service, r.at.s, railClock.s)), g = crossingGates.get(key); if (g) g.closed = closed; const d = Math.hypot(playerPos.x - p[0], playerPos.z - p[1]); if (d > 260) return; if (closed !== shut) setShut(closed);
     lift.current += Math.max(-dt * 0.34, Math.min(dt * 0.34, (closed ? 0 : 1) - lift.current)); const e = lift.current, up = e * e * (3 - 2 * e) * 1.42; boomsRef.current.forEach(b => { if (b) b.rotation.z = up; }); const flash = Math.floor(clock.elapsedTime * 2.4) % 2; lamps.current.forEach((m, i) => { if (m) m.material = closed && i % 2 === flash ? lamp.on : lamp.off; });

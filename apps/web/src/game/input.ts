@@ -5,9 +5,11 @@ export const START_YAW = 2.36;
 export const camYaw = { v: START_YAW - Math.PI, pitch: 0.13, dist: 3.6, mode: 0 as 0 | 1 | 2 | 3, lookBack: false };
 export const input = {
   fwd: 0, right: 0, jump: false, sprint: false, interact: false, horn: false, exit: false, look: { dx: 0, dy: 0 }, zoom: 0, pointerLocked: false,
-  touch: { joy: { x: 0, y: 0 }, lookActive: false, jump: false, /** Thumb pushed past the rim of the stick. */ sprint: false, /** Pedals, shown while driving. */ pedals: false, gas: 0, brake: 0 }, lookBackHeld: false,
+  touch: { joy: { x: 0, y: 0 }, lookActive: false, jump: false, use: false, /** Thumb pushed past the rim of the stick. */ sprint: false, /** Pedals, shown while driving. */ pedals: false, gas: 0, brake: 0 }, lookBackHeld: false,
   /** The weapon wheel is open: the mouse points at a weapon instead of turning the camera. */
   wheel: false, wheelAt: { x: 0, y: 0 },
+  /** The action key is held down: tear, open, drink. */
+  use: false,
   /** Held Alt/Option: stroll instead of jog. */
   walk: false,
   /** Right mouse button, left trigger on foot, or the aim button on a phone: sights or guard. */
@@ -23,7 +25,7 @@ export function bindInput(canvas: HTMLElement) {
   // held key; otherwise the throttle would stay stuck on when the window came back.
   const up = (e: KeyboardEvent) => { keys.delete(e.code); if (e.code === "MetaLeft" || e.code === "MetaRight") keys.clear(); };
   window.addEventListener("keydown", down); window.addEventListener("keyup", up);
-  const blur = () => { keys.clear(); input.mouseAim = false; input.touchAim = false; input.pressedOnce.clear(); Object.assign(input.touch, { jump: false, sprint: false, gas: 0, brake: 0 }); input.touch.joy.x = 0; input.touch.joy.y = 0; };
+  const blur = () => { keys.clear(); input.mouseAim = false; input.touchAim = false; input.pressedOnce.clear(); Object.assign(input.touch, { jump: false, use: false, sprint: false, gas: 0, brake: 0 }); input.touch.joy.x = 0; input.touch.joy.y = 0; };
   // Losing focus in any form releases every control: window blur, a hidden tab (Chrome can switch tabs without a blur
   // reaching the page in time), the page being frozen or put in the back/forward cache, and the context menu.
   const hidden = () => { if (document.visibilityState === "hidden") blur(); };
@@ -56,7 +58,7 @@ export function bindInput(canvas: HTMLElement) {
 export const GAMEPAD_MAP: Record<number, { code: string; held?: boolean; key?: boolean }> = {
   0: { code: "Space", held: true }, // A / Cross: jump, handbrake
   1: { code: "KeyF" }, // B / Circle: exit vehicle
-  2: { code: "KeyE" }, // X / Square: talk, enter vehicle, story action
+  2: { code: "KeyE", held: true }, // X / Square: talk, enter vehicle, story action
   3: { code: "KeyC" }, // Y / Triangle: camera mode
   4: { code: "KeyH", held: true }, // LB: horn
   5: { code: "KeyL" }, // RB: headlights
@@ -89,7 +91,7 @@ export function pollKeys() {
   const kr = (k("KeyD") || k("ArrowRight") ? 1 : 0) - (k("KeyA") || k("ArrowLeft") ? 1 : 0);
   const T = input.touch; input.fwd = kf || pad.fwd || (T.pedals ? T.gas - T.brake : -T.joy.y); input.right = kr || pad.right || input.touch.joy.x;
   input.sprint = h("ShiftLeft") || k("ShiftRight") || T.sprint;
-  input.jump = h("Space") || input.touch.jump; input.horn = h("KeyH"); input.lookBackHeld = k("KeyQ"); input.walk = k("AltLeft") || k("AltRight"); input.aim = input.mouseAim || input.touchAim || input.padAim || k("KeyZ");
+  input.jump = h("Space") || input.touch.jump; input.use = h("KeyE") || k("KeyF") || input.touch.use; input.horn = h("KeyH"); input.lookBackHeld = k("KeyQ"); input.walk = k("AltLeft") || k("AltRight"); input.aim = input.mouseAim || input.touchAim || input.padAim || k("KeyZ");
 }
 export function once(code: string) { const had = input.pressedOnce.has(code); if (had) input.pressedOnce.delete(code); return had; }
 export function clearOnce() { input.pressedOnce.clear(); }

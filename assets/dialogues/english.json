@@ -500,7 +500,7 @@
       "id": "police_singh.story_7",
       "npc": "police_singh",
       "category": "mission_offer",
-      "text": "There's a rumour the mela is cancelled. I need evidence in six minutes.",
+      "text": "There's a rumour the mela is cancelled. I need evidence in twelve minutes.",
       "emotion": "warm",
       "mission": "story_07_danger"
     },
@@ -543,6 +543,68 @@
       "text": "Pappu the mechanic needs a test drive. One loop and back in five minutes.",
       "emotion": "warm",
       "mission": "side_mechanic_tow"
+    },
+    {
+      "id": "ped_vikas.offer_1",
+      "npc": "ped_vikas",
+      "category": "mission_offer",
+      "text": "Didi, we're a batter short! Twenty runs off nine balls, and Pintu's bowling. Will you play?",
+      "emotion": "excited",
+      "mission": "gali_cricket"
+    },
+    {
+      "id": "paan_chacha.offer_1",
+      "npc": "paan_chacha",
+      "category": "mission_offer",
+      "text": "Child, the balloon man back there brags that nobody has ever won his prize. Show him how a slingshot works!",
+      "emotion": "sly",
+      "mission": "mela_nishana"
+    },
+    {
+      "id": "ped_rekha.offer_2",
+      "npc": "ped_rekha",
+      "category": "mission_offer",
+      "text": "Stop him! He's got my purse, over there, towards the road! My ticket's in it!",
+      "emotion": "annoyed",
+      "mission": "purse_snatcher"
+    },
+    {
+      "id": "police_singh.offer_2",
+      "npc": "police_singh",
+      "category": "mission_offer",
+      "text": "Listen, young lady: there's a stolen black sedan at Bada Chauraha. Got a car? Get on its tail and don't let go.",
+      "emotion": "neutral",
+      "mission": "stolen_car"
+    },
+    {
+      "id": "ped_aman.offer_2",
+      "npc": "ped_aman",
+      "category": "mission_offer",
+      "text": "Yaar, Priya's waiting by the lake and I'm stuck in this jam. Take the metro and go meet her?",
+      "emotion": "happy",
+      "mission": "metro_ride"
+    },
+    {
+      "id": "boat_kallu.greet_1",
+      "npc": "boat_kallu",
+      "category": "greeting",
+      "text": "Come, child! Mother Ganga's in a good mood today, and so is the motor boat.",
+      "emotion": "warm"
+    },
+    {
+      "id": "boat_kallu.offer_1",
+      "npc": "boat_kallu",
+      "category": "mission_offer",
+      "text": "There are six flags out on the river. My record is two minutes fifty and nobody's beaten it in twenty years. Dare you?",
+      "emotion": "excited",
+      "mission": "boat_race"
+    },
+    {
+      "id": "boat_kallu.bye_1",
+      "npc": "boat_kallu",
+      "category": "farewell",
+      "text": "Har har Gange! Don't fear the water, just respect it.",
+      "emotion": "warm"
     }
   ]
 }

@@ -35,14 +35,19 @@ const MAKES: Record<string, Make> = {
   // sutli bomb: a firecracker wound in green twine
   w_sutli: { grip: 0, carry: 0, hand: "r", long: 0.05, build: k => { k.paint(0x4f6b33, 0.95); k.ball(0, 0, 0, 0.026, 0.026, 0.026, 16); k.paint(0x7f9a4a, 0.95); for (let i = 0; i < 7; i++) k.at([0, 0, 0], () => k.ring(0, 0, 0, 0.0258, 0.0034, "y", 24), [i * 0.9, i * 0.6, i * 1.3]); k.paint(0x8d8778, 0.9); k.tube([[0, 0, 0.024], [0.004, 0.002, 0.04], [0.01, 0.004, 0.052]], 0.0018, 5); } },
 };
+/** Held now and then, but nothing to fight with. */
+const PROPS: Record<string, Make> = {
+  kulhad: { grip: 0, carry: 0, hand: "r", long: 0.08, build: k => k.at([0, 0.004, -0.035], () => { k.paint(0x9a5a34, 0.9); k.lathe(0, 0, 0, [[0.024, 0], [0.026, 0.004], [0.036, 0.074], [0.039, 0.08], [0.035, 0.08], [0.031, 0.062], [0, 0.062]], 18); k.paint(0x8a5a30, 0.25); k.cyl(0, 0.06, 0, 0.031, 0.004, 18); }, [Math.PI / 2, 0, 0]) },
+};
+const makeOf = (id: string) => MAKES[id] ?? PROPS[id];
 export const WEAPON_IDS = Object.keys(MAKES);
-export const handOf = (id: string): "r" | "l" => MAKES[id]?.hand ?? "r";
+export const handOf = (id: string): "r" | "l" => makeOf(id)?.hand ?? "r";
 /** Distance from the butt to the hand, for blows or as told. */
-export const gripOf = (id: string, asked?: number) => asked ?? MAKES[id]?.grip ?? 0;
-export const carryGrip = (id: string) => MAKES[id]?.carry ?? 0;
-export const lengthOf = (id: string) => MAKES[id]?.long ?? 0.2;
+export const gripOf = (id: string, asked?: number) => asked ?? makeOf(id)?.grip ?? 0;
+export const carryGrip = (id: string) => makeOf(id)?.carry ?? 0;
+export const lengthOf = (id: string) => makeOf(id)?.long ?? 0.2;
 const built = new Map<string, THREE.BufferGeometry>();
-export function weaponGeometry(id: string) { let g = built.get(id); if (!g) { const k = new Mesher(); (MAKES[id] ?? MAKES.w_lathi).build(k); g = k.geometry(); built.set(id, g); } return g; }
+export function weaponGeometry(id: string) { let g = built.get(id); if (!g) { const k = new Mesher(); (makeOf(id) ?? MAKES.w_lathi).build(k); g = k.geometry(); built.set(id, g); } return g; }
 /** A held item: put it on the hand bone. */
 export function weaponMesh(id: string): THREE.Object3D { const g = new THREE.Group(); g.name = "held"; const m = new THREE.Mesh(weaponGeometry(id), modelMaterial(true)); m.castShadow = true; m.receiveShadow = true; g.add(m); g.position.set((handOf(id) === "r" ? -1 : 1) * PALM[0], PALM[1], PALM[2]); placeHeld(g, gripOf(id)); return g; }
 /** Slides the item through the fist so the hand sits `grip` metres from its butt. */

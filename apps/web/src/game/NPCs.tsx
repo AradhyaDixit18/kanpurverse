@@ -51,7 +51,7 @@ function NPC({ def }: { def: NpcDef }) {
     { const r = hit.current.step(p.x, p.z, dt, drivenCar()); if (r.struck) personStruck();
       if (g.current) { g.current.rotation.order = "YXZ"; g.current.rotation.x = -Math.PI / 2 * 0.97 * r.lie; }
       if (r.busy) { p.x += r.dx; p.z += r.dz; if (r.facing !== null && g.current) g.current.rotation.y = r.facing; motion.resolve(p); npcPositions.set(def.id, { x: p.x, z: p.z }); if (g.current) g.current.position.copy(p); const want: AnimState = r.lie > 0 ? "idle" : "walk"; if (anim !== want) setAnim(want); return; } }
-    const talking = s.dialogue?.npc === def.id;
+    const line = s.cutscene?.lines[s.cutscene.i], talking = s.dialogue?.npc === def.id || (!!line && line.speaker === def.name && dPlayer < 9);
     const face = (yaw: number) => { if (!g.current) return; let d = yaw - g.current.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; g.current.rotation.y += d * (1 - Math.exp(-dt * 8)); };
     const mood = streetRuntime.moods.get(def.id); const reacting = !!mood && performance.now() < mood.until;
     if (reacting && mood.leaving) {

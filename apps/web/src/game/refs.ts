@@ -9,7 +9,7 @@ export const playerMotion: BodyCues = { speed: 0 };
 export const vehicleTelemetry = { speed: 0, kind: "" as string, name: "", reverse: false, indicator: 0 as -1 | 0 | 1 | 2 };
 export const npcPositions = new Map<string, { x: number; z: number }>();
 /** Level-crossing barriers, kept current by the railway and obeyed by the traffic. */
-export const crossingGates = new Map<string, { x: number; z: number; closed: boolean }>();
+export const crossingGates = new Map<string, { x: number; z: number; /** The way the street runs, and its width. */ yaw: number; w: number; closed: boolean }>();
 /** Signalled junctions and the clock they run on, shared by the lamps and the traffic. */
 export const trafficSignals: { list: { x: number; z: number; r: number; axis: number }[]; time: number } = { list: [], time: 0 };
 /** Metro stations and the spot on the street where their entrance is. */
@@ -21,5 +21,8 @@ export const vehicleRuntime = new Map<string, { x: number; y: number; z: number;
 
 /** Where the player's own vehicle was last drawn (render-interpolated), for the chase camera. `at` is performance.now(). */
 export const drivenRender = { id: "", x: 0, y: 0, z: 0, at: 0 };
+
+/** Fireworks go up over the river until this moment (performance.now()). */
+export const party = { until: 0 };
 
 export const playerPhysicsTelemetry = { bodyY: 0, colliderY: 0, halfHeight: 0, radius: 0, grounded: false };

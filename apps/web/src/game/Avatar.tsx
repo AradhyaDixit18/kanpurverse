@@ -9,7 +9,7 @@ import * as THREE from "three";
 import type { Appearance, AnimState } from "@kanpurverse/shared";
 import { HumanAvatar } from "./HumanAvatar";
 import { Boundary } from "./Boundary";
-import { graphicsNow } from "../state/store";
+import { graphicsNow, useStore } from "../state/store";
 export { SKIN, HAIR_COLORS, TOPS, BOTTOMS, SHOES } from "./avatarPalette";
 
 export interface AvatarProps { appearance: Appearance; anim: AnimState; name?: string; scale?: number; nameColor?: string; speed?: number; protagonist?: boolean; outfit?: import("@kanpurverse/shared").Outfit; weapon?: string; kit?: import("./peopleKit").PersonKit; motion?: import("./bodyCues").BodyCues; ride?: import("./HumanAvatar").Ride; hold?: import("@kanpurverse/shared").Hold }
@@ -30,6 +30,6 @@ export function NameTag({ text, color = "#fff", y = 1.98, reach = 11 }: { text: 
     const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; return { map, wide: w / 76 };
   }, [text, color]);
   useEffect(() => () => tag.map.dispose(), [tag]);
-  useFrame(({ camera }) => { const s = ref.current; if (!s) return; s.getWorldPosition(_w); const d = camera.position.distanceTo(_w), a = Math.min(1, Math.max(0, (reach - d) / 2.5)); s.visible = a > 0.01; if (!s.visible) return; (s.material as THREE.SpriteMaterial).opacity = a * 0.95; const h = 0.034 * Math.max(3, d) + 0.03; s.scale.set(h * tag.wide, h, 1); });
+  useFrame(({ camera }) => { const s = ref.current; if (!s) return; if (useStore.getState().cutscene) { s.visible = false; return; } s.getWorldPosition(_w); const d = camera.position.distanceTo(_w), a = Math.min(1, Math.max(0, (reach - d) / 2.5)); s.visible = a > 0.01; if (!s.visible) return; (s.material as THREE.SpriteMaterial).opacity = a * 0.95; const h = 0.034 * Math.max(3, d) + 0.03; s.scale.set(h * tag.wide, h, 1); });
   return <sprite ref={ref} position={[0, y, 0]} visible={false} renderOrder={8}><spriteMaterial map={tag.map} transparent depthWrite={false} /></sprite>;
 }

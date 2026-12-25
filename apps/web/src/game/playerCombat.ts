@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { alongLine, defence, enemies, equippedWeapon, landBlow, mark, reload, spendRound, wound, type EnemyState } from "./combatRuntime";
 import { lunge, STRIKES, type Strike } from "./motionClips";
 import { shoulderCamera } from "./playerCamera";
+import { stage } from "./stage";
 import { wrap } from "./footwork";
 import type { BodyCues } from "./bodyCues";
 import { carryGrip, gripOf } from "./weaponModels";
@@ -71,7 +72,7 @@ export class PlayerCombat {
     else { sfx.swing(); body.act = { id: ++this.ids, clip: "Throw_Over", rate: 1.15, blend: 0.05, full: true }; this.holding = ""; const v = way.clone().multiplyScalar(13.5); v.y += 3.4; setTimeout(() => i.throwIt(new THREE.Vector3(me.x + Math.sin(me.yaw) * 0.5, me.y + 1.75, me.z + Math.cos(me.yaw) * 0.5), v), 330); }
   }
   private fly(from: THREE.Vector3, way: THREE.Vector3, range: number, damage: number, shove: number, i: CombatInput, kind: "shot") {
-    const wall = i.clear(from, way, range), on = alongLine(from, way, range, wall, 0.5), far = on ? on.dist : wall; mark({ kind, x: from.x, y: from.y, z: from.z, dx: way.x, dy: way.y, dz: way.z, power: far }); if (on) { wound(on.e, damage, 0, way.x, way.z, shove); sights.hit = 1; mark({ kind: "hit", x: from.x + way.x * far, y: from.y + way.y * far, z: from.z + way.z * far, dx: way.x, dy: way.y, dz: way.z, power: 0.5 }); } else if (wall < range) mark({ kind: "wall", x: from.x + way.x * wall, y: from.y + way.y * wall, z: from.z + way.z * wall, dx: -way.x, dy: -way.y, dz: -way.z, power: 0.5 });
+    const wall = i.clear(from, way, range), on = alongLine(from, way, range, wall, 0.5), far = on ? on.dist : wall; if (stage.listening) stage.shots.push({ x: from.x, y: from.y, z: from.z, dx: way.x, dy: way.y, dz: way.z, far }); mark({ kind, x: from.x, y: from.y, z: from.z, dx: way.x, dy: way.y, dz: way.z, power: far }); if (on) { wound(on.e, damage, 0, way.x, way.z, shove); sights.hit = 1; mark({ kind: "hit", x: from.x + way.x * far, y: from.y + way.y * far, z: from.z + way.z * far, dx: way.x, dy: way.y, dz: way.z, power: 0.5 }); } else if (wall < range) mark({ kind: "wall", x: from.x + way.x * wall, y: from.y + way.y * wall, z: from.z + way.z * wall, dx: -way.x, dy: -way.y, dz: -way.z, power: 0.5 });
   }
   reloadNow(body: BodyCues) { const { id } = equippedWeapon(); if (this.move || !reload()) return; if (styleOf(id) === "gun") { this.shotAt = this.t + 0.6; body.act = { id: ++this.ids, clip: "Reload", rate: 1, blend: 0.1 }; this.holding = ""; } }
   /** A gesture on the arms, such as a wave. */

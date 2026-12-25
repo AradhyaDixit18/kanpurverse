@@ -5,7 +5,7 @@
  */
 import { useShallow } from "zustand/react/shallow";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MISSIONS, SHOP_ITEMS, VEHICLE_SPECS, chapterFor } from "@kanpurverse/shared";
+import { MISSIONS, SHOP_ITEMS, VEHICLE_SPECS, chapterFor, stepOf } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { net } from "../net/client";
 import { leaveToMenu } from "../state/restart";
@@ -13,6 +13,7 @@ import { playerPos } from "../game/refs";
 import { touchPress } from "../game/input";
 import { enemies } from "../game/combatRuntime";
 import { RANGED, styleOf } from "../game/playerCombat";
+import { stage } from "../game/stage";
 import { sfx } from "../audio/sfx";
 import { DialoguePanel } from "./Dialogue";
 import { Cutscene, Credits } from "./Story";
@@ -27,13 +28,14 @@ import { Speedo } from "./Speedo";
 import { Sights, WayMark } from "./Sights";
 import { WeaponWheel } from "./WeaponWheel";
 import { Touch } from "./Touch";
+import { StageHud } from "./StageHud";
 import { goBig, isTouch } from "./phone";
 
 type Kind = "pause" | "map" | "shop" | "settings" | "garage" | "help" | "inventory" | "quests";
 const say = (en: string, hi: string) => (useStore.getState().settings.lang === "english" ? en : hi);
 
 export function HUD() {
-  const s = useStore(useShallow(s => ({ lang: s.settings.lang, large: s.settings.largeText, cb: s.settings.colorblind, touch: s.settings.touch, driving: !!s.inVehicle && s.seat === "driver", inVehicle: s.inVehicle, talking: !!(s.dialogue || s.shop || s.metro || s.cutscene || s.credits || s.dead) })));
+  const s = useStore(useShallow(s => ({ lang: s.settings.lang, large: s.settings.largeText, cb: s.settings.colorblind, touch: s.settings.touch, driving: !!s.inVehicle && s.seat === "driver", inVehicle: s.inVehicle, film: !!(s.cutscene || s.credits), talking: !!(s.dialogue || s.shop || s.metro || s.cutscene || s.credits || s.dead) })));
   const [panel, setPanel] = useState<Kind | null>(null), [photo, setPhoto] = useState(false), [wheel, setWheel] = useState(false); void s.lang; const touch = s.touch || isTouch();
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -45,8 +47,8 @@ export function HUD() {
   useEffect(() => { useStore.getState().set({ paused: !!panel }); if (panel && document.pointerLockElement) document.exitPointerLock(); }, [panel]);
   const open = useCallback((k: Kind) => setPanel(k), []);
   if (photo) return <div className="hud photo"><div className="photo-hint">{say("Photo mode: P to leave · mouse to look · wheel to zoom", "फ़ोटो मोड: P से बाहर · माउस से देखो · व्हील से ज़ूम")}</div>{touch && <button className="t-do out" onPointerDown={() => setPhoto(false)}>{say("Done", "हो गया")}</button>}</div>;
-  return <div className={`hud${s.large ? " large" : ""}${s.cb ? " cb" : ""}${touch ? " touch" : ""}${s.driving ? " driving" : ""}${panel ? " paused" : ""}`}>
-    <Pain />{!s.talking && !panel && <><WayMark /><Sights /></>}
+  return <div className={`hud${s.large ? " large" : ""}${s.cb ? " cb" : ""}${touch ? " touch" : ""}${s.driving ? " driving" : ""}${panel ? " paused" : ""}${s.film ? " film" : ""}`}>
+    <Pain />{!s.talking && !panel && <><WayMark /><Sights /><StageHud /></>}
     <div className="h-play" aria-hidden={!!panel}><Dock /><div className="h-left"><Task /><Notes /><Street /></div><div className="h-right"><Purse /></div>{s.driving ? <Speedo /> : !touch && <InHand onOpen={() => setWheel(true)} />}<Guidance />{!touch && !s.talking && <Prompts />}</div>
     <Announce />{!s.talking && <Subtitles />}<Result /><VehicleNotice />{touch && !panel && !s.talking && <Touch onPause={() => setPanel("pause")} onMap={() => setPanel("map")} onWheel={() => setWheel(true)} />}{!panel && !s.talking && <WeaponWheel open={wheel} setOpen={setWheel} />}
     <DialoguePanel /><ShopPanel /><MetroPanel /><KnockOut /><Cutscene /><Credits />{panel && <Panel kind={panel} close={() => setPanel(null)} open={open} />}{touch && <TurnPhone />}
@@ -58,12 +60,12 @@ function Pain() {
   const low = useStore(s => s.health > 0 && s.health < 32), [hit, setHit] = useState(0); useEffect(() => { const h = () => setHit(n => n + 1); window.addEventListener("kv:hurt", h); return () => window.removeEventListener("kv:hurt", h); }, []);
   return <>{hit > 0 && <div key={hit} className="h-hurt" />}{low && <div className="h-low" />}</>;
 }
-const useTask = () => { const m = useStore(s => s.mission), en = useStore(s => s.settings.lang === "english"); if (!m) return null; const o = chapterFor(m.def.id)?.objectives[m.index]; return { m, title: en ? m.def.name : m.def.nameHi, line: o ? (en ? o[1] : o[0]) : en ? m.def.desc : m.def.descHi }; };
+const useTask = () => { const m = useStore(s => s.mission), en = useStore(s => s.settings.lang === "english"); if (!m) return null; const o = chapterFor(m.def.id)?.objectives[m.index] ?? stepOf(m.def, m.index).say, n = `${m.index + 1}/${m.def.checkpoints.length}`; return { m, title: en ? m.def.name : m.def.nameHi, line: o ? (en ? o[1] : o[0]) : m.index ? (en ? `On to checkpoint ${n}` : `अगला पड़ाव ${n}`) : en ? m.def.desc : m.def.descHi }; };
 const far = (p: [number, number]) => { const d = Math.hypot(p[0] - playerPos.x, p[1] - playerPos.z); return d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`; };
 /** What she is doing, in one line, with how far and how long. */
 function Task() {
   const t = useTask(), [, tick] = useState(0); useEffect(() => { const i = setInterval(() => tick(n => n + 1), 400); return () => clearInterval(i); }, []); if (!t) return null; const { m } = t, p = m.def.checkpoints[m.index], left = m.def.timeLimitSec ? Math.max(0, m.def.timeLimitSec - (Date.now() - m.startedAt) / 1000) : null, foes = [...enemies.values()].filter(e => !e.knockedAt).length;
-  return <div className="h-task"><small>{t.title}</small><b>{t.line}</b><span>{foes > 0 ? <em className="foes">{say(`${foes} still standing`, `${foes} अभी खड़े हैं`)}</em> : p && <em>{far(p)}</em>}{m.def.checkpoints.length > 1 && <i>{m.def.checkpoints.map((_, i) => <u key={i} className={i < m.index ? "done" : i === m.index ? "now" : ""} />)}</i>}{left !== null && <em className={left < 20 ? "late" : ""}>{Math.floor(left / 60)}:{String(Math.floor(left % 60)).padStart(2, "0")}</em>}</span></div>;
+  return <div className="h-task"><small>{t.title}</small><b>{t.line}</b><span>{foes > 0 ? <em className="foes">{say(`${foes} still standing`, `${foes} अभी खड़े हैं`)}</em> : p && !stage.offRoad && <em>{far(p)}</em>}{m.def.checkpoints.length > 1 && <i>{m.def.checkpoints.map((_, i) => <u key={i} className={i < m.index ? "done" : i === m.index ? "now" : ""} />)}</i>}{left !== null && <em className={left < 20 ? "late" : ""}>{Math.floor(left / 60)}:{String(Math.floor(left % 60)).padStart(2, "0")}</em>}</span></div>;
 }
 /** The same line large and clear for a few seconds whenever it changes. */
 function Announce() {
@@ -78,12 +80,13 @@ function Subtitles() {
 }
 /** Keys that do something here and now. */
 function Prompts() {
+  const [task, setTask] = useState(""); useEffect(() => { const i = setInterval(() => setTask(stage.finder?.on ? "lens" : stage.pin ? (useStore.getState().prop ? "bat" : "sling") : ""), 150); return () => clearInterval(i); }, []);
   const near = useStore(s => s.nearby), riding = useStore(s => !!s.inVehicle), boat = useStore(s => !!s.inVehicle && VEHICLE_SPECS[s.vehicles[s.inVehicle]?.kind]?.cls === "boat"), equipped = useStore(s => s.game.equipped), armed = useStore(s => s.game.weapons.length > 0), [fight, setFight] = useState(false), [fresh, setFresh] = useState(true);
   useEffect(() => { const i = setInterval(() => setFight([...enemies.values()].some(e => !e.knockedAt && Math.hypot(e.pos.x - playerPos.x, e.pos.z - playerPos.z) < 14)), 300), t = setTimeout(() => setFresh(false), 26000); return () => { clearInterval(i); clearTimeout(t); }; }, []); const [ride, setRide] = useState(false); useEffect(() => { if (!riding) return; setRide(true); const t = setTimeout(() => setRide(false), 9000); return () => clearTimeout(t); }, [riding]);
-  const shoots = RANGED.has(styleOf(equipped)), rows: [string, string][] = []; if (near && !(riding && near.kind === "vehicle")) rows.push(["E", near.label]);
+  const shoots = RANGED.has(styleOf(equipped)), rows: [string, string][] = []; if (task === "bat") return <div className="h-keys"><div><span>{say("Swing as the ball arrives", "गेंद पहुँचते ही घुमाओ")}</span><kbd>{say("Click", "क्लिक")}</kbd></div><div><span>{say("Lean left or right", "दिशा")}</span><kbd>A / D</kbd></div></div>; if (task === "sling") rows.push([say("Right click", "दायाँ क्लिक"), say("Hold to aim and draw", "दबाके निशाना, खींचो")], [say("Click", "क्लिक"), say("Let go", "छोड़ो")]); if (task === "lens") return null; if (near && !(riding && near.kind === "vehicle")) rows.push([near.id === "stage" && stage.offer?.secs ? say("Hold E", "E दबाए रखो") : "E", near.label]);
   if (riding && ride) rows.push(...(boat ? ([["W", say("Row, throttle", "खेओ, रफ़्तार")], ["F", say("Step ashore", "किनारे उतरो")]] as [string, string][]) : ([["Space", say("Handbrake", "हैंडब्रेक")], ["H", say("Horn", "हॉर्न")], ["L", say("Headlamps", "हेडलाइट")], ["C", say("Camera", "कैमरा")], ["F", say("Get out", "उतरो")]] as [string, string][])));
-  else if (!riding && fight) { rows.push([say("Left click", "बायाँ क्लिक"), say("Strike", "वार")], [say("Right click", "दायाँ क्लिक"), shoots ? say("Aim", "निशाना") : say("Guard", "बचाव")]); if (armed) rows.push(["Tab", say("Weapons", "हथियार")]); }
-  else if (!riding && fresh && !near) rows.push(["Shift", say("Run", "दौड़ो")], ["Space", say("Jump, climb", "कूदो, चढ़ो")], ["X", say("Sneak", "दबे पाँव")], ["M", say("Map", "नक्शा")]);
+  else if (!riding && fight && !task) { rows.push([say("Left click", "बायाँ क्लिक"), say("Strike", "वार")], [say("Right click", "दायाँ क्लिक"), shoots ? say("Aim", "निशाना") : say("Guard", "बचाव")]); if (armed) rows.push(["Tab", say("Weapons", "हथियार")]); }
+  else if (!riding && fresh && !near && !task) rows.push(["Shift", say("Run", "दौड़ो")], ["Space", say("Jump, climb", "कूदो, चढ़ो")], ["X", say("Sneak", "दबे पाँव")], ["M", say("Map", "नक्शा")]);
   return rows.length ? <div className="h-keys">{rows.map(([k, l]) => <div key={k + l}><span>{l}</span><kbd>{k}</kbd></div>)}</div> : null;
 }
 function Result() {

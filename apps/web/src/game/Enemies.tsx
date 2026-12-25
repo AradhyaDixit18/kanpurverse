@@ -32,7 +32,7 @@ export function Enemies() {
   const mission = useStore(s => s.mission), cleared = useStore(s => s.cleared), spec = mission?.def.enemies?.find(e => e.index === mission.index), key = mission && spec ? `${mission.def.id}:${mission.index}` : "";
   if (!mission || !spec || cleared.includes(key)) return null; return <Squad key={key + mission.def.id} id={key} at={spec.at} count={spec.count} />;
 }
-function Squad({ id, at, count }: { id: string; at: [number, number]; count: number }) {
+export function Squad({ id, at, count }: { id: string; at: [number, number]; count: number }) {
   const ids = useMemo(() => Array.from({ length: count }, (_, i) => `${id}#${i}`), [id, count]), starts = useMemo(() => ids.map((_, i): [number, number] => [at[0] + Math.cos(i * 2.1) * 2.6, at[1] + Math.sin(i * 2.1) * 2.6]), [ids, at]), [down, setDown] = useState(0);
   useEffect(() => { useStore.getState().toast(tl("सेठ के गुंडे सामने हैं!", "The Seth's goons!"), "error"); return () => { turns.clear(); for (const k of ids) enemies.delete(k); }; }, [ids]);
   useEffect(() => { if (down >= count) { tempo.dip(0.3, 1.1); const s = useStore.getState(); s.set({ cleared: [...s.cleared, id] }); s.toast(tl("सब बेहोश! आगे बढ़ो।", "All knocked out! Move on."), "reward"); } }, [down, count, id]);

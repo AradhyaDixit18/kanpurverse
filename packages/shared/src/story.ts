@@ -48,9 +48,9 @@ export const STORY_CHAPTERS: StoryChapter[] = [
   {
     n: 1, missionId: "story_01_wapsi", title: "The Return to Kanpur", titleHi: "कानपुर वापसी", giver: "guide_babloo",
     objectives: [
-      ["मुन्ना की चाय की दुकान पर चलो।", "Walk to Munna's chai stall."],
-      ["बड़ा चौराहा देखो — शहर बदला है या नहीं?", "Check Bada Chauraha: has the city changed?"],
-      ["ज़ेड स्क्वायर पर मेले का पोस्टर देखो।", "Find the mela poster at Z Square."],
+      ["मुन्ना की दुकान पर चलो और चाय पियो।", "Walk to Munna's stall and have a chai."],
+      ["सड़क पार करके बड़ा चौराहा देखो: शहर बदला है या नहीं?", "Cross the road at Bada Chauraha. Has the city changed?"],
+      ["ज़ेड स्क्वायर पर लगे मेले के पोस्टर की फ़ोटो लो।", "Photograph the mela poster at Z Square."],
     ],
     intro: [
       N("चार साल बाद। मॉल रोड, कानपुर।", "Four years later. The Mall Road, Kanpur."),
@@ -85,9 +85,9 @@ export const STORY_CHAPTERS: StoryChapter[] = [
   {
     n: 3, missionId: "story_03_mall_road", title: "Mall Road Trouble", titleHi: "मॉल रोड पे बवाल", giver: "auto_raju",
     objectives: [
-      ["क्राइस्ट चर्च वाले मोड़ पर नकली पोस्टर हटाओ।", "Clear the fake posters at the Christ Church turn."],
-      ["नाना राव पार्क के गेट तक पहुँचो।", "Reach the Nana Rao Park gate."],
-      ["बड़ा चौराहा पर राजू को रिपोर्ट करो।", "Report back to Raju at Bada Chauraha."],
+      ["क्राइस्ट चर्च के आसपास खंभों से नकली पोस्टर फाड़ो।", "Tear the fake posters off the poles around Christ Church."],
+      ["पोस्टर चिपकाने वाले लड़के को दौड़कर पकड़ो!", "Run down the boy who puts the posters up!"],
+      ["राजू को ऑटो स्टैंड पर सब बताओ।", "Tell Raju everything at the auto stand."],
     ],
     intro: [
       R("अरे गुरु, जरा सुनो तो! सेठ के लौंडे मॉल रोड के हर खंभे पे पोस्टर चिपकाय रहे हैं।", "Hey, listen! The Seth's boys are pasting posters on every pole of Mall Road."),
@@ -104,7 +104,8 @@ export const STORY_CHAPTERS: StoryChapter[] = [
     objectives: [
       ["नयागंज होते हुए निकलो।", "Head out through Nayaganj."],
       ["रेलवे फाटक पर रुको — बंद फाटक कभी मत फाँदो।", "Stop at the railway crossing. Never jump a closed gate."],
-      ["ट्रेन छूटने से पहले कानपुर सेंट्रल पहुँचो।", "Reach Kanpur Central before the train leaves."],
+      ["कानपुर सेंट्रल पहुँचो और सेठ का बक्सा खोलो।", "Get to Kanpur Central and open the Seth's crate."],
+      ["सेठ के आदमियों से निपटो!", "Deal with the Seth's men!"],
     ],
     intro: [
       S("बिटिया, ख़बर पक्की है। सेठ के नकली पासों का बक्सा आज वाली ट्रेन से बाहर जा रहा है।", "Young lady, the tip is solid. A box of the Seth's fake passes leaves on today's train."),
@@ -119,10 +120,10 @@ export const STORY_CHAPTERS: StoryChapter[] = [
   {
     n: 5, missionId: "story_05_naveen", title: "Naveen Market Mystery", titleHi: "नवीन मार्केट का राज़", giver: "shop_gupta",
     objectives: [
-      ["नवीन मार्केट के गेट पर सुराग़ ढूँढो।", "Search for clues at the Naveen Market gate."],
-      ["सुनीता जी की सब्ज़ी वाली गली देखो।", "Check Sunita ji's vegetable lane."],
-      ["लाल इमली मिल की पुरानी दीवार तक जाओ।", "Go to the old wall of the Lal Imli mills."],
-      ["चुन्नीगंज में छापाख़ाने का पता लगाओ।", "Locate the print shop in Chunniganj."],
+      ["नवीन मार्केट के गेट पर ज़मीन से सुराग़ ढूँढो।", "Search the ground for clues at the Naveen Market gate."],
+      ["सुनीता जी से पूछो रात में क्या दिखता है।", "Ask Sunita ji what she sees at night."],
+      ["चौकीदारों की नज़र बचाकर लाल इमली की दीवार तक पहुँचो।", "Slip past the watchmen to the old Lal Imli wall."],
+      ["चुन्नीगंज में छिपाई गई मशीन ढूँढो।", "Find the hidden printing press in Chunniganj."],
     ],
     intro: [
       G("बिटिया, हमरी दुकान के पीछे रात भर मशीन चलती है। ठक-ठक-ठक, पर दुकान किसी की है ही नहीं।", "Dear, a machine runs behind my shop at night. Thud-thud, but no one owns that shop."),
@@ -137,8 +138,8 @@ export const STORY_CHAPTERS: StoryChapter[] = [
   {
     n: 6, missionId: "story_06_ghat", title: "Ganga Ghat", titleHi: "गंगा घाट", giver: "chai_munna",
     objectives: [
-      ["मोती झील पर मुन्ना के भाई से मिलो।", "Meet Munna's brother at Moti Jheel."],
-      ["परमट घाट पहुँचो और मेले का मंच देखो।", "Reach Parmat Ghat and scout the mela stage."],
+      ["मोती झील से नाव लो और मुन्ना के भाई तक खेओ।", "Take a boat at Moti Jheel and row out to Munna's brother."],
+      ["परमट घाट पर मेले के मंच की फ़ोटो लो।", "Photograph the mela stage at Parmat Ghat."],
     ],
     intro: [
       M("टॉमी बिटिया, तुम्हरी नानी इसी घाट पे दीये बेचती थीं। याद है कि नहीं?", "Tommy dear, your nani sold diyas on this very ghat. Remember?"),
@@ -154,12 +155,13 @@ export const STORY_CHAPTERS: StoryChapter[] = [
     n: 7, missionId: "story_07_danger", title: "The City in Danger", titleHi: "शहर ख़तरे में", giver: "police_singh",
     objectives: [
       ["नवीन मार्केट: गुप्ता जी से गवाही का बयान लो।", "Naveen Market: collect Gupta ji's statement."],
-      ["ग्रीन पार्क गेट: राजू से फ़ोन रिकॉर्डिंग लो।", "Green Park gate: pick up Raju's phone recording."],
+      ["ग्रीन पार्क गेट: सेठ के आदमियों से रिकॉर्डिंग छीनो।", "Green Park gate: get the recording back from the Seth's men."],
+      ["कूरियर वैन लेकर भागा है! पीछे लगे रहो।", "The courier is off in a van! Stay on his tail."],
       ["फूल बाग़: सारे सबूत सिंह साहब तक पहुँचाओ।", "Phool Bagh: hand all the evidence to Singh Saheb."],
     ],
     intro: [
       S("सेठ ने पूरे शहर में अफ़वाह उड़ा दी है कि मेला रद्द है और 'असली पास' बस उसी के पास हैं।", "The Seth has spread a rumour that the mela is cancelled and only he sells 'real' passes."),
-      S("लोग घाट जाने की जगह उसकी दुकानों पे लाइन लगाय रहे हैं। छह मिनट में सबूत चाहिए।", "People are queuing at his stalls instead of the ghat. I need evidence in six minutes."),
+      S("लोग घाट जाने की जगह उसकी दुकानों पे लाइन लगाय रहे हैं। बारह मिनट में सबूत चाहिए।", "People are queuing at his stalls instead of the ghat. I need evidence in twelve minutes."),
       K("आप बोलिए मत साहब, बस घड़ी देखते रहिए।", "Don't say a word, sir. Just watch the clock."),
     ],
     outro: [
@@ -171,9 +173,11 @@ export const STORY_CHAPTERS: StoryChapter[] = [
     n: 8, missionId: "story_08_finale", title: "The Final Chapter", titleHi: "आख़िरी अध्याय", giver: "guide_babloo",
     objectives: [
       ["सुनहरी मिठाई: असली मुहर वाला लड्डू उठाओ।", "Sunehri Mithai: collect the laddoo with the real seal."],
-      ["कानपुर सेंट्रल: सेठ का कूरियर पकड़ने से पहले पहुँचो।", "Kanpur Central: get there before the Seth's courier."],
-      ["नवीन मार्केट: गुप्ता जी को मंच के लिए साथ लो।", "Naveen Market: bring Gupta ji to the stage."],
-      ["परमट घाट: मेले की स्क्रीन पर सच दिखाओ!", "Parmat Ghat: show the truth on the mela screen!"],
+      ["कानपुर सेंट्रल: सेठ के आदमियों को रोको।", "Kanpur Central: stop the Seth's men."],
+      ["नवीन मार्केट: गाड़ी से जाओ और गुप्ता जी को साथ लो।", "Naveen Market: come by car and pick up Gupta ji."],
+      ["परमट घाट: मंच का रास्ता साफ़ करो।", "Parmat Ghat: clear the way to the stage."],
+      ["मेले की बड़ी स्क्रीन पर सबूत चलाओ!", "Play the evidence on the big mela screen!"],
+      ["सेठ नाव से भाग रहा है! मोटर बोट लो और पकड़ो।", "The Seth is getting away by boat! Take the motor boat after him."],
     ],
     intro: [
       N("मेले की शाम। गंगा किनारे दीये जलने लगे हैं।", "Mela evening. Diyas are lighting up along the Ganga."),
@@ -215,7 +219,7 @@ export const CREDITS: [string, string][] = [
   ["Kanpur Chronicles", "A Velto Studios game"],
   ["Starring", "Kanupriya Tommy"],
   ["Story, design & engineering", "Velto Studios"],
-  ["Map data", "© OpenStreetMap contributors (ODbL 1.0)"],
+  ["Map data", "© OpenStreetMap contributors · Building footprints © Microsoft (both ODbL 1.0)"],
   ["People, vehicles, city & sky", "Generated entirely in code"],
   ["Voices", "Your device's own Hindi and English speech"],
   ["Engine", "three.js · React Three Fiber · Rapier · Next.js"],

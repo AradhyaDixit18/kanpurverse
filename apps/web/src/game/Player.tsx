@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { RigidBody, CapsuleCollider, useRapier, useBeforePhysicsStep, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
-import { SPAWN_POINT, NPCS, LANDMARKS, VEHICLE_SPECS, VEHICLE_INFO, vehicleSeatPose, vehicleLocalToWorld, vehicleYaw, STREET, SETS, SHOPS, shopCounterPoint, type AnimState } from "@kanpurverse/shared";
+import { SPAWN_POINT, NPCS, LANDMARKS, VEHICLE_SPECS, VEHICLE_INFO, vehicleSeatPose, vehicleLocalToWorld, vehicleYaw, STREET, SETS, SHOPS, STEPS, shopCounterPoint, type AnimState } from "@kanpurverse/shared";
 import { Avatar } from "./Avatar";
 import { locomotion } from "./HumanAvatar";
 import { input, pollKeys, once, consumeLook, consumeZoom, clearOnce, camYaw, START_YAW } from "./input";
@@ -24,7 +24,8 @@ import { npcPositions, vehicleRuntime, playerPhysicsTelemetry, drivenRender, veh
 import { stepBoom, newBoom, chaseTarget } from "./chaseCamera";
 import { newWalker, stepWalker, wrap, type Walker } from "./footwork";
 import { shoulderCamera, type Probe } from "./playerCamera";
-import { PlayerCombat, sights, styleOf } from "./playerCombat";
+import { PlayerCombat, sights, styleOf, type CombatOrder } from "./playerCombat";
+import { inReach, stage } from "./stage";
 import { throwCracker } from "./CombatFx";
 import { stepSurface } from "./surfaces";
 
@@ -39,7 +40,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 
 export function Player() {
   const body = useRef<RapierRigidBody>(null), vis = useRef<THREE.Group>(null), { rapier, world } = useRapier(), { camera, gl, scene } = useThree();
-  const appearance = useStore(s => s.appearance), outfit = useStore(s => s.previewOutfit ?? s.game.outfit), weapon = useStore(s => s.game.equipped), inVehicle = useStore(s => s.inVehicle), seat = useStore(s => s.seat);
+  const appearance = useStore(s => s.appearance), outfit = useStore(s => s.previewOutfit ?? s.game.outfit), weapon = useStore(s => (s.cutscene ? undefined : s.prop ?? s.game.equipped)), inVehicle = useStore(s => s.inVehicle), seat = useStore(s => s.seat);
   const [animState, setAnimState] = useState<AnimState>("idle"), anim = useRef<AnimState>("idle"), walker = useRef<Walker>(newWalker(START_YAW)), vy = useRef(0), grounded = useRef(true), was = useRef(true), airFor = useRef(0), climb = useRef<Climb | null>(null), emote = useRef<{ until: number } | null>(null), foot = useRef(0), low = useRef(false), landings = useRef(0), idleAt = useRef(0);
   const controller = useRef<ReturnType<typeof world.createCharacterController> | null>(null), lastStreet = useRef(useStore.getState().streetAction?.at ?? -1), fight = useRef(new PlayerCombat());
   const drawn = useRef({ from: new THREE.Vector3(...SPAWN_POINT), to: new THREE.Vector3(...SPAWN_POINT), at: new THREE.Vector3(...SPAWN_POINT), yaw0: START_YAW, yaw1: START_YAW, lean: 0, debt: 0 }), boom = useRef(newBoom()), camScale = useRef(1), target = useRef(new THREE.Vector3()), ball = useRef<InstanceType<typeof rapier.Ball> | null>(null);
@@ -59,20 +60,23 @@ export function Player() {
     const now = performance.now(), W = walker.current, me = playerMotion;
     if (climb.current) { climbOn(rb, dt); return; }
 
+    // a camera at her eye, a borrowed bat or a mark to stand on take over some of the keys
+    const pin = stage.pin, lens = stage.finder?.on ? stage.finder : null; if ((lens || s.prop) && !halted) { if (once("Mouse0") || once("KeyK") || (s.prop && once("Space"))) { if (lens) lens.shoot = true; else stage.tap = true; } if (lens && (once("KeyF") || once("KeyE"))) lens.on = false; }
     // what she is asked to do
-    const fwd = halted ? 0 : input.fwd, right = halted ? 0 : input.right, size = Math.min(1, Math.hypot(fwd, right)), cy = camYaw.v; let mx = 0, mz = 0; if (size > 0.05) { const f = fwd / Math.hypot(fwd, right), r = right / Math.hypot(fwd, right); mx = -Math.sin(cy) * f + Math.cos(cy) * r; mz = -Math.cos(cy) * f - Math.sin(cy) * r; }
+    const fwd = halted || pin ? 0 : input.fwd, right = halted || pin ? 0 : input.right, size = Math.min(1, Math.hypot(fwd, right)), cy = camYaw.v; let mx = 0, mz = 0; if (size > 0.05) { const f = fwd / Math.hypot(fwd, right), r = right / Math.hypot(fwd, right); mx = -Math.sin(cy) * f + Math.cos(cy) * r; mz = -Math.cos(cy) * f - Math.sin(cy) * r; }
     const moving = size > 0.05, st = stepStamina(runtime, input.sprint && !input.aim && !low.current, moving, dt); runtime.stamina = st.stamina; runtime.exhausted = st.exhausted; runtime.sinceSprint = st.sinceSprint; if (once("KeyX") && !halted) { low.current = !low.current; } if (st.sprinting || !grounded.current) low.current = false; if (moving) emote.current = null;
     let speed = !moving ? 0 : st.sprinting ? SPRINT : low.current ? SNEAK : size > 0.75 ? (input.walk ? STROLL : runtime.exhausted ? TIRED : RUN) : STROLL;
     // blows, guard and sights
-    camera.getWorldDirection(_head); const order = fight.current.update(dt, me, { x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw: W.yaw }, { attack: !halted && (once("Mouse0") || once("KeyK")), aim: input.aim && !halted, moving: moving ? { x: mx, z: mz } : null, speed: Math.hypot(W.x, W.z), grounded: grounded.current, camera: camera.position, look: _head, camYaw: cy, pitch: camYaw.pitch - VIEWS[camYaw.mode].pitch * 0.4, blocked: halted || !!emote.current, clear, throwIt: throwCracker }); speed *= order.slow;
+    camera.getWorldDirection(_head); const order: CombatOrder = s.prop ? { slow: 1 } : fight.current.update(dt, me, { x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw: W.yaw }, { attack: !halted && !lens && (once("Mouse0") || once("KeyK")), aim: input.aim && !halted && !lens, moving: moving ? { x: mx, z: mz } : null, speed: Math.hypot(W.x, W.z), grounded: grounded.current, camera: camera.position, look: _head, camYaw: cy, pitch: camYaw.pitch - VIEWS[camYaw.mode].pitch * 0.4, blocked: halted || !!lens || !!emote.current || stage.held > 0, clear, throwIt: throwCracker }); speed *= order.slow;
     for (const b of blowsTaken.splice(0)) { shoulderCamera.jolt(Math.min(0.7, 0.2 + b.amount * 0.02)); if (b.from) { const side = wrap(Math.atan2(b.from.x - playerPos.x, b.from.z - playerPos.z) - W.yaw); if (!defence.up) { fight.current.flinch(me, Math.abs(side) < 0.7 ? 0 : Math.sign(side)); W.x -= Math.sin(W.yaw + side) * 1.6; W.z -= Math.cos(W.yaw + side) * 1.6; } } }
-    if (!halted && grounded.current && once("Space") && !fight.current.busy) { if (!tryClimb(W, moving)) { vy.current = JUMP_V; grounded.current = false; low.current = false; sfx.step(); } }
+    if (!halted && !pin && grounded.current && once("Space") && !fight.current.busy) { if (!tryClimb(W, moving)) { vy.current = JUMP_V; grounded.current = false; low.current = false; sfx.step(); } }
     // feet, then the capsule
-    const from = rb.translation(); let next = stepWalker(W, { x: mx, z: mz, speed, face: order.face }, grounded.current, dt); if (order.drive !== undefined) next = { ...next, x: Math.sin(next.yaw) * order.drive, z: Math.cos(next.yaw) * order.drive }; vy.current += GRAV * dt; const fallV = vy.current, result = moveCharacter(rb, c, { x: next.x * dt, y: vy.current * dt, z: next.z * dt }), np = result.next;
+    const from = rb.translation(); let next = stepWalker(W, { x: mx, z: mz, speed, face: order.face ?? pin?.yaw ?? (s.cutscene ? stage.face ?? undefined : undefined) }, grounded.current, dt); if (order.drive !== undefined) next = { ...next, x: Math.sin(next.yaw) * order.drive, z: Math.cos(next.yaw) * order.drive }; vy.current += GRAV * dt; const fallV = vy.current, result = moveCharacter(rb, c, { x: next.x * dt, y: vy.current * dt, z: next.z * dt }), np = result.next;
     if (result.grounded && !grounded.current) { if (fallV < -FALL.safeSpeed) hurtPlayer(fallDamage(-fallV), "fall"); if (fallV < -2.5) { me.landed = { id: ++landings.current, speed: -fallV }; shoulderCamera.jolt(Math.min(0.5, -fallV * 0.022)); puff(playerPos.x, playerPos.y, playerPos.z, 1.4); sfx.step(); } }
     grounded.current = result.grounded; airFor.current = grounded.current ? 0 : airFor.current + dt; if (grounded.current && vy.current < 0) vy.current = -0.5; if (np.y < 0.3) { np.y = 2.2; vy.current = 0; } // never let the capsule sink below the ground plane (after a world reload)
     { // City walls stream in after a load, so a 0.4 m platform can appear round her knees: step up on to any walkable top within reach.
       const feet = np.y - CHARACTER.feetOffset, hit = world.castRay(new rapier.Ray({ x: np.x, y: feet + EMBED_PROBE, z: np.z }, { x: 0, y: -1, z: 0 }), EMBED_PROBE, true, undefined, undefined, undefined, rb), lifted = embeddedLift(feet, hit ? hit.timeOfImpact : null); if (lifted !== null) { np.y = lifted + CHARACTER.feetOffset; if (vy.current < 0) vy.current = 0; } }
+    if (pin) { np.x += (pin.x - np.x) * Math.min(1, dt * 6); np.z += (pin.z - np.z) * Math.min(1, dt * 6); }
     rb.setNextKinematicTranslation(np); playerPos.set(np.x, np.y - CHARACTER.feetOffset, np.z);
     const gone = Math.hypot(np.x - from.x, np.z - from.z) / dt; if (gone < Math.hypot(next.x, next.z) * 0.7) { next.x = (np.x - from.x) / dt; next.z = (np.z - from.z) / dt; } walker.current = next; playerYaw.v = next.yaw; // a wall takes the speed away, so she never runs on the spot
     if (process.env.NODE_ENV === "development") { const col = rb.collider(0), shape = col.shape as { halfHeight?: number; radius?: number }; Object.assign(playerPhysicsTelemetry, { bodyY: np.y, colliderY: col.translation().y, halfHeight: shape.halfHeight, radius: shape.radius, grounded: grounded.current }); }
@@ -84,14 +88,14 @@ export function Player() {
     const poses: [string, AnimState | string, number][] = [["Digit1", "Interact", 0], ["Digit2", "dance", 6000], ["Digit3", "laugh", 3200], ["Digit4", "celebrate", 3000], ["Digit5", "Namaste", 0], ["Digit6", "sit", 9000]]; for (const [k, a, ms] of poses) if (once(k) && !halted && grounded.current) { if (ms) { anim.current = a as AnimState; emote.current = { until: now + ms }; } else fight.current.gesture(me, a); net.send({ t: "emote", anim: ms ? (a as AnimState) : a === "Interact" ? "wave" : "highfive" }); }
     if (moving || me.act || halted || enemies.size) idleAt.current = now + 9000 + Math.random() * 7000; else if (now > idleAt.current && anim.current === "idle" && !me.guard) { idleAt.current = now + 12000 + Math.random() * 9000; fight.current.gesture(me, Math.random() < 0.5 ? "Look_Far" : "Fix_Strap"); }
 
-    probe(s, np); if ((once("KeyE") || once("KeyF")) && !halted) interact(s); if (!halted && once("KeyT")) cycleWeapon(); if (!halted && once("KeyR")) fight.current.reloadNow(me);
+    holdOn(s, np, halted, dt); probe(s, np); if ((once("KeyE") || once("KeyF")) && !halted) interact(s); if (!halted && once("KeyT")) cycleWeapon(); if (!halted && once("KeyR")) fight.current.reloadNow(me);
     if (anim.current !== animState) setAnimState(anim.current); refPos.set(playerPos.x, playerPos.y, playerPos.z); net.sendState([playerPos.x, playerPos.y, playerPos.z], next.yaw, anim.current); remember(next.yaw, next.lean); if (s.settings.touch) clearOnce();
   });
 
   /** Two poses per step, so the picture can be drawn anywhere between them. */
   function remember(yaw: number, lean: number) { const d = drawn.current; d.from.copy(d.to); d.to.copy(playerPos); d.yaw0 = d.yaw1; d.yaw1 = yaw; d.lean = lean; }
   function ride(s: ReturnType<typeof useStore.getState>, rb: RapierRigidBody, halted: boolean) {
-    const v = s.vehicles[s.inVehicle!], live = vehicleRuntime.get(s.inVehicle!); fight.current.cancel(playerMotion); low.current = false; climb.current = null; if (v) { const p = live ?? { x: v.p[0], y: v.p[1], z: v.p[2] }; playerPos.set(p.x, p.y, p.z); refPos.set(p.x, p.y, p.z); rb.setNextKinematicTranslation({ x: p.x, y: p.y + 0.3, z: p.z }); drawn.current.from.copy(playerPos); drawn.current.to.copy(playerPos); }
+    const v = s.vehicles[s.inVehicle!], live = vehicleRuntime.get(s.inVehicle!); fight.current.cancel(playerMotion); low.current = false; climb.current = null; if (s.nearby) s.set({ nearby: undefined }); if (v) { const p = live ?? { x: v.p[0], y: v.p[1], z: v.p[2] }; playerPos.set(p.x, p.y, p.z); refPos.set(p.x, p.y, p.z); rb.setNextKinematicTranslation({ x: p.x, y: p.y + 0.3, z: p.z }); drawn.current.from.copy(playerPos); drawn.current.to.copy(playerPos); }
     if ((once("KeyF") || once("KeyE")) && !halted && !s.vehicleTransition && v) {
       const vehicleBody = live ? world.getRigidBody(live.handle) : null, pos = vehicleBody?.translation(), rot = vehicleBody?.rotation(), actual = pos && rot ? { ...v, p: [pos.x, pos.y, pos.z] as [number, number, number], q: [rot.x, rot.y, rot.z, rot.w] as [number, number, number, number], v: vehicleTelemetry.speed } : v;
       if (Math.abs(vehicleTelemetry.speed) > 1) s.toast(tl("पहिले गाड़ी रोको, फिर उतरो।", "Stop the vehicle before getting out."), "error");
@@ -128,7 +132,7 @@ export function Player() {
       const ahead = camYaw.v + Math.PI, wantYaw = at && playerMotion.speed < 3 ? Math.atan2(at.x - d.at.x, at.z - d.at.z) : ahead, off = wrap(wantYaw - yaw), reach = Math.abs(off) > 2.1 ? 0 : 1; playerMotion.look = { yaw: off, pitch: at ? Math.atan2(d.at.y + 1.58 - at.y, Math.max(0.6, best)) : THREE.MathUtils.clamp(camYaw.pitch - 0.16, -0.5, 0.5), weight: reach * (sights.on ? 0.35 : playerMotion.speed > 6 ? 0.35 : 0.8) }; }
     if (s.inVehicle) { driveCamera(cam, s, dt); return; }
     const view = VIEWS[camYaw.mode], aiming = sights.on, back = camYaw.v + (camYaw.lookBack ? Math.PI : 0), height = 1.5 - 0.42 * (playerMotion.low ?? 0) + (view.dist > 5 ? 0.15 : 0);
-    if (camYaw.mode === 3) { if (v) v.visible = false; const eye = 1.56 - 0.45 * (playerMotion.low ?? 0) + Math.sin((playerMotion.phase ?? 0) * Math.PI * 4) * 0.018 * Math.min(1, playerMotion.speed / 5) * (s.settings.reduceMotion ? 0 : 1); cam.position.set(d.at.x + Math.sin(yaw) * 0.1, d.at.y + eye, d.at.z + Math.cos(yaw) * 0.1); _c.set(-Math.sin(back) * Math.cos(camYaw.pitch), -Math.sin(camYaw.pitch), -Math.cos(back) * Math.cos(camYaw.pitch)); cam.lookAt(_b.copy(cam.position).add(_c)); fov(cam, aiming ? 50 : 68, dt); return; }
+    if (camYaw.mode === 3 || stage.finder?.on) { if (v) v.visible = false; const eye = 1.56 - 0.45 * (playerMotion.low ?? 0) + Math.sin((playerMotion.phase ?? 0) * Math.PI * 4) * 0.018 * Math.min(1, playerMotion.speed / 5) * (s.settings.reduceMotion ? 0 : 1); cam.position.set(d.at.x + Math.sin(yaw) * 0.1, d.at.y + eye, d.at.z + Math.cos(yaw) * 0.1); _c.set(-Math.sin(back) * Math.cos(camYaw.pitch), -Math.sin(camYaw.pitch), -Math.cos(back) * Math.cos(camYaw.pitch)); cam.lookAt(_b.copy(cam.position).add(_c)); fov(cam, stage.finder?.on ? 44 : aiming ? 50 : 68, dt); return; }
     const dist = aiming ? 1.5 : camYaw.dist + (playerMotion.speed > 6.2 ? 0.55 : 0), portrait = cam.aspect < 1 ? 1.35 : 1; shoulderCamera.update(cam, { x: d.at.x, y: d.at.y + height, z: d.at.z, yaw: back, pitch: camYaw.pitch, dist: dist * portrait, shoulder: aiming ? 0.52 : view.side * (camYaw.lookBack ? -1 : 1) / Math.max(1, portrait), fov: aiming ? (styleOf(s.game.equipped) === "spray" ? 56 : 44) : playerMotion.speed > 6.2 && !s.settings.reduceMotion ? 67 : 58, speed: playerMotion.speed, phase: playerMotion.phase ?? 0, steady: s.settings.reduceMotion }, dt, feel);
     if (v) v.visible = shoulderCamera.gap > 0.62; // squeezed right against her by a wall: hide her rather than show the inside of her head
   });
@@ -141,19 +145,28 @@ export function Player() {
     target.current.set(t.x, t.y + size[1] * 0.62 + 0.45, t.z); const dist = Math.max(4.4, camYaw.dist * 1.1 + 3) * camScale.current * (cam.aspect < 1 ? 1.35 : 1), handle = vehicleRuntime.get(vehicle.id)?.handle, hit = world.castRay(new rapier.Ray(target.current, dir), dist, true, undefined, undefined, undefined, body.current ?? undefined, k => !k.isSensor() && k.parent()?.handle !== handle);
     const before = boom.current.dist; boom.current = stepBoom(boom.current, dist, hit ? hit.timeOfImpact : null, dt, Math.abs(vehicleTelemetry.speed)); const closing = boom.current.dist < before - 1e-4, smooth = s.settings.reduceMotion ? 1 : 1 - Math.exp(-dt * 11), want = _b.copy(target.current).addScaledVector(dir, boom.current.dist); cam.position.lerp(want, closing ? Math.max(smooth, 1 - Math.exp(-dt * 16)) : smooth); cam.up.set(0, 1, 0); cam.lookAt(target.current);
   }
+  /** The action key held over whatever the mission wants done here. */
+  function holdOn(s: ReturnType<typeof useStore.getState>, p: { x: number; z: number }, busy: boolean, dt: number) {
+    const o = s.nearby?.id === "stage" ? inReach(p.x, p.z) : null, me = playerMotion; if (o && o.secs > 0 && input.use && !busy && me.speed < 1.2) {
+      if (stage.held === 0) { me.act = o.pose === "sit" ? null : { id: 70000 + ++landings.current, clip: o.pose === "drink" ? "Sip" : "PickUp_Table", rate: o.pose === "drink" ? 0.9 : 1.15, hold: true, blend: 0.18 }; if (o.pose === "drink") s.set({ prop: "kulhad" }); }
+      stage.held = Math.min(1, stage.held + dt / o.secs); if (o.pose === "sit") anim.current = "sit"; if (stage.held < 1) return; o.done(); stage.held = 0; me.act = null; if (o.pose === "drink") setTimeout(() => useStore.getState().set({ prop: undefined }), 500); return;
+    }
+    if (stage.held > 0) { stage.held = Math.max(0, stage.held - dt * 3); if (me.act && me.act.id > 70000) me.act = null; if (s.prop === "kulhad") s.set({ prop: undefined }); }
+  }
   function probe(s: ReturnType<typeof useStore.getState>, p: { x: number; z: number }) {
     let best: typeof s.nearby | undefined, bd = 3.2; const en = s.settings.lang === "english", danger = [...enemies.values()].some(e => !e.knockedAt && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 9);
     if (!danger) for (const n of NPCS) { const q = npcPositions.get(n.id) ?? { x: n.path[0][0], z: n.path[0][1] }, d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = { kind: "npc", id: n.id, label: en ? `Talk to ${n.name}` : `${n.nameHi} से बात करो` }; } }
     for (const v of Object.values(s.vehicles)) { const d = Math.hypot(v.p[0] - p.x, v.p[2] - p.z), boat = VEHICLE_SPECS[v.kind].cls === "boat"; if (d < (boat ? 5.9 : Math.max(bd, 4.5)) && !best) { bd = d; best = { kind: "vehicle", id: v.id, label: v.driver ? (en ? "Ride along" : "सवारी बनो") : en ? `${boat ? "Take out" : "Drive"} the ${VEHICLE_INFO[v.kind].name} (${VEHICLE_INFO[v.kind].cls})` : `${VEHICLE_INFO[v.kind].nameHi} चलाओ (${VEHICLE_INFO[v.kind].clsHi})` }; } }
-    const m = s.mission; if (m && (m.def.kind === "photo" || m.def.kind === "social")) { const cp = m.def.checkpoints[m.index]; if (cp && Math.hypot(cp[0] - p.x, cp[1] - p.z) < m.def.radius) best = { kind: "checkpoint", id: m.def.id, label: m.def.id === "laddoo_chakkar" ? (en ? "Story action" : "कहानी आगे बढ़ाओ") : m.def.kind === "photo" ? (en ? "Take photo" : "फ़ोटो लो") : en ? "Sit together" : "साथ बैठो" }; }
+    const m = s.mission; if (m && !STEPS[m.def.id] && (m.def.kind === "photo" || m.def.kind === "social")) { const cp = m.def.checkpoints[m.index]; if (cp && Math.hypot(cp[0] - p.x, cp[1] - p.z) < m.def.radius) best = { kind: "checkpoint", id: m.def.id, label: m.def.id === "laddoo_chakkar" ? (en ? "Story action" : "कहानी आगे बढ़ाओ") : m.def.kind === "photo" ? (en ? "Take photo" : "फ़ोटो लो") : en ? "Sit together" : "साथ बैठो" }; }
     if (!best) for (const l of LANDMARKS) if (l.kind !== "park" && l.kind !== "ghat" && Math.hypot(l.p[0] - p.x, l.p[1] - p.z) < Math.min(l.r, 12) + 2) { best = { kind: "landmark", id: l.id, label: en ? l.name : l.nameHi }; break; }
     for (const sh of SHOPS) { const [cx, cz] = shopCounterPoint(sh); if (Math.hypot(cx - p.x, cz - p.z) < 2.2) best = { kind: "shop", id: sh.id, label: en ? `Talk to ${sh.keeper.name}` : `${sh.keeper.nameHi} से बात करो` }; }
     for (const st of metroStops) if (Math.hypot(st.p[0] - p.x, st.p[1] - p.z) < 3.6) best = { kind: "metro", id: st.id, label: en ? `Take the metro from ${st.name}` : `${st.nameHi} से मेट्रो पकड़ो` };
     if (Math.hypot(p.x - SETS.rest.x - 1, p.z - SETS.rest.z + 2.7) < 3) best = { kind: "checkpoint", id: "safehouse", label: "विश्राम / Save & heal" };
+    const o = inReach(p.x, p.z); if (o) best = { kind: "checkpoint", id: "stage", label: en ? o.label[1] : o.label[0] }; if (stage.finder?.on || stage.pin) best = undefined;
     if (best?.id !== s.nearby?.id || best?.label !== s.nearby?.label) s.set({ nearby: best });
   }
   function interact(s: ReturnType<typeof useStore.getState>) {
-    const n = s.nearby, free = () => { if (document.pointerLockElement) document.exitPointerLock(); }; if (!n) return;
+    const n = s.nearby, free = () => { if (document.pointerLockElement) document.exitPointerLock(); }; if (!n) return; if (n.id === "stage") { const o = inReach(playerPos.x, playerPos.z); if (o && o.secs === 0) { sfx.ui(); o.done(); } return; }
     if (n.id === "safehouse") { s.set({ health: 100 }); if (net.save()) s.toast("सुरक्षित · Game saved", "reward"); return; }
     if (n.kind === "metro") { s.set({ metro: n.id }); sfx.ui(); free(); } else if (n.kind === "shop") { s.set({ shop: n.id }); free(); } else if (n.kind === "npc") { s.set({ dialogue: { npc: n.id, lineId: "" } }); free(); }
     else if (n.kind === "vehicle") { if (s.vehicleTransition) return; s.set({ vehicleTransition: "entering" }); const v = s.vehicles[n.id]; net.send({ t: "vehicle.enter", id: n.id, seat: v?.driver ? "passenger" : "driver" }); sfx.doorOpen(); }

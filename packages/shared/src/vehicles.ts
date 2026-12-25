@@ -9,23 +9,23 @@ type S = Omit<VehicleSpec, "turn" | "seats" | "drag"> & { drag?: number; seats?:
 const v = (s: S): VehicleSpec => ({ turn: 2, seats: 2, drag: s.cls === "two" ? 0.0022 : s.cls === "heavy" ? 0.0026 : 0.0016, ...s });
 /** Handling sheet. Sizes are metres [width, height, length]; speeds m/s; accelerations m/s²; grip in g. */
 export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
-  hatchback:  v({ cls: "car",   accel: 9,   max: 30,  size: [1.72, 1.5, 3.85], wheelR: 0.31, wheelBase: 2.45, steerLock: 0.55, brake: 10, grip: 0.95, response: 9,   steerFade: 16 }),
-  sedan:      v({ cls: "car",   accel: 8.5, max: 33,  size: [1.74, 1.5, 4.0],  wheelR: 0.32, wheelBase: 2.45, steerLock: 0.52, brake: 10, grip: 0.95, response: 8,   steerFade: 18 }),
-  taxi:       v({ cls: "car",   accel: 8.5, max: 28,  size: [1.72, 1.5, 3.95], wheelR: 0.31, wheelBase: 2.45, steerLock: 0.55, brake: 10, grip: 0.92, response: 8.5, steerFade: 16 }),
-  compactsuv: v({ cls: "car",   accel: 8.5, max: 32,  size: [1.8, 1.64, 4.0],  wheelR: 0.36, wheelBase: 2.5,  steerLock: 0.52, brake: 10, grip: 0.9,  response: 7.5, steerFade: 17 }),
-  suv:        v({ cls: "car",   accel: 7.5, max: 31,  size: [1.86, 1.88, 4.6], wheelR: 0.4,  wheelBase: 2.75, steerLock: 0.5,  brake: 10, grip: 0.85, response: 6,   steerFade: 18 }),
-  muv:        v({ cls: "car",   accel: 7.2, max: 31,  size: [1.83, 1.8, 4.75], wheelR: 0.37, wheelBase: 2.75, steerLock: 0.5,  brake: 10, grip: 0.86, response: 6,   steerFade: 19 }),
-  offroader:  v({ cls: "car",   accel: 8,   max: 28,  size: [1.82, 1.9, 3.98], wheelR: 0.42, wheelBase: 2.45, steerLock: 0.55, brake: 10, grip: 0.82, response: 7,   steerFade: 15 }),
-  bike:       v({ cls: "two",   accel: 8.5, max: 26,  size: [0.72, 1.05, 2.0], wheelR: 0.3,  wheelBase: 1.25, steerLock: 0.6,  brake: 10, grip: 1.0,  response: 12,  steerFade: 12 }),
-  cruiser:    v({ cls: "two",   accel: 7.5, max: 31,  size: [0.8, 1.1, 2.15],  wheelR: 0.33, wheelBase: 1.38, steerLock: 0.55, brake: 10, grip: 0.95, response: 9,   steerFade: 14 }),
-  sportbike:  v({ cls: "two",   accel: 12,  max: 40,  size: [0.78, 1.1, 2.0],  wheelR: 0.31, wheelBase: 1.35, steerLock: 0.55, brake: 11, grip: 1.1,  response: 14,  steerFade: 18 }),
-  scooter:    v({ cls: "two",   accel: 7,   max: 22,  size: [0.7, 1.1, 1.83],  wheelR: 0.24, wheelBase: 1.27, steerLock: 0.65, brake: 10, grip: 0.95, response: 12,  steerFade: 10 }),
-  auto:       v({ cls: "three", accel: 5.5, max: 16,  size: [1.4, 1.75, 2.65], wheelR: 0.27, wheelBase: 1.95, steerLock: 0.7,  brake: 10, grip: 0.75, response: 7,   steerFade: 9 }),
-  erickshaw:  v({ cls: "three", accel: 3.8, max: 7,   size: [1.3, 1.8, 2.9],   wheelR: 0.3,  wheelBase: 2.0,  steerLock: 0.7,  brake: 10, grip: 0.75, response: 6,   steerFade: 8 }),
+  hatchback: v({ cls: "car", accel: 9, max: 30, size: [1.72, 1.5, 3.85], wheelR: 0.31, wheelBase: 2.45, steerLock: 0.55, brake: 10, grip: 0.95, response: 9, steerFade: 16 }),
+  sedan: v({ cls: "car", accel: 8.5, max: 33, size: [1.74, 1.5, 4.0], wheelR: 0.32, wheelBase: 2.45, steerLock: 0.52, brake: 10, grip: 0.95, response: 8, steerFade: 18 }),
+  taxi: v({ cls: "car", accel: 8.5, max: 28, size: [1.72, 1.5, 3.95], wheelR: 0.31, wheelBase: 2.45, steerLock: 0.55, brake: 10, grip: 0.92, response: 8.5, steerFade: 16 }),
+  compactsuv: v({ cls: "car", accel: 8.5, max: 32, size: [1.8, 1.64, 4.0], wheelR: 0.36, wheelBase: 2.5, steerLock: 0.52, brake: 10, grip: 0.9, response: 7.5, steerFade: 17 }),
+  suv: v({ cls: "car", accel: 7.5, max: 31, size: [1.86, 1.88, 4.6], wheelR: 0.4, wheelBase: 2.75, steerLock: 0.5, brake: 10, grip: 0.85, response: 6, steerFade: 18 }),
+  muv: v({ cls: "car", accel: 7.2, max: 31, size: [1.83, 1.8, 4.75], wheelR: 0.37, wheelBase: 2.75, steerLock: 0.5, brake: 10, grip: 0.86, response: 6, steerFade: 19 }),
+  offroader: v({ cls: "car", accel: 8, max: 28, size: [1.82, 1.9, 3.98], wheelR: 0.42, wheelBase: 2.45, steerLock: 0.55, brake: 10, grip: 0.82, response: 7, steerFade: 15 }),
+  bike: v({ cls: "two", accel: 8.5, max: 26, size: [0.72, 1.05, 2.0], wheelR: 0.3, wheelBase: 1.25, steerLock: 0.6, brake: 10, grip: 1.0, response: 12, steerFade: 12 }),
+  cruiser: v({ cls: "two", accel: 7.5, max: 31, size: [0.8, 1.1, 2.15], wheelR: 0.33, wheelBase: 1.38, steerLock: 0.55, brake: 10, grip: 0.95, response: 9, steerFade: 14 }),
+  sportbike: v({ cls: "two", accel: 12, max: 40, size: [0.78, 1.1, 2.0], wheelR: 0.31, wheelBase: 1.35, steerLock: 0.55, brake: 11, grip: 1.1, response: 14, steerFade: 18 }),
+  scooter: v({ cls: "two", accel: 7, max: 22, size: [0.7, 1.1, 1.83], wheelR: 0.24, wheelBase: 1.27, steerLock: 0.65, brake: 10, grip: 0.95, response: 12, steerFade: 10 }),
+  auto: v({ cls: "three", accel: 5.5, max: 16, size: [1.4, 1.75, 2.65], wheelR: 0.27, wheelBase: 1.95, steerLock: 0.7, brake: 10, grip: 0.75, response: 7, steerFade: 9 }),
+  erickshaw: v({ cls: "three", accel: 3.8, max: 7, size: [1.3, 1.8, 2.9], wheelR: 0.3, wheelBase: 2.0, steerLock: 0.7, brake: 10, grip: 0.75, response: 6, steerFade: 8 }),
   cyclerickshaw: v({ cls: "pedal", accel: 2.2, max: 4.5, size: [1.1, 1.8, 2.6], wheelR: 0.33, wheelBase: 1.7, steerLock: 0.75, brake: 10, grip: 0.7, response: 5, steerFade: 6 }),
-  van:        v({ cls: "heavy", accel: 6,   max: 22,  size: [1.55, 1.85, 3.8], wheelR: 0.33, wheelBase: 2.25, steerLock: 0.58, brake: 10, grip: 0.78, response: 5.5, steerFade: 14 }),
-  schoolbus:  v({ cls: "heavy", accel: 4.5, max: 20,  size: [2.4, 2.9, 8.0],   wheelR: 0.45, wheelBase: 4.6,  steerLock: 0.52, brake: 10, grip: 0.65, response: 3.5, steerFade: 14 }),
-  bus:        v({ cls: "heavy", accel: 4.2, max: 22,  size: [2.5, 3.1, 10.5],  wheelR: 0.5,  wheelBase: 6.0,  steerLock: 0.5,  brake: 10, grip: 0.62, response: 3.2, steerFade: 14 }),
+  van: v({ cls: "heavy", accel: 6, max: 22, size: [1.55, 1.85, 3.8], wheelR: 0.33, wheelBase: 2.25, steerLock: 0.58, brake: 10, grip: 0.78, response: 5.5, steerFade: 14 }),
+  schoolbus: v({ cls: "heavy", accel: 4.5, max: 20, size: [2.4, 2.9, 8.0], wheelR: 0.45, wheelBase: 4.6, steerLock: 0.52, brake: 10, grip: 0.65, response: 3.5, steerFade: 14 }),
+  bus: v({ cls: "heavy", accel: 4.2, max: 22, size: [2.5, 3.1, 10.5], wheelR: 0.5, wheelBase: 6.0, steerLock: 0.5, brake: 10, grip: 0.62, response: 3.2, steerFade: 14 }),
   truck: v({ cls: "heavy", accel: 4.5, max: 22, size: [2.4, 2.8, 7.5], wheelR: 0.5, wheelBase: 4.2, steerLock: 0.52, brake: 10, grip: 0.62, response: 3.4, steerFade: 14 }),
   // Boats float at half height: `size[1] / 2` is how far their middle sits above the waterline.
   rowboat: v({ cls: "boat", accel: 1.5, max: 2.7, size: [1.7, 1.0, 6.2], wheelR: 0.3, wheelBase: 3, steerLock: 0.6, brake: 1.2, grip: 0.4, response: 3, steerFade: 6 }),
@@ -62,7 +62,6 @@ export const TWO_WHEELERS: readonly VehicleKind[] = ["bike", "cruiser", "sportbi
 /** Everything that runs on the road. */
 export const LAND_KINDS = (Object.keys(VEHICLE_SPECS) as VehicleKind[]).filter(k => VEHICLE_SPECS[k].cls !== "boat");
 
-
 export type VehicleSeat = "driver" | "passenger";
 type V3 = [number, number, number];
 /**
@@ -87,7 +86,7 @@ export function vehicleSeats(kind: VehicleKind): { driver: SeatPlace; rest: Seat
     case "cyclerickshaw": return { driver: at(0, 0.965, 0.17, 0.44, [0.14, 0.5, 0.17], [0.29, 1.025, 0.45]), rest: [0.22, -0.22].map(x => at(x, 0.84, -0.6, -0.1, [0.08, 0.52, 0.44])) };
     // Heights in a boat are from the waterline. A rower sits with their back to the bow.
     case "rowboat": return { driver: at(0, 0.24, 0.02, 0, [0.16, 0.06, 0.62], [0.2, 0.7, 0.42], Math.PI), rest: [at(0, 0.28, 1.6, -0.05, [0.12, 0.04, 0.42], null, Math.PI)] };
-    case "motorboat": return { driver: at(-0.45, 0.41, 0.08, -0.05, [0.1, 0.12, 0.62], [0.16, 0.86, 0.36]), rest: [at(0.45, 0.41, 0.08, -0.08, [0.1, 0.12, 0.58])] };
+    case "motorboat": return { driver: at(-0.45, 0.48, 0.08, -0.05, [0.1, 0.12, 0.62], [0.16, 0.86, 0.36]), rest: [at(0.45, 0.48, 0.08, -0.08, [0.1, 0.12, 0.58])] };
     case "van": return { driver: at(-w * 0.24, 0.8, 0.98, 0, [0.1, 0.58, 0.58], [0.17, 1.12, 0.42]), rest: [at(w * 0.24, 0.8, 0.98, 0, [0.1, 0.58, 0.58])] };
     default: { const lorry = kind === "truck", y = lorry ? 1.3 : 1.2, z = lorry ? 2.7 : l / 2 - 1.15; return { driver: at(-w * 0.25, y, z, 0, [0.1, y - 0.3, 0.52], [0.2, y + 0.34, 0.44]), rest: [at(w * 0.25, y, lorry ? z : z - 1.3, 0, [0.1, y - 0.3, 0.42])] }; }
   }

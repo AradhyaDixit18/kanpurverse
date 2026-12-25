@@ -70,7 +70,7 @@ export function skinMaterial(f: boolean): THREE.MeshStandardMaterial {
     s.fragmentShader = `varying vec3 vBind; uniform sampler2D uFace, uRelief; float faceOn; vec2 faceUv; vec2 faceMix;
       vec3 bumped(vec3 p, vec3 n, vec2 dH, float side) { vec3 sx = dFdx(p), sy = dFdy(p), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1) * side; vec3 v = abs(det) * n - sign(det) * (dH.x * r1 + dH.y * r2); float l = length(v); return l > 1e-12 ? v / l : n; }
     ` + s.fragmentShader
-      .replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace(SOFT, "{ float nl = dot( geometryNormal, directLight.direction ); vec3 w = vec3( 0.34, 0.13, 0.07 ); reflectedLight.directDiffuse += clamp( ( nl + w ) / ( ( 1.0 + w ) * ( 1.0 + w ) ), 0.0, 1.0 ) * directLight.color * BRDF_Lambert( material.diffuseColor ); }"))
+      .replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace(SOFT, "{ float nl = dot( geometryNormal, directLight.direction ); vec3 w = vec3( 0.2, 0.11, 0.075 ); reflectedLight.directDiffuse += clamp( ( nl + w ) / ( ( 1.0 + w ) * ( 1.0 + w ) ), 0.0, 1.0 ) * directLight.color * BRDF_Lambert( material.diffuseColor ); }"))
       .replace("#include <color_fragment>", `faceUv = (vBind.xy - vec2(${n1(FACE.x0)}, ${n1(FACE.y0)})) / vec2(${n1(FACE.w)}, ${n1(FACE.h)}); vec2 edge = min(faceUv, 1.0 - faceUv); faceOn = smoothstep(0.012, 0.034, vBind.z) * smoothstep(0.0, 0.05, min(edge.x, edge.y));
         faceMix = texture2D(uRelief, faceUv).rg; diffuseColor.rgb *= mix(vColor.rgb, texture2D(uFace, faceUv).rgb, faceOn);`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 1.0 - faceMix.g, faceOn);")

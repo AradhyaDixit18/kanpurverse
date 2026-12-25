@@ -3,7 +3,7 @@
  * Spoken lines use the device's own speech engine (hi-IN or en-IN), so no recordings are downloaded. Every character gets
  * a steady pitch and pace of their own. Subtitles always show, with or without sound.
  */
-import { VOICE_PROFILES, NPCS, type DialogueLine, type Language } from "@kanpurverse/shared";
+import { VOICE_PROFILES, NPCS, SPEAKERS, type DialogueLine, type Language } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 
 let voicesReady = false;
@@ -22,7 +22,7 @@ export function stopVoice() { if (typeof speechSynthesis !== "undefined") speech
 
 /** Speak a line: shows the subtitle (always) and says it aloud when voice is on. Resolves when the line is over. */
 export async function speak(line: DialogueLine, npcId: string): Promise<void> {
-  const s = useStore.getState(), lang = s.settings.lang, npc = NPCS.find(n => n.id === npcId), dur = Math.max(2500, Math.min(9000, 1200 + line.text.length * 65));
+  const s = useStore.getState(), lang = s.settings.lang, other = SPEAKERS[npcId], npc = NPCS.find(n => n.id === npcId) ?? (other && { name: other.en, nameHi: other.hi, voice: other.voice }), dur = Math.max(2500, Math.min(9000, 1200 + line.text.length * 65));
   s.set({ subtitle: { speaker: lang === "english" ? npc?.name ?? "" : npc?.nameHi ?? npc?.name ?? "", text: line.text, roman: lang !== "english" ? line.roman : undefined, until: Date.now() + dur } });
   if (!s.settings.voice || typeof speechSynthesis === "undefined") return new Promise(r => setTimeout(r, dur));
   stopVoice();

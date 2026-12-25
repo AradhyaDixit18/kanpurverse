@@ -9,7 +9,7 @@ import { faceArt } from "./faceArt";
 import { halfClips, humanClips } from "./motionClips";
 import { bandGeometry, bottomGeometry, cloth, shoeGeometry, topGeometry } from "./proceduralClothes";
 import { rehearsePerson } from "./HumanAvatar";
-import { COMPANY, npcLook, passers, stallLook } from "./cast";
+import { COMPANY, npcLook, passers, stallLook, stranger, STRANGERS } from "./cast";
 import { graphicsNow } from "../state/store";
 import { RIDER_DETAIL } from "./riders";
 import { carGeometry, DESIGNS } from "./carBody";
@@ -38,7 +38,7 @@ export const stepsFor = ({ herself, figures }: { herself: number; figures: numbe
   ...(["plain", "check", "stripe", "print", "denim", "silk", "leather", "knit"] as const).map(w => () => cloth(0xffffff, w)),
 ];
 /** Everyone who can turn up in the street, dressed in advance. */
-const cast = () => [...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit));
+const cast = () => [...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...STRANGERS.map(stranger), ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit));
 let ready: Promise<void> | null = null;
 /** Run every step once, reporting 0..1. Later calls share the same promise. */
 export function prepareWorld(report: (fraction: number) => void = () => undefined): Promise<void> {

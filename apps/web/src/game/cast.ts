@@ -1,6 +1,6 @@
 /** Who is who on the street: the looks of the named characters, of the passers-by who stay all game long, and of the people at the stalls. */
 import type { Appearance, NpcDef } from "@kanpurverse/shared";
-import { kitFor, type PersonKit } from "./peopleKit";
+import { kitFor, type PersonKit, type PersonRole } from "./peopleKit";
 
 export interface Look { app: Appearance; kit: PersonKit }
 export function appearanceFor(seed: number, role: NpcDef["role"] | "vendor", female: boolean): Appearance {
@@ -21,3 +21,16 @@ const company = new Map<string, Look>();
 export function stallLook(role: "vendor" | "customer", seed: number): Look {
   const n = seed % COMPANY, key = role + n; let l = company.get(key); if (!l) { const who = 300 + n * 17 + (role === "vendor" ? 5 : 0), female = role === "customer" ? n % 5 < 2 : n % 7 === 0, part = role === "vendor" ? "vendor" as const : "pedestrian" as const; l = { app: appearanceFor(who, part, female), kit: kitFor(who, part, female) }; company.set(key, l); } return l;
 }
+
+/** People who only turn up in missions: who they are, and how to tell them apart at a glance. */
+const EXTRAS: Record<string, { seed: number; role: PersonRole; female?: boolean; app?: Partial<Appearance>; kit?: Partial<PersonKit> }> = {
+  seth: { seed: 411, role: "shopkeeper", app: { hair: 1, hairColor: 3, accessory: 0, skin: 2 }, kit: { cut: "kurta", legs: "salwar", top: 0xf1ead8, bottom: 0xf1ead8, weave: "silk", build: 1.2, height: 0.97, moustache: true, beard: false, glasses: true } },
+  boy: { seed: 422, role: "pedestrian", app: { hair: 1, accessory: 2 }, kit: { cut: "tee", legs: "jeans", top: 0xd9541e, bottom: 0x25324d, bag: "jhola", bagColor: 0x6b2f2f, build: 0.92, height: 0.95, glasses: false, moustache: false, beard: false } },
+  courier: { seed: 433, role: "pedestrian", app: { hair: 0, accessory: 1 }, kit: { cut: "jacket", legs: "jeans", top: 0x24262b, bag: "none", glasses: false, build: 1.02 } }, thief: { seed: 444, role: "pedestrian", app: { hair: 1, accessory: 2 }, kit: { cut: "tee", legs: "jeans", top: 0x2c2f34, bottom: 0x3a3d42, bag: "none", glasses: false, beard: true, build: 0.95 } },
+  guard: { seed: 455, role: "auto", app: { accessory: 3, hair: 0 }, kit: { cut: "fullshirt", legs: "salwar", top: 0x6b6f5a, bottom: 0xcfc6ae, uniform: null, moustache: true, build: 1.1 } }, brother: { seed: 466, role: "vendor", app: { accessory: 3, hair: 1 }, kit: { cut: "tee", legs: "salwar", top: 0x2f8a8f, bottom: 0xe9e6dc, bag: "none" } },
+  porter: { seed: 477, role: "vendor", app: { accessory: 3, hair: 0 }, kit: { cut: "fullshirt", legs: "salwar", top: 0xc21f22, bottom: 0xe9e6dc, bag: "none", moustache: true } }, fare: { seed: 488, role: "pedestrian", app: { hair: 1, accessory: 0 }, kit: { cut: "fullshirt", legs: "jeans", top: 0x8fb4d9, bag: "thaila", bagColor: 0x8a3f6b, glasses: true } },
+  stall: { seed: 499, role: "vendor", app: { hair: 1, accessory: 0 }, kit: { cut: "fullshirt", legs: "jeans", top: 0xe8b52a, bag: "none", moustache: true, build: 1.12 } }, bowler: { seed: 510, role: "pedestrian", app: { hair: 1, accessory: 0 }, kit: { cut: "tee", legs: "jeans", top: 0x2f62a8, bottom: 0x1c1d22, bag: "none", glasses: false, height: 0.92, build: 0.9, moustache: false, beard: false } },
+  fielder: { seed: 521, role: "pedestrian", app: { hair: 0, accessory: 2 }, kit: { cut: "tee", legs: "jeans", top: 0xf2efe6, bag: "none", glasses: false, height: 0.9, build: 0.9, moustache: false, beard: false } }, keeper: { seed: 532, role: "pedestrian", app: { hair: 1, accessory: 0 }, kit: { cut: "tee", legs: "jeans", top: 0x2e8b57, bag: "none", glasses: false, height: 0.93, build: 0.94, moustache: false, beard: false } },
+};
+export const STRANGERS = Object.keys(EXTRAS);
+export function stranger(id: string): Look { const key = "x:" + id; let l = company.get(key); if (!l) { const e = EXTRAS[id] ?? EXTRAS.fare, f = !!e.female; l = { app: { ...appearanceFor(e.seed, e.role, f), ...e.app }, kit: { ...kitFor(e.seed, e.role, f), ...e.kit } }; company.set(key, l); } return l; }

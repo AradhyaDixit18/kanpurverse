@@ -3,7 +3,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { MISSIONS, chapterFor, storyUnlocked, sideMissionsOpen } from "@kanpurverse/shared";
+import { MISSIONS, byPresence, chapterFor, sideMissionsOpen, stepOf, storyUnlocked } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { playerPos } from "./refs";
 import { nightFactor } from "./NightLights";
@@ -11,7 +11,7 @@ import { nightFactor } from "./NightLights";
 const NONE: string[] = [];
 export function MissionMarkers() {
   const mission = useStore(s => s.mission), done = useStore(s => s.profile?.missionsCompleted ?? NONE), open = useMemo(() => MISSIONS.filter(m => !done.includes(m.id) && (chapterFor(m.id) ? storyUnlocked(m.id, done) : sideMissionsOpen(done))), [done]);
-  return <>{mission && <Spot key={mission.def.id + mission.index} p={mission.def.checkpoints[mission.index]} r={Math.min(mission.def.radius, 6)} />}{!mission && open.map(m => <Star key={m.id} p={m.start} main={!!chapterFor(m.id)} />)}</>;
+  return <>{mission && byPresence(stepOf(mission.def, mission.index)) && <Spot key={mission.def.id + mission.index} p={mission.def.checkpoints[mission.index]} r={Math.min(mission.def.radius, 6)} />}{!mission && open.map(m => <Star key={m.id} p={m.start} main={!!chapterFor(m.id)} />)}</>;
 }
 const vertex = "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
 /** A ring on the ground with a low wall of light that thins as she steps in. */
@@ -29,6 +29,6 @@ let gem: THREE.BufferGeometry | null = null; const gold: Record<string, THREE.Me
 function star() { if (gem) return gem; const s = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, r = i % 2 ? 0.055 : 0.17; if (i) s.lineTo(Math.sin(a) * r, Math.cos(a) * r); else s.moveTo(Math.sin(a) * r, Math.cos(a) * r); } s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: 0.025, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.022, bevelSegments: 2 }); g.translate(0, 0, -0.0125); return (gem = g); }
 const metal = (main: boolean) => (gold[String(main)] ??= new THREE.MeshStandardMaterial({ color: main ? "#ffc53d" : "#7fc4ff", metalness: 0.75, roughness: 0.25, emissive: main ? "#ff9a00" : "#1f7fd6", emissiveIntensity: 0.5 }));
 function Star({ p, main }: { p: [number, number]; main: boolean }) {
-  const ref = useRef<THREE.Mesh>(null); useFrame(({ clock, camera }) => { const m = ref.current; if (!m) return; const d = Math.hypot(camera.position.x - p[0], camera.position.z - p[1]); m.visible = d < 180; if (!m.visible) return; m.position.y = 2.42 + Math.sin(clock.elapsedTime * 1.8) * 0.05; m.rotation.y = clock.elapsedTime * 1.3; m.scale.setScalar(Math.max(1, d / 16)); });
+  const ref = useRef<THREE.Mesh>(null); useFrame(({ clock, camera }) => { const m = ref.current; if (!m) return; const d = Math.hypot(camera.position.x - p[0], camera.position.z - p[1]); m.visible = d < 180 && !useStore.getState().cutscene; if (!m.visible) return; m.position.y = 2.42 + Math.sin(clock.elapsedTime * 1.8) * 0.05; m.rotation.y = clock.elapsedTime * 1.3; m.scale.setScalar(Math.max(1, d / 16)); });
   return <mesh ref={ref} geometry={star()} material={metal(main)} position={[p[0], 2.42, p[1]]} />;
 }

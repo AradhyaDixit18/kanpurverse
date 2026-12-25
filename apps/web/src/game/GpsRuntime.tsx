@@ -11,6 +11,7 @@ import { buildRoadGraph, route, offRoute, type RoadGraph } from "./gps";
 import { useStore } from "../state/store";
 import { playerPos } from "./refs";
 import { LAYER } from "./layers";
+import { stage } from "./stage";
 
 let graph: RoadGraph | null = null; let graphVer = -1;
 export function roadGraph() { const v = roadsVersion(); if (!graph || graphVer !== v) { graph = buildRoadGraph(getRoutes()); graphVer = v; } return graph; }
@@ -18,7 +19,7 @@ export function roadGraph() { const v = roadsVersion(); if (!graph || graphVer !
 /** Current destination: mission objective first, then the map waypoint. */
 export function currentDestination(): { p: [number, number]; label: string } | undefined {
   const s = useStore.getState(); const m = s.mission;
-  if (m) { const cp = m.def.checkpoints[m.index]; if (cp) return { p: cp, label: s.settings.lang === "english" ? m.def.name : m.def.nameHi }; }
+  if (m) { if (stage.offRoad) return undefined; const cp = m.def.checkpoints[m.index]; if (cp) return { p: cp, label: s.settings.lang === "english" ? m.def.name : m.def.nameHi }; }
   return s.waypoint;
 }
 
@@ -31,10 +32,10 @@ export function GpsRuntime() {
     if (!d) { if (s.route) s.set({ route: undefined }); return; }
     const left = Math.hypot(d.p[0] - playerPos.x, d.p[1] - playerPos.z); if (left < 12 && s.waypoint && !s.mission) { s.set({ waypoint: undefined, route: undefined }); return; }
     if (left < (s.inVehicle ? 24 : 48)) { if (s.route) s.set({ route: undefined }); return; } // within sight: the marker over the place says enough
-    const key = `${d.p[0]},${d.p[1]}`; const off = s.route ? offRoute(s.route.pts, playerPos.x, playerPos.z).dist : Infinity;
+    const driving = !!s.inVehicle, key = `${d.p[0]},${d.p[1]},${driving}`; const off = s.route ? offRoute(s.route.pts, playerPos.x, playerPos.z).dist : Infinity;
     if (key === last.current.key && s.route && off < 25) return;
     if (!getRoads().length) return;
-    const r = route(roadGraph(), [playerPos.x, playerPos.z], d.p); last.current.key = key;
+    const r = route(roadGraph(), [playerPos.x, playerPos.z], d.p, driving); last.current.key = key;
     s.set({ route: { pts: r.pts, length: r.length, ok: r.ok, dest: d.p, label: d.label, at: Date.now() } });
   });
   return <GpsArrows />;
@@ -51,7 +52,7 @@ function GpsArrows() {
   useEffect(() => () => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); }, [mesh]);
   const o = useMemo(() => new THREE.Object3D(), []);
   useFrame(({ clock }) => {
-    const r = useStore.getState().route; if (!r || useStore.getState().settings.gpsArrows === false) { mesh.count = 0; return; }
+    const r = useStore.getState().route; if (!r || !useStore.getState().settings.gpsArrows || useStore.getState().cutscene) { mesh.count = 0; return; }
     const { seg } = offRoute(r.pts, playerPos.x, playerPos.z); let placed = 0; let next = (clock.elapsedTime * 4) % 6;
     for (let i = seg; i + 1 < r.pts.length && placed < N; i++) {
       const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1]; const len = Math.hypot(bx - ax, bz - az); if (len < 0.01) continue; const yaw = Math.atan2(bx - ax, bz - az);

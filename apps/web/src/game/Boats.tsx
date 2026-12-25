@@ -34,6 +34,7 @@ const STREAM: [number, number] = [0.13, 0.08];
 const SOLID = interactionGroups(0, Array.from({ length: 16 }, (_, i) => i).filter(i => i !== SHORE_GROUP));
 const LOCK = { x: 0.84, y: 0.6, z: -0.36, inside: 0.7, outside: 2.25 };
 const models = new Map<string, THREE.BufferGeometry>();
+export const boatModel = (kind: VehicleKind, colour: number) => model(kind, colour);
 function model(kind: VehicleKind, colour: number) { const key = kind + colour; let g = models.get(key); if (!g) { const k = new Mesher(); if (kind === "rowboat") { rowBoat(k, colour, 0xe8b52a, false); k.paint(0x6d6a63, 0.5, 0.6); for (const s of [-1, 1]) { k.cyl(s * LOCK.x, LOCK.y - 0.16, LOCK.z, 0.026, 0.2, 8); k.box(s * 0.5, 0.02, -0.6, 0.5, 0.05, 0.1, 0.01); } } else launch(k, colour); g = k.geometry(); models.set(key, g); } return g; }
 let oarModel: THREE.BufferGeometry | null = null;
 /** Loom towards -x (in the boat), blade towards +x, pivot at the rowlock. */

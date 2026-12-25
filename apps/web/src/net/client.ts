@@ -21,6 +21,10 @@ import {
   PAAN_VENDOR,
   STREET,
   levelFromXp,
+  stepOf,
+  byPresence,
+  SPEAKERS,
+  PROTAGONIST,
   type C2S,
   type PlayerSnapshot,
   type VehicleSnapshot,
@@ -29,6 +33,8 @@ import {
 import { useStore, tl } from "../state/store";
 import { readSoloSave, writeSoloSave } from "../state/soloSave";
 import { visualClock } from "../game/syncedClock";
+import { npcPositions, party } from "../game/refs";
+import { chatter, hush } from "../audio/chatter";
 import { spawnLift } from "../game/characterPhysics";
 export const WS_URL = "Local single-player";
 export const remoteBuf = new Map<
@@ -284,10 +290,15 @@ class SoloSession {
       this.save();
     }
   }
+  /** The last scene is played on the ghat, in front of the big screen, after dark. */
+  private toTheStage() {
+    const p: [number, number, number] = [-293.5, 1.7, -1914.2], s = useStore.getState(), v = s.inVehicle ? s.vehicles[s.inVehicle] : null; this.position = p; correction.p = p; correction.at = performance.now(); this.time = 0.86; visualClock.sync(this.time, performance.now(), true);
+    s.set({ inVehicle: undefined, seat: undefined, vehicleTransition: undefined, worldTime: this.time, vehicles: v ? { ...s.vehicles, [v.id]: { ...v, driver: undefined } } : s.vehicles }); party.until = performance.now() + 150_000;
+  }
   private checkpoint() {
     const s = useStore.getState(),
       m = s.mission;
-    if (!m || Date.now() - this.lastCheckpoint < 900) return;
+    if (!m || Date.now() - this.lastCheckpoint < 900 || !byPresence(stepOf(m.def, m.index))) return;
     const p = m.def.checkpoints[m.index];
     if (
       !p ||
@@ -297,12 +308,19 @@ class SoloSession {
       return;
     if (m.def.needsVehicle && !s.inVehicle) return;
     if (m.def.enemies?.some(e => e.index === m.index) && !s.cleared.includes(`${m.def.id}:${m.index}`)) return;
+    this.advance();
+  }
+  /** The task at checkpoint `index` of mission `id` is done (game/Stage.tsx). */
+  finish(id: string, index: number) { const m = useStore.getState().mission; if (m?.def.id === id && m.index === index) this.advance(); }
+  private advance() {
+    const s = useStore.getState(), m = s.mission; if (!m) return; const step = stepOf(m.def, m.index);
     this.lastCheckpoint = Date.now();
+    if (step.gift) { const g = grantItems(s.game, step.gift); if (!g.equipped) g.equipped = step.gift.find(i => item(i)?.kind === "weapon"); s.set({ game: g }); for (const g of step.gift) { const it = item(g); if (it) s.toast(tl(`मिला: ${it.nameHi}`, `Received: ${it.name}`), "reward"); } }
     if (m.index + 1 < m.def.checkpoints.length) {
       s.set({ mission: { ...m, index: m.index + 1 } });
-      s.toast(tl("बढ़िया! अगला काम", "Objective complete"));
+      chatter(step.after); if (!step.after) s.toast(tl("बढ़िया! अगला काम", "Objective complete"));
     } else {
-      const profile = s.profile!;
+      const profile = useStore.getState().profile!;
       const first = !profile.missionsCompleted.includes(m.def.id);
       const xp =
         profile.xp +
@@ -330,7 +348,7 @@ class SoloSession {
             ...new Set([...profile.missionsCompleted, m.def.id]),
           ],
         },
-        game: first && m.def.rewardItems?.length ? grantItems(s.game, m.def.rewardItems) : s.game,
+        game: first && m.def.rewardItems?.length ? grantItems(useStore.getState().game, m.def.rewardItems) : useStore.getState().game,
         cleared: s.cleared.filter(k => !k.startsWith(m.def.id + ":")),
         ownedVehicles:
           m.def.id === "laddoo_chakkar"
@@ -338,7 +356,9 @@ class SoloSession {
             : s.ownedVehicles,
       });
       const ch = chapterFor(m.def.id);
-      if (ch && first) s.set({ cutscene: { title: `${ch.titleHi} · ${ch.title}`, lines: ch.outro, i: 0, then: ch.missionId === FINALE_ID ? "credits" : undefined } });
+      if (ch && first) hush(); else chatter(step.after);
+      if (ch?.missionId === FINALE_ID) this.toTheStage();
+      if (ch && first) s.set({ cutscene: { title: `${ch.titleHi} · ${ch.title}`, lines: [...(step.after ?? []).map(([who, hi, en]) => { const n = NPCS.find(p => p.id === who), o = SPEAKERS[who]; return who === "k" ? { speaker: PROTAGONIST.name, speakerHi: PROTAGONIST.nameHi, hi, en } : { speaker: n?.name ?? o?.en ?? "", speakerHi: n?.nameHi ?? o?.hi ?? "", hi, en }; }), ...ch.outro], i: 0, then: ch.missionId === FINALE_ID ? "credits" : undefined } });
       s.toast(
         tl(`मिशन पूरा · ${m.def.nameHi} +${first ? m.def.reward.coins : Math.round(m.def.reward.coins * 0.25)} 🪙`, `Mission complete · ${m.def.name} +${first ? m.def.reward.coins : Math.round(m.def.reward.coins * 0.25)} 🪙`),
         "reward",
@@ -352,7 +372,7 @@ class SoloSession {
     this.stateSent = performance.now();
     const s = useStore.getState(),
       self = s.players.solo;
-    if (self) s.set({ players: { solo: { ...self, p, ry, anim } } });
+    if (self) s.set({ players: { ...s.players, solo: { ...self, p, ry, anim } } });
   }
   sendVehicle(
     id: string,
@@ -418,11 +438,12 @@ class SoloSession {
           return fail(`पहले पिछला अध्याय पूरा करो · Finish Chapter ${chapter.n - 1} first`);
         if (!chapter && !sideMissionsOpen(profile.missionsCompleted))
           return fail("पहले अध्याय 2 · LADDOO KA CHAKKAR पूरा करो।");
+        const host = def.giver ? npcPositions.get(def.giver) : undefined; // whoever gives it may have walked on
         if (
           Math.hypot(
             def.start[0] - this.position[0],
             def.start[1] - this.position[2],
-          ) > 12
+          ) > 12 && !(host && Math.hypot(host.x - this.position[0], host.z - this.position[2]) < 8)
         )
           return fail("मिशन के निशान तक आओ।");
         s.set({
