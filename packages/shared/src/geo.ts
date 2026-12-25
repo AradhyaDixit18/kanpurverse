@@ -31,7 +31,7 @@ export const ANCHORS: Record<string, Anchor> = {
   zoo: { id: "zoo", name: "Kanpur Zoological Park", nameHi: "कानपुर प्राणी उद्यान", p: [-4633, -3379], source: "osm", note: "OSM tourism=zoo node" },
   ganga_barrage: { id: "ganga_barrage", name: "Ganga Barrage", nameHi: "गंगा बैराज", p: [-2821, -4460], source: "osm", note: "middle of the mapped barrage bridge" },
   atal_ghat: { id: "atal_ghat", name: "Atal Ghat", nameHi: "अटल घाट", p: [-2800, -3575], source: "osm", note: "OSM park polygon beside the barrage" },
-  ghantaghar: { id: "ghantaghar", name: "Ghantaghar", nameHi: "घंटाघर", p: [204, 1462], source: "approx", note: "clock tower crossing at the foot of the Ghantaghar flyover" },
+  ghantaghar: { id: "ghantaghar", name: "Ghantaghar", nameHi: "घंटाघर", p: [299, 1348], source: "osm", note: "mapped outline just north of the Ghantaghar roundabout; position checked against Google Maps" },
   kem_hall: { id: "kem_hall", name: "Kanpur Sangrahalaya (KEM Hall)", nameHi: "कानपुर संग्रहालय", p: [1494, 348], source: "osm", note: "OSM building, Phool Bagh" },
   gurudwara_gumti: { id: "gurudwara_gumti", name: "Gumti Gurudwara", nameHi: "गुमटी गुरुद्वारा", p: [-2986, 85], source: "osm", note: "OSM place of worship" },
   jk_temple: { id: "jk_temple", name: "JK Temple", nameHi: "जे.के. मंदिर", p: [-4152, -396], source: "osm", note: "OSM building footprint centroid" },
