@@ -154,13 +154,13 @@ function makeBottom(cut: BottomCut, f: boolean, detail: number) {
 
 // ---- cloth and straps worn over a top ----
 function makeBand(kind: BandCut, cut: TopCut, f: boolean, detail: number) {
-  const s = TOP_CUTS[cut], lift = kind === "dupatta" || kind === "pallu" ? 0.013 : kind === "belt" ? 0.007 : 0.008, base = bodice(f, Math.max(0, s.loose) + lift, true, CLEAR + lift), skin = bodyField(f);
+  const s = TOP_CUTS[cut], lift = kind === "dupatta" || kind === "pallu" ? 0.013 : kind === "belt" ? 0.007 : 0.0105, base = bodice(f, Math.max(0, s.loose) + lift, true, CLEAR + lift), skin = bodyField(f);
   const ripple = (x: number, y: number, z: number) => kind === "dupatta" || kind === "pallu" ? 0.004 * Math.sin((y - x * 0.9) * 95 + z * 20) : 0;
   const outer: Sdf = kind === "belt" ? (x, y, z) => Math.min(loft(HIPS, x, y, z), loft(f ? BODICE_F : BODICE_M, x, y, z) + 0.012, skin(x, y, z) - 0.009) - 0.007 : (x, y, z) => base(x, y, z) - ripple(x, y, z);
   const limits: Record<BandCut, Sdf> = {
     belt: (_x, y) => Math.max(y - 1.043, 1.003 - y),
     straps: (x, y, z) => Math.max(Math.abs(Math.abs(x) - 0.092) - 0.021, 1.1 - y, -0.075 - z),
-    strap: (x, y) => Math.max(Math.abs(0.86 * x + 0.51 * y - 0.64) - 0.019, 0.95 - y),
+    strap: (x, y) => Math.max(Math.abs(0.51 * y - 0.86 * x - 0.64) - 0.019, 0.95 - y), // over the left shoulder, down to the bag on the right hip
     // a shallow U across the chest, both ends falling behind the shoulders
     dupatta: (x, y, z) => { const ax = Math.abs(x), front = Math.max(Math.abs(y - 1.325 - 0.155 * (ax / 0.14) ** 2) - 0.055, -0.02 - z), back = Math.max(Math.abs(ax - 0.1) - 0.046, 0.72 - y, z - 0.04); return Math.min(front, back); },
     // from the right hip across to the left shoulder, then loose down the back

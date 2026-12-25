@@ -4,7 +4,7 @@
  * road A can land in road B's lane at a junction, or on top of a parked story vehicle (the fruit cart that sat
  * inside the red hatchback at Cafe Chowk).
  */
-import { VEHICLE_SPAWNS, VEHICLE_SPECS, NPCS, PETROL_PUMP } from "@kanpurverse/shared";
+import { VEHICLE_SPAWNS, VEHICLE_SPECS, NPCS, PETROL_PUMP, SHOPS } from "@kanpurverse/shared";
 import type { StallKind } from "./propCollisions";
 import { insideBuilding, roadsNear, segPoint, type Seg } from "./roads";
 
@@ -32,6 +32,10 @@ export function clearOfStandingPeople(x: number, z: number, radius: number, gap 
 /** Places taken once the map is loaded, such as metro entrances. */
 export const LIVE_ZONES: { x: number; z: number; r: number }[] = [];
 export function clearOfReserved(x: number, z: number, radius: number) { return Math.hypot(PETROL_PUMP.x - x, PETROL_PUMP.z - z) > PETROL_PUMP.r + radius && LIVE_ZONES.every(q => Math.hypot(q.x - x, q.z - z) > q.r + radius); }
+/** Porches and steps of the station, the clock tower, the temple and the metro. */
+const RAISED = [{ x: 424.5, z: 1812.5, r: 20 }, { x: 299, z: 1348, r: 7 }, { x: -4152, z: -395, r: 38 }, { x: 503, z: -280, r: 11 }];
+/** No cow stands in a shop, in its doorway, or on the steps of somewhere grand. */
+export const clearOfShops = (x: number, z: number, radius: number) => SHOPS.every(q => Math.hypot(q.p[0] - x, q.p[1] - z) > 8 + radius) && RAISED.every(q => Math.hypot(q.x - x, q.z - z) > q.r + radius);
 export function propSpotClear(x: number, z: number, radius: number, nearRoads: readonly RoadLike[]) {
   return clearOfCarriageways(x, z, radius, nearRoads) && clearOfParkedVehicles(x, z, radius) && clearOfStandingPeople(x, z, radius) && clearOfReserved(x, z, radius);
 }

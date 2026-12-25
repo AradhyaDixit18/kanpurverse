@@ -19,7 +19,9 @@ import { setCityNight } from "./OsmCity";
 import { LAYER } from "./layers";
 import { lampSources, type Lamp } from "./lampPool";
 import { city } from "./tileYard";
-import { Mesher, modelMaterial } from "./mesher";
+import { Mesher } from "./mesher";
+import { levelsOf, Many } from "./Many";
+import { useGraphics } from "../state/store";
 
 /** 0 by day, 1 at night; smooth through dusk (18:00–19:30) and dawn (05:15–06:30). */
 export function nightFactor(t = renderWorldTime.v) {
@@ -41,6 +43,7 @@ function lampPost() {
   for (const s of [-1, 1]) { k.tube([[0, 8.42, 0], [s * 0.7, 8.62, 0], [s * 1.35, 8.6, 0], [s * 1.6, 8.5, 0]], 0.032, 7); k.tube([[0, 7.9, 0], [s * 0.35, 8.05, 0], [s * 0.6, 8.35, 0], [s * 0.95, 8.58, 0]], 0.022, 6); k.ring(s * 0.36, 8.3, 0, 0.13, 0.018, "z", 16); k.ring(s * 0.72, 8.47, 0, 0.075, 0.014, "z", 12); k.cyl(s * 1.6, 8.32, 0, 0.018, 0.2, 6); k.lathe(s * 1.6, 7.98, 0, [[0.27, 0], [0.24, 0.08], [0.14, 0.2], [0.07, 0.28], [0.05, 0.36]], 16); k.paint(0xffe2b4, 0.35, 0, 7); k.at([s * 1.6, 7.99, 0], () => k.ball(0, 0, 0, 0.17, 0.09, 0.17, 12)); k.paint(G, 0.45, 0.45); }
   return (post = k.geometry());
 }
+let postGrades: THREE.BufferGeometry[] | null = null; const postLevels = () => (postGrades ??= levelsOf(lampPost()));
 const POOLS = 330, POSTS = 60;
 interface Glow { x: number; z: number; rot: number }
 export function NightLights() {
@@ -61,9 +64,9 @@ export function NightLights() {
   }), []);
   const geos = useMemo(() => ({ arm: new THREE.BoxGeometry(0.08, 0.08, 2.6), head: new THREE.BoxGeometry(0.34, 0.12, 0.6), pool: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2) }), []);
   useEffect(() => () => { for (const m of Object.values(mats)) m.dispose(); for (const g of Object.values(geos)) g.dispose(); }, [mats, geos]);
-  const arm = useRef<THREE.InstancedMesh>(null), head = useRef<THREE.InstancedMesh>(null), pools = useRef<THREE.InstancedMesh>(null), stands = useRef<THREE.InstancedMesh>(null);
+  const arm = useRef<THREE.InstancedMesh>(null), head = useRef<THREE.InstancedMesh>(null), pools = useRef<THREE.InstancedMesh>(null);
 
-  const tinted = useRef(new Set<number>());
+  const shadow = useGraphics().shadows !== "off", tinted = useRef(new Set<number>());
   // Every lamp that may throw real light, and the painted pools that stand in for it.
   const { real, glows, owns } = useMemo(() => {
     const real: Lamp[] = [], glows: Glow[] = [], owns: number[][] = [], warm = () => new THREE.Color("#ffc98c");
@@ -79,9 +82,8 @@ export function NightLights() {
       o.position.set(l.p[0] + dx * 0.62, 6.92, l.p[1] + dz * 0.62); o.updateMatrix(); head.current?.setMatrixAt(i, o.matrix);
     });
     const white = new THREE.Color(1, 1, 1); glows.forEach((l, i) => { o.position.set(l.x, LAYER.decal, l.z); o.rotation.set(0, l.rot, 0); o.scale.set(21, 1, 21); o.updateMatrix(); pools.current?.setMatrixAt(i, o.matrix); pools.current?.setColorAt(i, white); }); if (pools.current?.instanceColor) pools.current.instanceColor.needsUpdate = true;
-    posts.forEach((q, i) => { o.position.set(q.x, 0, q.z); o.rotation.set(0, q.yaw, 0); o.scale.set(1, 1, 1); o.updateMatrix(); stands.current?.setMatrixAt(i, o.matrix); });
-    for (const [m, n] of [[arm.current, lamps.length], [head.current, lamps.length], [pools.current, glows.length], [stands.current, posts.length]] as const) if (m) { m.count = n; m.instanceMatrix.needsUpdate = true; if (n) m.computeBoundingSphere(); }
-  }, [lamps, posts, glows]);
+    for (const [m, n] of [[arm.current, lamps.length], [head.current, lamps.length], [pools.current, glows.length]] as const) if (m) { m.count = n; m.instanceMatrix.needsUpdate = true; if (n) m.computeBoundingSphere(); }
+  }, [lamps, glows]);
 
   // The lamps nearest the player throw real light, so people and cars are lit as they pass beneath; as each one comes on, its painted pool fades out.
   const shade = useMemo(() => new THREE.Color(), []);
@@ -95,6 +97,6 @@ export function NightLights() {
     <instancedMesh ref={arm} args={[geos.arm, mats.arm, cap]} castShadow frustumCulled={false} />
     <instancedMesh ref={head} args={[geos.head, mats.head, cap]} frustumCulled={false} />
     <instancedMesh ref={pools} args={[geos.pool, mats.pool, POOLS]} frustumCulled={false} renderOrder={2} />
-    <instancedMesh ref={stands} args={[lampPost(), modelMaterial(), POSTS]} castShadow receiveShadow frustumCulled={false} />
+    {posts.length > 0 && <Many name="lamp:mall" levels={postLevels()} spots={posts} shadow={shadow} />}
   </>;
 }

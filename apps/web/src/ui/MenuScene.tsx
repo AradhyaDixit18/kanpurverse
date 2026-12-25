@@ -80,7 +80,7 @@ function Lens() {
     const fov = mix(tall ? 58 : 43, tall ? 60 : 32, e.k), room = mix(2.3, 0.7, e.near) / (tall ? 0.42 : 1), away = room / (2 * Math.tan(((tall ? 60 : 32) * Math.PI) / 360)), eyes = mix(1.02, 1.5, e.near), mid = mix(0.74, 1.46, e.near);
     cam.position.set(mix(p[0], HER[0] + Math.sin(FACING) * away, e.k), mix(LENS.y + up, eyes, e.k), mix(p[1], HER[1] + Math.cos(FACING) * away, e.k));
     look.set(mix(a[0], HER[0], e.k * e.k), mix(LENS.y + 20 * Math.tan(LENS.rise), mid, e.k), mix(a[1], HER[1], e.k * e.k)); cam.lookAt(look);
-    if (e.k > 0) cam.setViewOffset(size.width, size.height, tall ? 0 : (-Math.min(600, size.width * 0.55) / 2) * e.k, tall ? 0.27 * size.height * e.k : 0, size.width, size.height); else if (cam.view?.enabled) cam.clearViewOffset();
+    if (e.k > 0) cam.setViewOffset(size.width, size.height, tall ? 0 : (-Math.min(600, size.width * 0.55) / 2) * e.k, tall ? 0.235 * size.height * e.k : 0, size.width, size.height); else if (cam.view?.enabled) cam.clearViewOffset();
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
   });
   return null;

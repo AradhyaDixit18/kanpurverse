@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { getRoads, getRoutes, roadsVersion, onRoadsChange } from "./roads";
+import { stepOf } from "@kanpurverse/shared";
 import { buildRoadGraph, route, offRoute, type RoadGraph } from "./gps";
 import { useStore } from "../state/store";
 import { playerPos } from "./refs";
@@ -19,7 +20,7 @@ export function roadGraph() { const v = roadsVersion(); if (!graph || graphVer !
 /** Current destination: mission objective first, then the map waypoint. */
 export function currentDestination(): { p: [number, number]; label: string } | undefined {
   const s = useStore.getState(); const m = s.mission;
-  if (m) { if (stage.offRoad) return undefined; const cp = m.def.checkpoints[m.index]; if (cp) return { p: cp, label: s.settings.lang === "english" ? m.def.name : m.def.nameHi }; }
+  if (m) { if (stage.offRoad) return undefined; const cp = m.def.checkpoints[m.index], step = stepOf(m.def, m.index); if (cp && step.do === "go" && step.metro && Math.hypot(cp[0] - playerPos.x, cp[1] - playerPos.z) > 900) return undefined; if (cp) return { p: cp, label: s.settings.lang === "english" ? m.def.name : m.def.nameHi }; }
   return s.waypoint;
 }
 

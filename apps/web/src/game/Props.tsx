@@ -4,7 +4,7 @@
  * hoardings and festival bunting. Places are repeatable and keep clear of traffic, parked cars, people and buildings. Each kind of
  * object is a few instanced meshes, however many of it there are, with lighter copies for those further off.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { LANDMARKS } from "@kanpurverse/shared";
@@ -12,16 +12,15 @@ import { StreetColliders } from "./StreetColliders";
 import { roadsNear, getRoads, segPoint, roadsVersion, onRoadsChange, insideBuilding } from "./roads";
 import { polesAlong, propSpotClear, PROP_RADIUS, streetPoles, streetStalls } from "./propPlacement";
 import { stallCollision, type StallKind } from "./propCollisions";
-import { coarsen } from "./coarsen";
+import { levelsOf, Many, type Spot } from "./Many";
 import { Mesher, modelMaterial } from "./mesher";
 import { bicycle, hoarding, parkedRickshaw, pole, streetBit, teaCart, vendorCart } from "./streetModels";
 import { SignText } from "./SignText";
 import { rnd } from "./cityBlocks";
 import { playerPos } from "./refs";
-import { useStore, useGraphics, graphicsNow } from "../state/store";
+import { useStore, useGraphics } from "../state/store";
 
 type P2 = [number, number];
-interface Spot { x: number; z: number; yaw: number }
 const MODELS: Record<string, (k: Mesher) => void> = {
   pole: k => pole(k, false), transformer: k => pole(k, true), fruit: k => vendorCart(k, "fruit"), veg: k => vendorCart(k, "veg"), golgappa: k => vendorCart(k, "golgappa"), noodles: k => vendorCart(k, "noodles"), peanuts: k => vendorCart(k, "peanuts"), chai: teaCart,
   rickshaw0: k => parkedRickshaw(k, 0x8a2f28), rickshaw1: k => parkedRickshaw(k, 0x2c5f50), cycle0: k => bicycle(k, 0x1d1f22), cycle1: k => bicycle(k, 0x7a2420), milkman: k => bicycle(k, 0x24405e, true), pump: k => streetBit(k, 0), letters: k => streetBit(k, 1), bins: k => streetBit(k, 2), stone: k => streetBit(k, 3),
@@ -32,15 +31,8 @@ const LOADS = ["fruit", "veg", "golgappa", "noodles", "peanuts"];
 /** Invented hoardings: Hindi line, second line, board colour, letter colour. */
 const ADS: [string, string, number, string][] = [["गंगा मेला", "परमट घाट • इस पूर्णिमा", 0x7a2420, "#ffd98a"], ["सुनहरी मिठाई", "लड्डू ऐसा, कानपुर जैसा", 0x1f4f4a, "#f6d27a"], ["वेल्टो मोटर्स", "नई गाड़ी, पुराना भरोसा", 0x1d3f6e, "#ffffff"], ["स्वच्छ कानपुर", "अपना शहर, अपनी ज़िम्मेदारी", 0x2f7a4a, "#ffffff"], ["चमड़ा हाट", "जैकेट • बैग • जूते", 0x5a3823, "#ffe2b0"], ["ज्ञान कोचिंग", "सपनों की पहली सीढ़ी", 0xe0a81e, "#15161a"]];
 
-/** The same object at three distances: as made, lighter past the first, a silhouette in the right colours past the second (m). */
-const GRADES = [30, 72] as const, graded = new Map<string, THREE.BufferGeometry[]>();
-const grades = (name: string) => { let l = graded.get(name); if (!l) { const g = model(name); l = [g, coarsen(g, 0.08, true), coarsen(g, 0.16, true)]; graded.set(name, l); } return l; };
-function Many({ name, spots, shadow }: { name: string; spots: Spot[]; shadow: boolean }) {
-  const sets = useMemo(() => grades(name).map((g, i) => { const m = new THREE.InstancedMesh(g, modelMaterial(), Math.max(1, spots.length)); m.name = "kerb:" + name; m.castShadow = shadow && i < 2; m.receiveShadow = true; m.count = 0; m.visible = false; return m; }), [name, spots, shadow]), at = useRef({ x: 1e9, z: 1e9, sets: null as THREE.InstancedMesh[] | null });
-  useEffect(() => () => sets.forEach(m => m.dispose()), [sets]); const places = useMemo(() => { const o = new THREE.Object3D(); return spots.map(s => { o.position.set(s.x, 0, s.z); o.rotation.y = s.yaw; o.updateMatrix(); return o.matrix.clone(); }); }, [spots]);
-  useFrame(() => { const a = at.current; if (a.sets === sets && Math.hypot(playerPos.x - a.x, playerPos.z - a.z) < 4) return; at.current = { x: playerPos.x, z: playerPos.z, sets }; const n = [0, 0, 0], { near } = graphicsNow(); spots.forEach((s, i) => { const d = Math.hypot(s.x - playerPos.x, s.z - playerPos.z) / near, k = d < GRADES[0] ? 0 : d < GRADES[1] ? 1 : 2; sets[k].setMatrixAt(n[k]++, places[i]); }); sets.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; if (n[k]) { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); } }); });
-  return <>{sets.map((m, i) => <primitive key={i} object={m} />)}</>;
-}
+const graded = new Map<string, THREE.BufferGeometry[]>();
+const grades = (name: string) => { let l = graded.get(name); if (!l) { l = levelsOf(model(name)); graded.set(name, l); } return l; };
 /** Sagging cables as thin three-sided strands, and pennants, merged into one mesh each. */
 function strands(spans: { a: THREE.Vector3; b: THREE.Vector3; sag: number; r: number }[]) {
   const pos: number[] = [], nor: number[] = [], idx: number[] = [], N = 9, p = new THREE.Vector3(); for (const { a, b, sag, r } of spans) { const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = -(b.z - a.z) / l, sz = (b.x - a.x) / l, base = pos.length / 3; for (let i = 0; i <= N; i++) { const t = i / N; p.lerpVectors(a, b, t); p.y -= sag * 4 * t * (1 - t); for (let q = 0; q < 3; q++) { const w = (q / 3) * Math.PI * 2, c = Math.cos(w), s = Math.sin(w); pos.push(p.x + sx * c * r, p.y + s * r, p.z + sz * c * r); nor.push(sx * c, s, sz * c); } } for (let i = 0; i < N; i++) for (let q = 0; q < 3; q++) { const k = base + i * 3 + q, n = base + i * 3 + ((q + 1) % 3); idx.push(k, n, k + 3, n, n + 3, k + 3); } }
@@ -75,7 +67,7 @@ export function Props() {
   const boards = useMemo(() => { if (!dense) return []; const out: { p: P2; yaw: number; ad: number }[] = []; for (const r of segs) { if (r.w < 10) continue; for (let d = 60; d < r.len && out.length < 5; d += 170) for (const side of [1, -1]) { const p = segPoint(r, d, side * (r.w / 2 + (r.pw ?? 2.2) + 2.2)); if (insideBuilding(p[0], p[1], 3) || !propSpotClear(p[0], p[1], 3.6, roadsNear(p[0], p[1], 60)) || out.some(o => Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < 120)) continue; const yaw = Math.atan2(r.dx, r.dz) + (side > 0 ? -1 : 1) * 0.6 + (side > 0 ? 0 : Math.PI); out.push({ p, yaw, ad: Math.abs(Math.round(p[0] + p[1])) % ADS.length }); break; } } return out; }, [segs, dense]);
   const boardGeo = useMemo(() => ADS.map(a => { const k = new Mesher(); hoarding(k, a[2]); return k.geometry(); }), []); useEffect(() => () => boardGeo.forEach(g => g.dispose()), [boardGeo]);
   return <><StreetColliders poles={poles} stalls={stalls} />
-    {groups.map(([name, spots]) => <Many key={name} name={name} spots={spots} shadow={shadow} />)}
+    {groups.map(([name, spots]) => <Many key={name} name={"kerb:" + name} levels={grades(name)} spots={spots} shadow={shadow} />)}
     {wires && <mesh geometry={wires} material={cable} />}{flags && <mesh geometry={flags} material={paper} castShadow={shadow} />}
     {boards.map(b => { const ad = ADS[b.ad]; return <group key={b.p.join()} position={[b.p[0], 0, b.p[1]]} rotation={[0, b.yaw, 0]}><mesh geometry={boardGeo[b.ad]} material={modelMaterial()} castShadow={shadow} receiveShadow /><SignText position={[0, 6.55, 0.21]} fontSize={1.35} color={ad[3]} maxWidth={6.6}>{ad[0]}</SignText><SignText position={[0, 5.2, 0.21]} fontSize={0.58} color={ad[3]} maxWidth={6.6}>{ad[1]}</SignText></group>; })}
   </>;

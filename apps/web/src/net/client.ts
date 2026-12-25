@@ -52,7 +52,7 @@ export const vehicleBuf = new Map<
 >();
 export const vehicleCorrections = new Map<string, VehicleSnapshot>();
 export const serverOffset = 0;
-export const correction: { p: [number, number, number] | null; at: number } = {
+export const correction: { p: [number, number, number] | null; at: number; /** Set down somewhere new: turn her and the camera towards open ground. */ open?: boolean } = {
   p: null,
   at: 0,
 };
@@ -191,14 +191,14 @@ class SoloSession {
   respawn() {
     const s = useStore.getState(); if (!s.profile || !s.dead) return; const bill = s.dead.bill;
     const h = SHOPS.find(x => x.type === "hospital")!; const [x, z] = shopDeliveryPoint(h); const p: [number, number, number] = [x - 4, 1, z];
-    this.position = p; correction.p = p; correction.at = performance.now();
+    this.position = p; correction.p = p; correction.at = performance.now(); correction.open = true;
     s.set({ dead: undefined, health: 100, inVehicle: undefined, seat: undefined, profile: { ...s.profile, coins: Math.max(0, s.profile.coins - bill) }, game: { ...s.game, stamina: 100, stats: { ...s.game.stats, deaths: s.game.stats.deaths + 1, spent: s.game.stats.spent + bill } } });
     s.toast(tl(`सिटी हॉस्पिटल में होश आया। इलाज का बिल ₹${bill}।`, `You wake at City Hospital. Bill: ₹${bill}.`), "error"); this.save();
   }
   /** Come out of a metro station: fare paid, standing at the entrance. */
   travel(to: [number, number], fare: number) {
     const s = useStore.getState(); if (!s.profile || s.inVehicle || s.profile.coins < fare) return false; const p: [number, number, number] = [to[0], 0.2, to[1]];
-    this.position = p; correction.p = p; correction.at = performance.now(); s.set({ profile: { ...s.profile, coins: s.profile.coins - fare } }); this.save(); return true;
+    this.position = p; correction.p = p; correction.at = performance.now(); correction.open = true; s.set({ profile: { ...s.profile, coins: s.profile.coins - fare } }); this.save(); return true;
   }
   /** Deliver a newly bought vehicle beside the showroom. */
   spawnOwned(kind: VehicleKind) { const s = useStore.getState(); const v = ownedVehicleSnapshot(kind, s.game.boughtVehicles.indexOf(kind)); s.set({ vehicles: { ...s.vehicles, [v.id]: v } }); }

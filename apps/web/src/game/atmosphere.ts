@@ -40,18 +40,21 @@ const tables = new Map<number, Float32Array>();
 const phaseR = (c: number) => (3 / (16 * Math.PI)) * (1 + c * c);
 export const phaseM = (c: number, g = 0.78) => ((3 / (8 * Math.PI)) * (1 - g * g) * (1 + c * c)) / ((2 + g * g) * Math.pow(Math.max(1e-4, 1 + g * g - 2 * g * c), 1.5));
 const tidy = (haze: number) => Math.round(haze * 50) / 50, lightFor = (hz: number) => { let T = tables.get(hz); if (!T) { T = lightTable(hz); tables.set(hz, T); } return T; };
+/** After sunset daylight fades a thousandfold in half an hour, but eyes open up with it and dusk stays a time one can see in. Lamps are not raised by this. */
+export const twilight = (up: number) => (up > 0.085 ? 1 : Math.min(9, Math.exp((0.085 - up) * 15)));
 /** Colour of direct sunlight on the street. */
-export function sunlight(sun: V3, haze: number): V3 { const l = readLight(lightFor(tidy(haze)), 0.13, sun[1], [0, 0, 0]); return [l[0] * SUNLIGHT, l[1] * SUNLIGHT * 0.985, l[2] * SUNLIGHT * 0.96]; }
+export function sunlight(sun: V3, haze: number): V3 { const l = readLight(lightFor(tidy(haze)), 0.13, sun[1], [0, 0, 0]), k = SUNLIGHT * twilight(sun[1]); return [l[0] * k, l[1] * k * 0.985, l[2] * k * 0.96]; }
 /** Work out rows `from` to `to` of the sky table. */
 function fillRows(table: Float32Array, sun: V3, hz: number, from: number, to: number) {
-  const T = lightFor(hz), l: V3 = [0, 0, 0], bm = hz / HM, y0 = R + 0.13, flat = Math.hypot(sun[0], sun[2]) || 1e-6;
+  const low = Math.min(1, Math.max(0, (0.03 - sun[1]) / 0.08)), blue = low * low * (3 - 2 * low), gain = SUNLIGHT * twilight(sun[1]), T = lightFor(hz), l: V3 = [0, 0, 0], bm = hz / HM, y0 = R + 0.13, flat = Math.hypot(sun[0], sun[2]) || 1e-6;
   for (let j = from; j < to; j++) for (let i = 0; i < SKY.w; i++) {
     const e = ((j / (SKY.h - 1)) ** 2 * Math.PI) / 2, az = (i / (SKY.w - 1)) * Math.PI, dy = Math.sin(e), dh = Math.cos(e), cosS = sun[1] * dy + flat * dh * Math.cos(az), sunUp = sun[1], sunAlong = flat * Math.cos(az), far = -y0 * dy + Math.sqrt(y0 * y0 * (dy * dy - 1) + TOP * TOP), n = 26; let dr = 0, dm = 0, dz = 0; const a: V3 = [0, 0, 0], m: V3 = [0, 0, 0], pr = phaseR(cosS);
     for (let k = 0; k < n; k++) {
       const s0 = far * (k / n) ** 2.2, s1 = far * ((k + 1) / n) ** 2.2, s = (s0 + s1) / 2, ds = s1 - s0, x = s * dh, y = y0 + s * dy, r = Math.sqrt(x * x + y * y), h = r - R, nr = Math.exp(-h / HR), nm = Math.exp(-h / HM), mu = (sunAlong * x + sunUp * y) / r; dr += nr * ds * 0.5; dm += nm * ds * 0.5; dz += Math.max(0, 1 - Math.abs(h - 25) / 15) * ds * 0.5; readLight(T, h, mu, l);
       for (let c = 0; c < 3; c++) { const t = Math.exp(-(RAY[c] * dr + (bm / MIE_ALBEDO) * dm + OZONE[c] * dz)) * ds, air1 = RAY[c] * nr, dust = bm * nm; a[c] += t * (l[c] * air1 * pr + /* light that has bounced more than once has no direction left */ (air1 * 0.55 + dust * 0.62) * 0.0796 * l[c]); m[c] += t * l[c] * dust; } dr += nr * ds * 0.5; dm += nm * ds * 0.5; dz += Math.max(0, 1 - Math.abs(h - 25) / 15) * ds * 0.5;
     }
-    const p = (j * SKY.w + i) * 4, q = p + SKY.w * SKY.h * 4; for (let c = 0; c < 3; c++) { table[p + c] = a[c] * SUNLIGHT; table[q + c] = m[c] * SUNLIGHT; } table[p + 3] = table[q + 3] = 1;
+    // the blue hour: light that has come a long way through the ozone, everywhere but low over the place where the sun went down
+    const b = blue * (1 - 0.92 * Math.exp(-e * 4.5) * Math.max(0, Math.cos(az * 0.7))), tint = [1 - 0.52 * b, 1 - 0.1 * b, 1 + 0.75 * b]; const p = (j * SKY.w + i) * 4, q = p + SKY.w * SKY.h * 4; for (let c = 0; c < 3; c++) { table[p + c] = a[c] * gain * tint[c]; table[q + c] = m[c] * gain * tint[c]; } table[p + 3] = table[q + 3] = 1;
   }
 }
 /** Fill the whole table at once, about five milliseconds. */

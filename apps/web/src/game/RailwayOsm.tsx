@@ -15,7 +15,8 @@ import { trainMaterial, trainModel, COACH_LENGTH, LOCO_LENGTH, WAGON_LENGTH } fr
 import { along, approaching, consist, lineOf, nearestOn, throughLines, trainAt, type Line, type P2, type Service } from "./railTraffic";
 import { crossingGates, playerPos } from "./refs";
 import { hurtPlayer } from "./combatRuntime";
-import { useStore } from "../state/store";
+import { levelsOf, Many, type Spot } from "./Many";
+import { useGraphics, useStore } from "../state/store";
 import { sfx } from "../audio/sfx";
 
 /** Seconds of railway time. It stops while the game is paused. */
@@ -62,17 +63,18 @@ function Standing({ geo, lines }: { geo: GeoData; lines: Line[] }) {
 let mast: THREE.BufferGeometry | null = null;
 /** A lattice mast with its cantilever: stands at x = 0 with the track centre 3 m along +x. */
 function mastModel() { if (mast) return mast; const k = new Mesher(); k.paint(0x8f959a, 0.5, 0.7); for (const x of [-0.16, 0.16]) for (const z of [-0.11, 0.11]) k.box(x, 3.9, z, 0.05, 7.8, 0.05); for (let i = 0; i < 15; i++) for (const z of [-0.11, 0.11]) k.at([0, 0.45 + i * 0.5, z], () => k.box(0, 0, 0, 0.42, 0.03, 0.02), [0, 0, i % 2 ? 0.75 : -0.75]); k.paint(0x9a968c, 0.95); k.box(0, 0.15, 0, 0.8, 0.5, 0.8, 0.05); k.paint(0x8f959a, 0.5, 0.7); k.tube([[0.1, 7.1, 0], [3.0, 6.75, 0]], 0.03, 7, false, false); k.tube([[0.1, 5.6, 0], [2.9, 6.72, 0]], 0.03, 7, false, false); k.tube([[2.2, 6.45, 0], [2.4, 5.62, 0], [3.1, 5.6, 0]], 0.018, 6, false, false); k.paint(0x6e2f1c, 0.3); for (const y of [7.1, 5.6]) for (let i = 0; i < 4; i++) k.cyl(0.26 + i * 0.07, y - (y > 6 ? 0.02 : -0.06), 0, i % 2 ? 0.05 : 0.08, 0.06, 10, i % 2 ? 0.05 : 0.08, "x"); return (mast = k.geometry()); }
+let mastLevels: THREE.BufferGeometry[] | null = null; const mastGrades = () => (mastLevels ??= levelsOf(mastModel()));
 const SPAN = 48;
 /** Masts and wires within sight, along the two through lines. */
 function Wires({ lines }: { lines: Line[] }) {
   const [at, setAt] = useState<P2>([playerPos.x, playerPos.z]); useFrame(() => { if (Math.hypot(playerPos.x - at[0], playerPos.z - at[1]) > 120) setAt([playerPos.x, playerPos.z]); });
-  const { spots, wire } = useMemo(() => {
-    const spots: THREE.Matrix4[] = [], k = new Mesher(), o = new THREE.Object3D(); k.paint(0x54483c, 0.5, 0.7); const strand = (a: [number, number, number], b: [number, number, number], sag: number) => { const d = Math.hypot(b[0] - a[0], b[2] - a[2]), yaw = Math.atan2(b[0] - a[0], b[2] - a[2]); let py = a[1]; for (let i = 1; i <= 6; i++) { const u = i / 6, y = a[1] + (b[1] - a[1]) * u - 4 * sag * u * (1 - u), m = (u - 1 / 12), len = d / 6; k.at([a[0] + (b[0] - a[0]) * m, (py + y) / 2, a[2] + (b[2] - a[2]) * m], () => k.box(0, 0, 0, 0.022, 0.022, len), [-Math.atan2(y - py, len), yaw, 0]); py = y; } };
-    lines.forEach((l, n) => { let last: { x: number; z: number } | null = null; const c = nearestOn(l, at[0], at[1]); if (c.d > 520) return; for (let s = Math.max(20, Math.floor((c.s - 480) / SPAN) * SPAN); s < Math.min(l.length - 20, c.s + 480); s += SPAN) { const p = along(l, s), side = n % 2 ? -1 : 1, x = p.x - p.tz * 3 * side, z = p.z + p.tx * 3 * side, clear = !insideBuilding(x, z, 0.5) && !roadsNear(x, z, 14).some(r => { const dx = r.b[0] - r.a[0], dz = r.b[1] - r.a[1], t = Math.max(0, Math.min(1, ((x - r.a[0]) * dx + (z - r.a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - r.a[0] - dx * t, z - r.a[1] - dz * t) < r.w / 2 + 0.6; }); if (clear) { o.position.set(x, 0, z); o.rotation.set(0, Math.atan2(-(p.z - z), p.x - x), 0); o.updateMatrix(); spots.push(o.matrix.clone()); } if (last) { strand([last.x, 6.75, last.z], [p.x, 6.75, p.z], 0.75); strand([last.x, 5.6, last.z], [p.x, 5.6, p.z], 0.02); } last = p; } });
+  const far = useGraphics().near < 0.5 ? 300 : 480, shadow = useGraphics().shadows !== "off", { spots, wire } = useMemo(() => {
+    const spots: Spot[] = [], k = new Mesher(); k.paint(0x54483c, 0.5, 0.7); const strand = (a: [number, number, number], b: [number, number, number], sag: number) => { const d = Math.hypot(b[0] - a[0], b[2] - a[2]), yaw = Math.atan2(b[0] - a[0], b[2] - a[2]); let py = a[1]; for (let i = 1; i <= 6; i++) { const u = i / 6, y = a[1] + (b[1] - a[1]) * u - 4 * sag * u * (1 - u), m = (u - 1 / 12), len = d / 6; k.at([a[0] + (b[0] - a[0]) * m, (py + y) / 2, a[2] + (b[2] - a[2]) * m], () => k.box(0, 0, 0, 0.022, 0.022, len), [-Math.atan2(y - py, len), yaw, 0]); py = y; } };
+    lines.forEach((l, n) => { let last: { x: number; z: number } | null = null; const c = nearestOn(l, at[0], at[1]); if (c.d > far + 40) return; for (let s = Math.max(20, Math.floor((c.s - far) / SPAN) * SPAN); s < Math.min(l.length - 20, c.s + far); s += SPAN) { const p = along(l, s), side = n % 2 ? -1 : 1, x = p.x - p.tz * 3 * side, z = p.z + p.tx * 3 * side, clear = !insideBuilding(x, z, 0.5) && !roadsNear(x, z, 14).some(r => { const dx = r.b[0] - r.a[0], dz = r.b[1] - r.a[1], t = Math.max(0, Math.min(1, ((x - r.a[0]) * dx + (z - r.a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - r.a[0] - dx * t, z - r.a[1] - dz * t) < r.w / 2 + 0.6; }); if (clear) spots.push({ x, z, yaw: Math.atan2(-(p.z - z), p.x - x) }); if (last) { strand([last.x, 6.75, last.z], [p.x, 6.75, p.z], 0.75); strand([last.x, 5.6, last.z], [p.x, 5.6, p.z], 0.02); } last = p; } });
     return { spots, wire: k.pos.length ? k.geometry() : null };
-  }, [lines, at]);
+  }, [lines, at, far]);
   useEffect(() => () => { wire?.dispose(); }, [wire]);
-  return <>{spots.length > 0 && <instancedMesh key={at.join() + spots.length} args={[mastModel(), modelMaterial(), spots.length]} castShadow ref={m => { if (!m) return; spots.forEach((q, i) => m.setMatrixAt(i, q)); m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }} />}{wire && <mesh geometry={wire} material={modelMaterial()} />}</>;
+  return <>{spots.length > 0 && <Many name="rail:mast" levels={mastGrades()} spots={spots} shadow={shadow} />}{wire && <mesh name="rail:wire" geometry={wire} material={modelMaterial()} />}</>;
 }
 export function OsmTrain({ geo }: { geo: GeoData }) { const plan = useMemo(() => railPlan(geo), [geo]); useFrame((_, dt) => { if (!useStore.getState().paused) railClock.s += Math.min(dt, 0.1); }, -150); return <>{plan.runs.map((r, i) => <Train key={i} run={r} />)}<Standing geo={geo} lines={plan.lines} /><Wires lines={plan.lines} /></>; }
 

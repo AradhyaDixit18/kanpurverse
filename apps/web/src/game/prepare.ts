@@ -16,6 +16,8 @@ import { RIDER_DETAIL } from "./riders";
 import { carGeometry, DESIGNS } from "./carBody";
 import { kitGeometry, wheelLayout, wheelMesh } from "./vehicleKit";
 import { plainly } from "./vehicleModels";
+import { YARD } from "./yardModels";
+import { yardGrades } from "./Yards";
 import { NPCS, VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
 
 /** Bodies, hair and clothes at one fineness, for the many who wear them. */
@@ -37,6 +39,7 @@ export const stepsFor = ({ herself, figures }: { herself: number; figures: numbe
   // every vehicle, near and far
   ...(Object.keys(VEHICLE_SPECS) as VehicleKind[]).flatMap(k => [() => (DESIGNS[k] ? kitGeometry(k) : plainly(kitGeometry(k))), () => { for (const w of wheelLayout(k)) plainly(wheelMesh(VEHICLE_SPECS[k].wheelR, w.width, w.style)); }, ...(DESIGNS[k] ? [() => carGeometry(k), () => carGeometry(k, 0.1)] : [])]),
   ...(["plain", "check", "stripe", "print", "denim", "silk", "leather", "knit"] as const).map(w => () => cloth(0xffffff, w)),
+  ...Object.keys(YARD).map(n => () => yardGrades(n)),
 ];
 /** Everyone who can turn up in the street, dressed in advance. */
 const cast = () => [...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...STRANGERS.map(stranger), ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit));

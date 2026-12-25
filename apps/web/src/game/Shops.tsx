@@ -84,6 +84,7 @@ function Shop({ site, index }: { site: ShopSite; index: number }) {
       {[-1, 1].map(s => <CuboidCollider key={s} args={[T / 2, H / 2, D / 2]} position={[(s * W) / 2, H / 2, 0]} />)}
       {!garage && [-1, 1].map(s => <CuboidCollider key={s} args={[half / 2, H / 2, T / 2]} position={[s * (DOOR / 2 + half / 2), H / 2, D / 2]} />)}
       <CuboidCollider args={[W / 2 + T / 2, (SHOP_TOP - H) / 2, D / 2 + T / 2]} position={[0, (SHOP_TOP + H) / 2, 0]} />
+      {!garage && <><CuboidCollider args={[W / 2 + T / 2, 0.061, D / 2 + T / 2]} position={[0, 0.061, 0]} /><CuboidCollider args={[W / 2 + 0.2, 0.045, 0.55]} position={[0, 0.045, D / 2 + 0.75]} /></>}
       <CuboidCollider args={[2.2, 0.55, 0.35]} position={[0, 0.55, -1.9]} />
       {FITTINGS[tradeOf(site)].map(([x, z, a, b], i) => <CuboidCollider key={i} args={[a, 0.7, b]} position={[x, 0.7, z]} />)}
     </RigidBody>
@@ -97,7 +98,7 @@ function Shop({ site, index }: { site: ShopSite; index: number }) {
     <group ref={inside} visible={false}>
       <mesh geometry={g.inside} material={modelMaterial()} receiveShadow />
       <group ref={fans}>{[-2.4, 2.4].map(x => <mesh key={x} position={[x, H - 0.5, 0.3]} geometry={fanShape!} material={modelMaterial()} />)}</group>
-      <group ref={keeper} position={[0, 0.12, -2.7]}><Avatar appearance={look} anim={talking ? "talk" : "idle"} name={site.keeper.nameHi} nameColor="#ffd23f" /></group>
+      <group ref={keeper} position={[0, garage ? 0.01 : 0.12, -2.7]}><Avatar appearance={look} anim={talking ? "talk" : "idle"} name={site.keeper.nameHi} nameColor="#ffd23f" /></group>
       {site.type === "dealership" && <ShowroomCar />}
     </group>
   </group>;

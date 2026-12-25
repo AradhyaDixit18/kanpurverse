@@ -15,8 +15,8 @@ export type Line = [who: string, hi: string, en: string];
 export type Goods = "kulhad" | "poster" | "standee" | "clue" | "bale" | "parcel" | "crate" | "press" | "bag" | "laddoo" | "console" | "diya" | "sack";
 
 export type Act =
-  /** Be there. */
-  | { do: "go" }
+  /** Be there. By metro no road is shown while the station is still far away. */
+  | { do: "go"; metro?: true }
   /** Beat the men who turn up (MissionDef.enemies says how many and where). */
   | { do: "fight" }
   /** Hold the action key at the spot. */
@@ -150,7 +150,7 @@ export const STEPS: Record<string, Step[]> = {
   stolen_car: [{ do: "runaway", path: [[463, -322], [1367, 307]], kind: "sedan", color: 0x15161a, who: "thief", say: ["चोरी की काली सिडान का पीछा करो।", "Chase down the stolen black sedan."], after: [["thief", "गाड़ी ले लो, हमरी साँस तो छोड़ दो!", "Take the car, just let me breathe!"], ["police_singh", "(वायरलेस पे) कानपुर पुलिस में भर्ती होना है क्या, बिटिया?", "(on the wireless) Thinking of joining the Kanpur police, young lady?"]] }],
   metro_ride: [
     { do: "go", say: ["बड़ा चौराहा मेट्रो स्टेशन पहुँचो।", "Go to Bada Chauraha metro station."], after: [["k", "ज़मीन के नीचे से झील तक। नया कानपुर!", "Under the ground to the lake. New Kanpur!"]] },
-    { do: "go", say: ["मेट्रो पकड़कर मोती झील उतरो।", "Take the metro and get off at Moti Jheel."] },
+    { do: "go", metro: true, say: ["मेट्रो पकड़कर मोती झील उतरो।", "Take the metro and get off at Moti Jheel."] },
     { do: "talk", who: "ped_priya", say: ["झील के पास प्रिया से मिलो।", "Meet Priya by the lake."], after: [["ped_priya", "मेट्रो से आई? मैं तो बीस मिनट जाम में फँसी थी!", "You came by metro? I sat in traffic for twenty minutes!"]] },
   ],
   boat_race: [{ do: "boat", say: ["नाव लेकर पहले झंडे तक पहुँचो।", "Take a boat to the first flag."] }, ...Array.from({ length: 5 }, (_, i): Step => ({ do: "boat", say: [`झंडा ${i + 2} की ओर!`, `On to flag ${i + 2}!`] }))],

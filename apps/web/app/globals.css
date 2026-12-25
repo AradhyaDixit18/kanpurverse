@@ -116,11 +116,11 @@ h1, h2, h3 { margin: .2em 0 .5em; letter-spacing: -.01em; }
 .shop-panel.fitting{inset:5vh auto 5vh 3vw;width:min(460px,42vw);background:linear-gradient(150deg,#101a1aee,#0b1010e6)}
 .shop-panel.fitting .shop-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
 .shop-panel.fitting .shop-detail{max-height:34vh;overflow:auto}
-@media (max-width:900px){.shop-panel.fitting{inset:auto 8px 8px 8px;width:auto;height:52vh}}
+@media (max-aspect-ratio:1/1){.shop-panel.fitting{inset:auto 8px 8px 8px;width:auto;height:50vh}}@media (max-height:470px){.shop-panel.fitting{inset:8px auto 8px max(8px,env(safe-area-inset-left));width:46vw;padding:10px 14px}.shop-panel.fitting .shop-greet,.shop-panel.fitting footer{display:none}}
 
 /* Release QA (phone widths): the store panel kept its desktop layout and wrapped titles one word per line; the fitting
    room docks at the top so Kanupriya stays visible below it. */
-@media (max-width:760px){.shop-panel{inset:10px;padding:12px 14px}.shop-panel header{flex-wrap:wrap;gap:6px}.shop-panel h2{font-size:21px;line-height:1.15}.shop-greet{font-size:12.5px;margin:2px 0}.shop-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:10px}.shop-detail{max-height:38vh;overflow:auto}.shop-panel.fitting{inset:8px 8px auto 8px;width:auto;height:46vh}}
+@media (max-width:760px){.shop-panel{inset:10px;padding:12px 14px}.shop-panel header{flex-wrap:wrap;gap:6px}.shop-panel h2{font-size:21px;line-height:1.15}.shop-greet{font-size:12.5px;margin:2px 0}.shop-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:10px}.shop-detail{max-height:38vh;overflow:auto}}
 
 /* Loading screen: a still of the city, and a train that runs toward the station name board (ui/LoadingTrain.tsx). */
 .ld { overflow: hidden; background: radial-gradient(130% 100% at 80% 20%, #6b4a34 0, #2f2430 44%, #0b0a0d 100%); color: #f7f0e1; }
@@ -175,8 +175,8 @@ h1, h2, h3 { margin: .2em 0 .5em; letter-spacing: -.01em; }
 .m3-turn{position:absolute;inset:0;cursor:grab;touch-action:none}.m3-turn:active{cursor:grabbing}
 .m3-side.dress{width:min(600px,55%);justify-content:center;padding-block:clamp(12px,3vh,30px) clamp(40px,7vh,64px)}.m3-side.dress .m3-panel{max-height:100%}.dress .bio{margin:0 0 .4em;font-size:14.5px;line-height:1.55;color:#d9cfba}.dress .sw{min-width:40px;height:40px}.dress .row{position:sticky;bottom:-1.1rem;margin:12px -1.2rem -1.1rem;padding:12px 1.2rem;background:rgba(18,16,18,.96);border-top:1px solid rgba(255,235,200,.12)}
 .m3-poses{position:absolute;right:clamp(12px,3.4vw,54px);bottom:clamp(44px,8vh,72px);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:46vw}.m3-poses button{min-height:40px;padding:0 14px;border:1px solid rgba(255,235,200,.2);border-radius:6px;background:rgba(12,10,12,.72);color:#f7f0e1;cursor:pointer}.m3-poses button.on{border-color:#f2b63c;color:#ffe2a3}
-@media (max-aspect-ratio:1/1){.m3-side.dress{inset:auto 0 0 0;width:100%;height:54%;padding:0 10px 34px}.m3-poses{bottom:auto;top:10px;max-width:94vw}}
-@media (max-height:470px){.m3-side.dress{width:55%;padding:8px 0 28px max(12px,env(safe-area-inset-left))}.m3-poses{max-width:42vw}}
+@media (max-aspect-ratio:1/1){.m3-side.dress{inset:auto 0 0 0;width:100%;height:54%;padding:0 10px 34px}.m3-poses{bottom:auto;top:10px;right:0;left:0;max-width:none;justify-content:center;flex-wrap:nowrap;gap:5px}.m3-poses button{min-height:36px;padding:0 10px;font-size:13px}.m3:has(.dress) .m3-veil{background:linear-gradient(0deg,rgba(8,7,8,.8) 0,transparent 52%)}}
+@media (max-height:470px){.m3-side.dress{width:55%;padding:8px 0 28px max(12px,env(safe-area-inset-left))}.dress .bio{display:none}.dress .row{padding-block:8px;margin-top:8px}.dress .row .btn{padding:.5em 1.1em}.m3-poses{max-width:44vw;flex-wrap:nowrap;gap:5px;bottom:34px}.m3-poses button{min-height:36px;padding:0 9px;font-size:13px}}
 
 /* A screen with nothing behind it but the evening. */
 .screen.dusk{background:radial-gradient(130% 100% at 80% 20%,#6b4a34 0,#2f2430 44%,#0b0a0d 100%);color:#f7f0e1}.dusk .m3-title b{margin:auto}.dusk .m3-title i::after{display:none}.dusk .studio-mark{text-align:center}

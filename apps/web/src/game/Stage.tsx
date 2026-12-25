@@ -44,7 +44,7 @@ function pick(a: Step, p: { at: P2; r: number; done: () => void; id: string }) {
 
 function Hold({ act, at, done }: Doing<"hold">) {
   const [x, z] = act.at ?? at, height = useHeight(), [y, setY] = useState<number | null>(null), [gone, setGone] = useState(false);
-  useEffect(() => { stage.offer = { key: `hold:${x},${z}`, label: act.verb, x, z, r: act.goods === "press" || act.goods === "crate" || act.goods === "console" ? 2.8 : 2.3, secs: act.secs ?? 1.2, pose: act.pose ?? "take", done: () => { setGone(true); done(); } }; if (act.at) stage.mark = { x, z }; return () => { stage.offer = null; }; }, [act, x, z, done]);
+  useEffect(() => { stage.offer = { key: `hold:${x},${z}`, label: act.verb, x, z, r: act.goods === "press" || act.goods === "crate" || act.goods === "console" ? 2.8 : act.goods ? 2.3 : 3.4, secs: act.secs ?? 1.2, pose: act.pose ?? "take", done: () => { setGone(true); done(); } }; stage.mark = { x, y: act.goods ? 1.7 : 1.3, z }; return () => { stage.offer = null; }; }, [act, x, z, done]);
   useFrame(() => { if (y === null && gapTo(x, z) < 40) setY(height(x, z)); if (act.pose === "drink" && !gone && stage.held > 0.12) setGone(true); else if (act.pose === "drink" && gone && stage.held === 0 && stage.offer) setGone(false); });
   return act.goods && y !== null && !(gone && act.goods !== "press" && act.goods !== "console" && act.goods !== "crate") ? <Thing goods={act.goods} p={[x, y, z]} yaw={act.yaw ?? 0} /> : null;
 }
