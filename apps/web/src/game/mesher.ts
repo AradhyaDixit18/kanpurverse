@@ -53,6 +53,12 @@ export class Mesher {
     for (let r = 0; r < R; r++) for (let c = 0; c < n; c++) { const p = at(r, c), u0 = at(r - 1, c), u1 = at(r + 1, c), v0 = at(r, c - 1), v1 = at(r, c + 1), a = [u1[0] - u0[0], u1[1] - u0[1], u1[2] - u0[2]], b = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]], x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0], l = (Math.hypot(x, y, z) || 1) * (flip ? -1 : 1); pos.push(...p); nor.push(x / l, y / l, z / l); }
     for (let r = 0; r + 1 < R; r++) for (let c = 0; c + 1 < n; c++) { const k = r * n + c; if (flip) idx.push(k, k + 1, k + n, k + 1, k + n + 1, k + n); else idx.push(k, k + n, k + 1, k + 1, k + n, k + n + 1); } return this.mesh(pos, nor, idx);
   }
+  /** Rounded body swept along z through stations [z, y, width, height]; `n` squares the section (2 is an ellipse, 5 nearly a box). */
+  pod(stations: [number, number, number, number][], n = 2.6, seg = 20, x = 0) {
+    const rows: V3[][] = [], S = stations, at = (i: number, k: number) => S[Math.max(0, Math.min(S.length - 1, i))][k]; for (let i = 0; i + 1 < S.length; i++) for (let q = 0; q < 5; q++) { const t = q / 5, c = (k: number) => { const a = at(i - 1, k), b = at(i, k), d = at(i + 1, k), e = at(i + 2, k); return 0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t); }; rows.push(ringOf(c(0), c(1), Math.max(0.002, c(2)), Math.max(0.002, c(3)))); }
+    const L = S[S.length - 1], F = S[0]; rows.push(ringOf(L[0], L[1], L[2], L[3])); rows.unshift(ringOf(F[0], F[1], 0.002, 0.002)); rows.push(ringOf(L[0], L[1], 0.002, 0.002)); return this.skin(rows, true, L[0] > F[0]);
+    function ringOf(z: number, y: number, w: number, h: number): V3[] { return Array.from({ length: seg }, (_, i) => { const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return [x + (Math.sign(c) * Math.pow(Math.abs(c), 2 / n) * w) / 2, y + (Math.sign(s) * Math.pow(Math.abs(s), 2 / n) * h) / 2, z]; }); }
+  }
   geometry() {
     const g = new THREE.BufferGeometry(), at = (n: string, a: number[], k: number) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); at("position", this.pos, 3); at("normal", this.nor, 3); at("color", this.col, 3); at("aPbr", this.pbr, 3); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.idx), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
   }
