@@ -1,8 +1,8 @@
 {
- "fetchedAt": "2026-12-25T03:39:04Z",
+ "fetchedAt": "2026-12-25T04:31:56Z",
  "source": "https://minedbuildings.z5.web.core.windows.net/global-buildings/dataset-links.csv",
  "license": "ODbL 1.0",
- "outlines": 31326,
+ "outlines": 31314,
  "withHeight": 0,
  "alsoInOsm": 1623,
  "cutBackFromStreets": 12898,
@@ -12,5 +12,5 @@
   "median": 3.3,
   "p90": 7.0
  },
- "kB": 1745
+ "kB": 1744
 }
