@@ -1,12 +1,17 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { trafficPose,trafficStepClear } from "../apps/web/src/game/trafficMotion";
 import { advancePedestrian } from "../apps/web/src/game/pedestrianPhysics";
 import { createCharacterController } from "../apps/web/src/game/characterPhysics";
-beforeAll(async()=>{await RAPIER.init();});
-const road={a:[0,0] as [number,number],len:60,w:12,dx:0,dz:1,nx:-1,nz:0};
-it('keeps traffic continuous through turns and the loop seam',()=>{const period=trafficPose(road,0).period;let prev=trafficPose(road,0);for(let d=.1;d<period+.3;d+=.1){const p=trafficPose(road,d);expect(Math.hypot(p.x-prev.x,p.z-prev.z)).toBeLessThanOrEqual(.100001);expect(Math.abs(p.x)).toBeLessThanOrEqual(road.w/4+.00001);expect(p.z).toBeGreaterThanOrEqual(-.00001);expect(p.z).toBeLessThanOrEqual(road.len+.00001);prev=p;}});
-describe('moving entity contacts',()=>{
- it('stops a swept chassis for an on-foot player and resumes without a clock teleport',()=>{const w=new RAPIER.World({x:0,y:0,z:0});const car=w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0,.8,-8));w.createCollider(RAPIER.ColliderDesc.cuboid(.9,.72,1.9),car);const person=w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0,.95,0));w.createCollider(RAPIER.ColliderDesc.capsule(.55,.35),person);const shape=new RAPIER.Cuboid(.95,.72,1.95);w.step();for(let i=0;i<120;i++){const p=car.translation(),n={x:p.x,y:p.y,z:p.z+.2,yaw:0};if(trafficStepClear(w,car,shape,n))car.setNextKinematicTranslation(n);w.step();}expect(car.translation().z).toBeLessThan(-2.2);const before=car.translation().z;w.removeRigidBody(person);w.step();const n={x:0,y:.8,z:before+.2,yaw:0};expect(trafficStepClear(w,car,shape,n)).toBe(true);car.setNextKinematicTranslation(n);w.step();expect(car.translation().z-before).toBeCloseTo(.2,4);w.free();});
- it('a pedestrian capsule cannot tunnel through a thin wall',()=>{const w=new RAPIER.World({x:0,y:-18,z:0});w.createCollider(RAPIER.ColliderDesc.cuboid(8,.5,8).setTranslation(0,-.5,0));w.createCollider(RAPIER.ColliderDesc.cuboid(2,2,.05).setTranslation(0,2,0));const p=w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0,.95,-2));w.createCollider(RAPIER.ColliderDesc.capsule(.55,.35),p);const c=createCharacterController(w);w.step();let vy=0;for(let i=0;i<120;i++){const r=advancePedestrian(p,c,{x:0,y:0,z:20},vy,1/60);vy=r.verticalSpeed;w.step();}expect(p.translation().z).toBeLessThan(-.35);expect(p.translation().y).toBeGreaterThan(.8);w.free();});
+import { RoadNet, TrafficSim } from "../apps/web/src/game/trafficSim";
+
+beforeAll(async () => { await RAPIER.init(); });
+it("traffic stops short of someone standing in the road and moves on once they step off", () => {
+  const net = new RoadNet([{ id: 1, cls: "secondary", w: 7, pts: [[0, 0], [400, 0]], oneway: true }]), sim = new TrafficSim(net, [{ halfW: 0.86, halfL: 1.95, top: 13, accel: 2, heavy: false, slim: false }]), m = sim.movers[0];
+  Object.assign(m, { live: true, lane: net.lanes[0], dir: 1, s: 40, off: 0, v: 9, x: 40, z: 0, yaw: Math.PI / 2 }); const person = [{ x: 110, z: 0.2, r: 0.45, v: 0 }];
+  for (let i = 0; i < 60 * 12; i++) sim.step(1 / 60, m.x, 0, person); expect(m.x + 1.95).toBeLessThan(110 - 0.45); expect(m.x).toBeGreaterThan(95); const x = m.x; for (let i = 0; i < 60 * 6; i++) sim.step(1 / 60, m.x, 0, []); expect(m.x).toBeGreaterThan(x + 15);
+});
+it("a pedestrian capsule cannot tunnel through a thin wall", () => {
+  const w = new RAPIER.World({ x: 0, y: -18, z: 0 }); w.createCollider(RAPIER.ColliderDesc.cuboid(8, 0.5, 8).setTranslation(0, -0.5, 0)); w.createCollider(RAPIER.ColliderDesc.cuboid(2, 2, 0.05).setTranslation(0, 2, 0));
+  const p = w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 0.95, -2)); w.createCollider(RAPIER.ColliderDesc.capsule(0.55, 0.35), p); const c = createCharacterController(w); w.step(); let vy = 0; for (let i = 0; i < 120; i++) { const r = advancePedestrian(p, c, { x: 0, y: 0, z: 20 }, vy, 1 / 60); vy = r.verticalSpeed; w.step(); }
+  expect(p.translation().z).toBeLessThan(-0.35); expect(p.translation().y).toBeGreaterThan(0.8); w.free();
 });
