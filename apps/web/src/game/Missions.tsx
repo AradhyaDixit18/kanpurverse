@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { MISSIONS, byPresence, chapterFor, sideMissionsOpen, stepOf, storyUnlocked } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { playerPos } from "./refs";
-import { nightFactor } from "./NightLights";
+import { beaconGain } from "./daylight";
 
 const NONE: string[] = [];
 export function MissionMarkers() {
@@ -21,7 +21,7 @@ function Spot({ p, r }: { p: [number, number]; r: number }) {
     new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, vertexShader: vertex, fragmentShader: "varying vec2 vUv; uniform float uTime, uFade, uGain; void main() { vec2 q = vUv * 2.0 - 1.0; float d = length(q), a = atan(q.y, q.x), ring = smoothstep(0.05, 0.0, abs(d - 0.93)), dash = smoothstep(0.35, 0.5, abs(fract(a * 1.909859 + uTime * 0.12) - 0.5) + 0.12) * smoothstep(0.03, 0.0, abs(d - 0.8)), wave = smoothstep(0.12, 0.0, abs(d - fract(uTime * 0.42) * 0.9)) * (1.0 - fract(uTime * 0.42)) * 0.4; float k = (ring + dash * 0.7 + wave + smoothstep(0.93, 0.2, d) * 0.05) * step(d, 1.0) * uFade; if (k < 0.004) discard; gl_FragColor = vec4(vec3(1.0, 0.72, 0.2) * uGain, k * 0.85); }" }),
     new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: u, vertexShader: vertex, fragmentShader: "varying vec2 vUv; uniform float uTime, uFade, uGain; void main() { float k = pow(1.0 - vUv.y, 2.6) * (0.75 + 0.25 * sin(vUv.x * 75.398 + uTime * 1.6)) * uFade * 0.3; if (k < 0.004) discard; gl_FragColor = vec4(vec3(1.0, 0.74, 0.26) * uGain, k); }" }),
   ], [u]);
-  useFrame((_, dt) => { u.uTime.value += dt; const d = Math.hypot(playerPos.x - p[0], playerPos.z - p[1]); u.uFade.value = Math.min(1, 0.25 + d / (r * 2.2)) * Math.min(1, Math.max(0, (260 - d) / 60)); u.uGain.value = 1.35 - nightFactor() * 1.1; });
+  useFrame((_, dt) => { u.uTime.value += dt; const d = Math.hypot(playerPos.x - p[0], playerPos.z - p[1]); u.uFade.value = Math.min(1, 0.25 + d / (r * 2.2)) * Math.min(1, Math.max(0, (260 - d) / 60)); u.uGain.value = beaconGain(); });
   return <group position={[p[0], 0.07, p[1]]}><mesh material={disc} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}><planeGeometry args={[r * 2, r * 2]} /></mesh><mesh material={wall} position={[0, 0.9, 0]} renderOrder={5}><cylinderGeometry args={[r * 0.93, r * 0.93, 1.8, 48, 1, true]} /></mesh></group>;
 }
 let gem: THREE.BufferGeometry | null = null; const gold: Record<string, THREE.MeshStandardMaterial> = {};

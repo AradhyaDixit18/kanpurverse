@@ -15,7 +15,7 @@ import { boardFare, CABS, jobs, offerFare, passGate, payFare, quitJob, RACES, st
 import { insideBuilding, roadsNear } from "./roads";
 import { Mesher, modelMaterial } from "./mesher";
 import { SignText } from "./SignText";
-import { nightFactor } from "./NightLights";
+import { beaconGain } from "./daylight";
 import { playerPos, vehicleTelemetry } from "./refs";
 import { checkTrophies } from "./trophies";
 import { stage } from "./stage";
@@ -50,7 +50,7 @@ const partsNow = () => { const s = useStore.getState(), h = s.inVehicle ? s.game
 /** A soft ring on the ground with a low wall of light, in any colour. */
 function Beacon({ colour, r, checked }: { colour: string; r: number; checked?: boolean }) {
   const mat = useMemo(() => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(colour) }, uT: { value: 0 }, uK: { value: 1 }, uChk: { value: checked ? 1 : 0 } }, vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 vUv; uniform vec3 uC; uniform float uT, uK, uChk; void main() { float u = vUv.x * 48.0 + uT * 1.4, band = step(0.5, fract(u * 0.5)) , row = step(0.5, fract(vUv.y * 2.0)), chk = abs(band - row), k = pow(1.0 - vUv.y, 1.8) * (0.7 + 0.3 * sin(uT * 3.0)) * mix(1.0, 0.35 + 0.9 * chk, uChk); if (k < 0.01) discard; gl_FragColor = vec4(uC * 1.3 * uK, k * 0.55); }" }), [colour, checked]); useEffect(() => () => mat.dispose(), [mat]);
-  useFrame((_, dt) => { mat.uniforms.uT.value += dt; mat.uniforms.uK.value = 1.25 - nightFactor(); }); return <mesh material={mat} position={[0, 0.75, 0]} renderOrder={5}><cylinderGeometry args={[r, r, 1.5, 48, 1, true]} /></mesh>;
+  useFrame((_, dt) => { mat.uniforms.uT.value += dt; mat.uniforms.uK.value = beaconGain(); }); return <mesh material={mat} position={[0, 0.75, 0]} renderOrder={5}><cylinderGeometry args={[r, r, 1.5, 48, 1, true]} /></mesh>;
 }
 let arch: THREE.BufferGeometry | null = null;
 /** Two bamboo poles, a cloth between them, marigolds along the top. */

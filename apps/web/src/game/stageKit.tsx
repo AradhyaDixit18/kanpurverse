@@ -1,6 +1,6 @@
 "use client";
 /** Shared pieces of the mission stage: a person waiting somewhere, a thing lying about with a glint on it, and the height of the ground. */
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
@@ -12,6 +12,8 @@ import { modelMaterial } from "./mesher";
 import { playerPos } from "./refs";
 import { useStore } from "../state/store";
 import type { BodyCues } from "./bodyCues";
+import { habitOf, seedOf } from "./habits";
+import { mannerOf } from "./manner";
 
 export type P2 = [number, number];
 /** Time does not pass for a mission while she talks, shops or the game is paused. */
@@ -22,11 +24,14 @@ export function useHeight() { const { world, rapier } = useRapier(); return useM
 
 export const lookOf = (who: string) => { const n = NPCS.find(p => p.id === who); return n ? npcLook(n) : stranger(who); };
 export const nameOf = (who: string) => { const n = NPCS.find(p => p.id === who), o = SPEAKERS[who]; return n ? { hi: n.nameHi, en: n.name } : { hi: o?.hi ?? "", en: o?.en ?? "" }; };
+const said = { n: 300000 };
 /** Somebody standing where the story needs them. They turn to her when she comes near. */
-export function Person({ who, p, y = 0, yaw = 0, anim = "idle", watch = true, motion, weapon, tag = true }: { who: string; p: P2; y?: number; yaw?: number; anim?: AnimState; watch?: boolean; motion?: BodyCues; weapon?: string; tag?: boolean }) {
-  const g = useRef<THREE.Group>(null), look = useMemo(() => lookOf(who), [who]), en = useStore(s => s.settings.lang === "english"), name = nameOf(who);
+export function Person({ who, p, y = 0, yaw = 0, anim = "idle", watch = true, motion, weapon, tag = true, says }: { who: string; p: P2; y?: number; yaw?: number; anim?: AnimState; watch?: boolean; motion?: BodyCues; weapon?: string; tag?: boolean; /** In a scene: the line this one is saying, or "" while listening. */ says?: string }) {
+  const g = useRef<THREE.Group>(null), look = useMemo(() => lookOf(who), [who]), own = useMemo<BodyCues>(() => ({ speed: 0, habit: habitOf(look, seedOf(who)) }), [look, who]), heard = useRef(0);
+  useEffect(() => { if (says === undefined) { own.idle = undefined; return; } if (!says) { own.idle = "Listen_Loop"; return; } const m = mannerOf(says, ++heard.current); own.idle = m.loop; if (m.act) own.act = { id: ++said.n, clip: m.act, rate: 1, blend: 0.22 }; }, [says, own]);
+  const en = useStore(s => s.settings.lang === "english"), name = nameOf(who);
   useFrame((_, dt) => { const o = g.current; if (!o || !watch) return; const near = gapTo(p[0], p[1]) < 7, want = near ? Math.atan2(playerPos.x - p[0], playerPos.z - p[1]) : yaw; let d = want - o.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; o.rotation.y += d * (1 - Math.exp(-dt * 5)); });
-  return <group ref={g} position={[p[0], y, p[1]]} rotation={[0, yaw, 0]}><Avatar appearance={look.app} kit={look.kit} anim={anim} name={tag ? (en ? name.en : name.hi) : undefined} nameColor="#ffd98a" motion={motion} weapon={weapon} /></group>;
+  return <group ref={g} position={[p[0], y, p[1]]} rotation={[0, yaw, 0]}><Avatar appearance={look.app} kit={look.kit} anim={anim} name={tag ? (en ? name.en : name.hi) : undefined} nameColor="#ffd98a" motion={motion ?? own} weapon={weapon} /></group>;
 }
 
 let sparkle: { geo: THREE.PlaneGeometry; mat: THREE.ShaderMaterial } | null = null;

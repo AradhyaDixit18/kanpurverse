@@ -66,6 +66,7 @@ const MAKES: Record<string, Make> = {
 };
 /** Held now and then, but nothing to fight with. */
 const PROPS: Record<string, Make> = {
+  phone: { grip: 0, carry: 0, hand: "r", long: 0.15, build: k => { k.paint(0x15171a, 0.3, 0.35); k.box(0.004, 0, 0.022, 0.009, 0.074, 0.154, 0.003); k.paint(0x86b6e6, 0.2, 0, -0.55); k.box(-0.0016, 0, 0.022, 0.0012, 0.066, 0.14); } },
   kulhad: { grip: 0, carry: 0, hand: "r", long: 0.08, build: k => k.at([0, 0.004, -0.035], () => { k.paint(0x9a5a34, 0.9); k.lathe(0, 0, 0, [[0.024, 0], [0.026, 0.004], [0.036, 0.074], [0.039, 0.08], [0.035, 0.08], [0.031, 0.062], [0, 0.062]], 18); k.paint(0x8a5a30, 0.25); k.cyl(0, 0.06, 0, 0.031, 0.004, 18); }, [Math.PI / 2, 0, 0]) },
 };
 const makeOf = (id: string) => MAKES[id] ?? PROPS[id];

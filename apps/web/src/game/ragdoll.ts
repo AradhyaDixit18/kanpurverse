@@ -4,6 +4,7 @@
  * it happens in the figure's own space, so people of any height share it. Tested in tests/ragdoll.test.ts.
  */
 import * as THREE from "three";
+import { weight } from "./playerStatus";
 
 const BONE = ["pelvis", "spine_03", "Head", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r"] as const;
 const PELVIS = 0, CHEST = 1, HEAD = 2, SL = 3, SR = 4, EL = 5, ER = 6, HL = 7, HR = 8, TL = 9, TR = 10, KL = 11, KR = 12, FL = 13, FR = 14, N = 15;
@@ -15,7 +16,7 @@ const STICKS: [number, number][] = [[PELVIS, CHEST], [CHEST, HEAD], [SL, SR], [T
 const APART: [number, number, number][] = [[HEAD, SL, 0.86], [HEAD, SR, 0.86], [SL, HL, 0.42], [SR, HR, 0.42], [TL, FL, 0.42], [TR, FR, 0.42], [CHEST, KL, 0.55], [CHEST, KR, 0.55]];
 const DRIVEN = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head", "clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r"];
 const G = 12.5, STEP = 1 / 60;
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _s = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _s = new THREE.Vector3();
 
 export interface Push { /** Speed the whole body is given (m/s, in the world). */ x: number; y: number; z: number; /** Turning over, in the direction of travel (rad/s). */ tumble?: number; /** Extra speed at one height, 0 feet to 1.7 head. */ at?: number; hit?: number }
 export interface Surroundings { /** Height of what one would land on at a spot. */ floor?: (x: number, z: number) => number; /** True when something solid stands between two points. */ wall?: (x0: number, y: number, z0: number, x1: number, z1: number) => boolean }
@@ -51,7 +52,7 @@ export class Ragdoll {
 
   step(dt: number) { if (!this.live || this.asleep || this.rising) return; this.owed = Math.min(0.12, this.owed + dt); while (this.owed >= STEP) { this.owed -= STEP; this.t += STEP; this.tick(); if (this.asleep) return; } }
   private tick() {
-    const P = this.now, W = this.was, h = STEP, fall = (G / this.scale) * h * h; if (this.around.floor && this.root && (this.floorAt -= h) <= 0) { this.floorAt = 0.08; this.where(_a); this.floorY = (this.around.floor(_a.x, _a.z) - this.root.getWorldPosition(_b).y) / this.scale; }
+    const P = this.now, W = this.was, h = STEP, fall = ((G * weight()) / this.scale) * h * h; if (this.around.floor && this.root && (this.floorAt -= h) <= 0) { this.floorAt = 0.08; this.where(_a); this.floorY = (this.around.floor(_a.x, _a.z) - this.root.getWorldPosition(_b).y) / this.scale; }
     if (this.around.wall && this.root) for (const i of [PELVIS, HEAD]) { const x0 = W[i * 3], z0 = W[i * 3 + 2], x1 = P[i * 3], z1 = P[i * 3 + 2]; if (Math.hypot(x1 - x0, z1 - z0) < 0.02) continue; this.root.localToWorld(_a.set(x0, P[i * 3 + 1], z0)); this.root.localToWorld(_b.set(x1 + (x1 - x0) * 3, P[i * 3 + 1], z1 + (z1 - z0) * 3)); if (this.around.wall(_a.x, _a.y, _a.z, _b.x, _b.z)) { const sx = (x1 - x0) * 1.12, sz = (z1 - z0) * 1.12; for (let k = 0; k < N; k++) { W[k * 3] += sx; W[k * 3 + 2] += sz; } break; } }
     let fast = 0; for (let i = 0; i < N; i++) { const j = i * 3, vx = (P[j] - W[j]) * 0.996, vy = (P[j + 1] - W[j + 1]) * 0.996, vz = (P[j + 2] - W[j + 2]) * 0.996; W[j] = P[j]; W[j + 1] = P[j + 1]; W[j + 2] = P[j + 2]; P[j] += vx; P[j + 1] += vy - fall; P[j + 2] += vz; }
     for (let n = 0; n < 7; n++) {

@@ -40,7 +40,7 @@ export function LampPool() {
       // the last lamp in fades as the next one draws level, so the change-over never shows
       const l = f.lamp, share = Math.min(1, Math.max(0, (cut - f.d) / 7)); l.lent = share; light.position.set(l.x, l.y, l.z); light.color.copy(l.color); light.distance = l.reach; light.intensity = l.power * share;
     });
-    spots.current.forEach((light, i) => { if (!light) return; light.intensity = headlamps.power / spots.current.length; light.position.copy(headlamps.from[i]); aims[i].position.copy(headlamps.to[i]); aims[i].updateMatrixWorld(); light.target = aims[i]; });
+    spots.current.forEach((light, i) => { if (!light) return; light.intensity = headlamps.power / spots.current.length; light.position.copy(headlamps.from[i]); light.position.y += 0.7; /* thrown from a little higher than the lamps are, or every pebble in the road throws light back */ aims[i].position.copy(headlamps.to[i]); aims[i].updateMatrixWorld(); light.target = aims[i]; });
   });
   return <group name="lamps">
     {Array.from({ length: g.lamps }, (_, i) => <pointLight key={`p${g.lamps}:${i}`} ref={r => { points.current[i] = r; points.current.length = g.lamps; }} intensity={0} decay={2} />)}

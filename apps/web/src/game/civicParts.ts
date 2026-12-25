@@ -1,0 +1,23 @@
+/** Pieces the public buildings share: windows, doors, the street wall with its gate, flags and water tanks. */
+import type { Mesher } from "./mesher";
+import { GOLD, IRON, railing } from "./shapes";
+
+export type V3 = [number, number, number];
+export type Block = [cx: number, cy: number, cz: number, hx: number, hy: number, hz: number];
+export interface Label { p: V3; size: number; color: string; /** Which line: the Hindi name, the English one, or words of its own. */ say: "hi" | "en" | [string, string?]; turn?: number }
+export interface Built { solid: Block[]; labels: Label[] }
+export const GLASS = 0x1c2a33;
+export const pick = <T,>(l: readonly T[], n: number): T => l[((n % l.length) + l.length) % l.length];
+
+/** One window: dark glass in a frame, with a sill and a shade over it. */
+export function pane(k: Mesher, x: number, y: number, z: number, w: number, h: number, frame: number, shade = 0) { k.paint(GLASS, 0.1, 0.3, 0.45); k.box(x, y + h / 2, z, w, h, 0.06); k.paint(frame, 0.55); for (const s of [-1, 1]) { k.box(x + (s * w) / 2, y + h / 2, z + 0.05, 0.08, h + 0.08, 0.1); k.box(x, y + h / 2 + (s * h) / 2, z + 0.05, w + 0.08, 0.08, 0.1); } k.box(x, y + h / 2, z + 0.05, 0.05, h, 0.06); k.box(x, y + h * 0.68, z + 0.05, w, 0.05, 0.06); if (shade) { k.paint(shade, 0.85); k.box(x, y + h + 0.16, z + 0.3, w + 0.5, 0.09, 0.62); k.box(x, y - 0.07, z + 0.08, w + 0.24, 0.08, 0.2); } }
+export function doorway(k: Mesher, x: number, y: number, z: number, w: number, h: number, col: number) { k.paint(col, 0.55); k.box(x, y + h / 2, z, w, h, 0.07); k.paint(0xe9e2d0, 0.8); for (const s of [-1, 1]) k.box(x + s * (w / 2 + 0.06), y + h / 2, z + 0.02, 0.12, h + 0.12, 0.12); k.box(x, y + h + 0.06, z + 0.02, w + 0.24, 0.12, 0.12); k.paint(0x3a2412, 0.6); for (const q of [0.28, 0.7]) for (const s of [-1, 1]) k.box(x + s * w * 0.24, y + h * q, z + 0.045, w * 0.36, h * 0.32, 0.02); }
+/** National flag on a mast: three bands and a wheel of spokes. */
+export function tricolour(k: Mesher, x: number, y: number, z: number, h: number, s = 1) { k.paint(0xd8d4c8, 0.4, 0.4); k.cyl(x, y, z, 0.05 * s, h, 10, 0.032 * s); k.paint(GOLD, 0.3, 0.8); k.ball(x, y + h + 0.05, z, 0.07 * s, 0.07 * s, 0.07 * s, 10); const w = 1.8 * s, b = 0.4 * s, wave = (u: number) => 0.12 * s * Math.sin(u * 7) * u; for (const [i, c] of [0x138808, 0xf4f4f0, 0xff8f1c].entries()) { k.paint(c, 0.85); const y0 = y + h - 0.1 - 3 * b + i * b, row = (v: number): V3[] => Array.from({ length: 9 }, (_, q) => [x + 0.05 * s + (q / 8) * w, y0 + v * b, z + wave(q / 8)]); k.skin([row(1), row(0)]); k.skin([row(1), row(0)], false, true); } k.paint(0x0a2a7a, 0.7); k.ring(x + 0.05 * s + w * 0.5, y + h - 0.1 - 1.5 * b, z + wave(0.5), b * 0.36, 0.014 * s, "z", 20); for (let i = 0; i < 12; i++) k.at([x + 0.05 * s + w * 0.5, y + h - 0.1 - 1.5 * b, z + wave(0.5)], () => k.box(0, b * 0.17, 0, 0.012 * s, b * 0.34, 0.012), [0, 0, (i * Math.PI) / 6]); }
+/** Street wall of a compound with an open gate in the middle; returns what is solid. */
+export function compound(k: Mesher, w: number, z: number, wall: number, trim: number, gate = 5.4, arch = true): Block[] {
+  for (const s of [-1, 1]) { const a = s * (gate / 2 + 0.4), b = (s * w) / 2, l = Math.abs(b - a), c = (a + b) / 2; k.paint(wall, 0.9); k.box(c, 0.45, z, l, 0.9, 0.24); k.paint(trim, 0.85); k.box(c, 0.94, z, l, 0.08, 0.34, 0.01); railing(k, Math.min(a, b), Math.max(a, b), 0.95, z, 0.95); k.paint(wall, 0.88); k.box(s * (gate / 2 + 0.32), 1.6, z, 0.72, 3.2, 0.72, 0.02); k.paint(trim, 0.8); k.box(s * (gate / 2 + 0.32), 3.26, z, 0.92, 0.16, 0.92, 0.02); k.paint(0xfff0cc, 0.4, 0, 1.4); k.ball(s * (gate / 2 + 0.32), 3.5, z, 0.17, 0.17, 0.17, 14); k.paint(IRON, 0.5, 0.6); k.at([s * (gate / 2), 0, z], () => { for (let i = 0; i <= 12; i++) k.box(0, 1.15, -i * 0.2, 0.03, 2.1, 0.03); for (const y of [0.18, 1.1, 2.1]) k.box(0, y, -1.2, 0.04, 0.05, 2.5); }, [0, s * 0.16, 0]); }
+  if (arch) { k.paint(wall, 0.86); k.box(0, 3.95, z, gate + 1.4, 1.1, 0.5, 0.02); k.paint(trim, 0.8); k.box(0, 4.55, z, gate + 1.7, 0.14, 0.7, 0.02); k.box(0, 3.36, z, gate + 1.5, 0.1, 0.6, 0.01); k.slab([[-gate * 0.32, 4.62], [gate * 0.32, 4.62], [0, 5.35]], 0.4, [], z - 0.2); }
+  return [-1, 1].map((s): Block => [s * (gate / 4 + w / 4 + 0.2), 0.95, z, (w / 2 - gate / 2 - 0.2) / 2, 0.95, 0.2]);
+}
+export const tank = (k: Mesher, x: number, y: number, z: number, c = 0x17191b) => { k.paint(0x9d9484, 0.95); k.box(x, y + 0.2, z, 1.5, 0.4, 1.5); k.paint(c, 0.45); k.lathe(x, y + 0.4, z, [[0.6, 0], [0.64, 0.05], [0.61, 0.28], [0.64, 0.33], [0.61, 0.56], [0.64, 0.61], [0.61, 0.85], [0.64, 0.9], [0.55, 1.12], [0.22, 1.28], [0, 1.3]], 22); };

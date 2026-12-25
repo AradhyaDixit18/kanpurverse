@@ -60,15 +60,22 @@ export class TrafficSim {
   }
   /** Take a vehicle off the road; it turns up again somewhere else later. */
   remove(m: Mover) { m.live = false; m.held = m.empty = false; m.panic = 0; m.v = 0; m.fresh++; }
+  /** The streets within reach that suit a kind of vehicle, with a running total of how likely each is; good until she has gone twenty metres. */
+  private pools: ({ x: number; z: number; far: number; list: Lane[]; sum: number[]; total: number } | undefined)[] = [];
+  private streets(x: number, z: number, far: number, b: Body) {
+    const kind = b.heavy ? 2 : b.slim ? 0 : 1, old = this.pools[kind]; if (old && old.far === far && Math.hypot(old.x - x, old.z - z) < 20) return old;
+    const list = this.net.near(x, z, far - 15).filter(l => l.len > 24 && this.fits(l, b)), sum: number[] = []; let total = 0; for (const l of list) sum.push((total += Math.min(l.len, 260) * (l.w / 7) ** (b.slim ? 0.9 : 1.6) * l.busy)); // wide streets get most of the cars, two-wheelers go everywhere
+    return (this.pools[kind] = { x, z, far, list, sum, total });
+  }
   /** Put a vehicle on a street at least `near` metres from (x, z) and within reach, clear of others. Returns false when no place was found. */
   spawn(m: Mover, x: number, z: number, near = 45) {
-    const far = this.reach - 55, sight = Math.min(190, this.reach * 0.62), pool = this.net.near(x, z, far - 15).filter(l => l.len > 24 && this.fits(l, m.body)), sum: number[] = []; let total = 0; for (const l of pool) sum.push((total += Math.min(l.len, 260) * (l.w / 7) ** (m.body.slim ? 0.9 : 1.6) * l.busy)); // wide streets get most of the cars, two-wheelers go everywhere
-    for (let t = 0; t < 16 && pool.length; t++) { const q = this.rnd() * total, l = pool[sum.findIndex(s => s >= q)] ?? pool[0], dir: 1 | -1 = l.oneway || this.rnd() < 0.5 ? 1 : -1, s = 6 + this.rnd() * (l.len - 14), off = this.offset(l, m.body), p = this.place(l, dir, s, off), d = Math.hypot(p.x - x, p.z - z); if (d < near || d > far || (this.look && t < 12 && d < sight && ((p.x - x) * this.look[0] + (p.z - z) * this.look[1]) / d > 0.35) || this.movers.some(o => o !== m && o.live && Math.hypot(o.x - p.x, o.z - p.z) < o.body.halfL + m.body.halfL + 5)) continue;
+    const far = this.reach - 55, sight = Math.min(190, this.reach * 0.62), { list: pool, sum, total } = this.streets(x, z, far, m.body);
+    for (let t = 0; t < 16 && pool.length; t++) { const q = this.rnd() * total; let lo = 0, hi = sum.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (sum[mid] >= q) hi = mid; else lo = mid + 1; } const l = pool[lo], dir: 1 | -1 = l.oneway || this.rnd() < 0.5 ? 1 : -1, s = 6 + this.rnd() * (l.len - 14), off = this.offset(l, m.body), p = this.place(l, dir, s, off), d = Math.hypot(p.x - x, p.z - z); if (d < near || d > far || (this.look && t < 12 && d < sight && ((p.x - x) * this.look[0] + (p.z - z) * this.look[1]) / d > 0.35) || this.movers.some(o => o !== m && o.live && Math.hypot(o.x - p.x, o.z - p.z) < o.body.halfL + m.body.halfL + 5)) continue;
       Object.assign(m, { lane: l, dir, s, off, v: l.limit * 0.5, x: p.x, z: p.z, y: this.net.height(l, p.x, p.z), yaw: Math.atan2(p.tx, p.tz), pitch: 0, next: null, bend: null, stuck: 0, live: true, turn: 0, brake: false, shift: 0, held: false, empty: false, panic: 0 }); m.fresh++; return true; }
     m.live = false; return false;
   }
   step(dt: number, px: number, pz: number, obstacles: Obstacle[]) {
-    this.time += dt; let n = 0; for (const m of this.movers) { if (m.held || m.empty) { m.v = 0; m.brake = true; if (m.empty && Math.hypot(m.x - px, m.z - pz) > 170) { m.empty = m.live = false; } continue; } if (!m.live && ++n > 0 && this.movers.filter(o => o.live).length >= this.most) continue; for (const f of this.frights) if (Math.hypot(m.x - f.x, m.z - f.z) < f.r) m.panic = 6; if (m.panic) m.panic = Math.max(0, m.panic - dt); if (!m.live || Math.hypot(m.x - px, m.z - pz) > this.reach || m.stuck > 26) { if (this.rnd() < 0.05 || m.live) this.spawn(m, px, pz, m.live || this.time > 3 ? Math.min(90, this.reach * 0.4) : 30); if (!m.live) continue; } this.drive(m, dt, obstacles); }
+    this.time += dt; let n = 0, asked = 0; for (const m of this.movers) { if (m.held || m.empty) { m.v = 0; m.brake = true; if (m.empty && Math.hypot(m.x - px, m.z - pz) > 170) { m.empty = m.live = false; } continue; } if (!m.live && ++n > 0 && this.movers.filter(o => o.live).length >= this.most) continue; for (const f of this.frights) if (Math.hypot(m.x - f.x, m.z - f.z) < f.r) m.panic = 6; if (m.panic) m.panic = Math.max(0, m.panic - dt); if (!m.live || Math.hypot(m.x - px, m.z - pz) > this.reach || m.stuck > 26) { if ((this.rnd() < 0.05 || m.live) && (this.time < 3 || ++asked <= 2)) /* looking for a place takes time: two of them a step */ this.spawn(m, px, pz, m.live || this.time > 3 ? Math.min(90, this.reach * 0.4) : 30); if (!m.live) continue; } this.drive(m, dt, obstacles); }
   }
   private drive(m: Mover, dt: number, obstacles: Obstacle[]) {
     const b = m.body, fx = Math.sin(m.yaw), fz = Math.cos(m.yaw), end = m.lane.len - this.trim(m.lane, m.dir, true), left = end - m.s; if (!m.next && !m.bend && left < 45) m.next = this.choose(m);

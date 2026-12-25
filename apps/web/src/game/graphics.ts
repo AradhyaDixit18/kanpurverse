@@ -60,12 +60,14 @@ const SHADOW_EXTENT: Record<ShadowQuality, number> = { off: 0, low: 30, medium: 
 /** How much of the city stands, and how green it is. */
 const LAND: Record<Quality, Pick<ResolvedGraphics, "tiles" | "groundMask" | "treesNear" | "treesMid" | "treeDetail" | "grass" | "grassReach" | "lamps" | "beams" | "people" | "trims" | "near" | "herself" | "figures" | "smallShadows">> = {
   low: { tiles: 1, groundMask: 256, treesNear: 16, treesMid: 70, treeDetail: 0.6, grass: 2200, grassReach: 16, lamps: 1, beams: 1, people: 75, trims: 45, near: 0.42, herself: 0.6, figures: 0.5, smallShadows: false },
-  medium: { tiles: 2, groundMask: 512, treesNear: 30, treesMid: 120, treeDetail: 0.85, grass: 7000, grassReach: 27, lamps: 3, beams: 2, people: 120, trims: 80, near: 0.75, herself: 0.85, figures: 0.6, smallShadows: true },
-  high: { tiles: 2, groundMask: 512, treesNear: 44, treesMid: 160, treeDetail: 1, grass: 14000, grassReach: 34, lamps: 4, beams: 2, people: 160, trims: 110, near: 1, herself: 1, figures: 0.72, smallShadows: true },
+  medium: { tiles: 2, groundMask: 512, treesNear: 30, treesMid: 120, treeDetail: 0.85, grass: 5200, grassReach: 27, lamps: 3, beams: 2, people: 120, trims: 80, near: 0.75, herself: 0.85, figures: 0.6, smallShadows: true },
+  high: { tiles: 2, groundMask: 512, treesNear: 44, treesMid: 160, treeDetail: 1, grass: 10500, grassReach: 34, lamps: 4, beams: 2, people: 160, trims: 110, near: 1, herself: 1, figures: 0.72, smallShadows: true },
   ultra: { tiles: 3, groundMask: 1024, treesNear: 60, treesMid: 210, treeDetail: 1, grass: 24000, grassReach: 42, lamps: 6, beams: 2, people: 210, trims: 160, near: 1.3, herself: 1, figures: 0.8, smallShadows: true },
 };
 /** Device-pixel-ratio ceiling per preset; the measured Ultra bottleneck was a 1.75 DPR SSAO pass. A phone's small screen needs a high ratio to look sharp, so there the pixel budget decides. */
 const DPR_CAP: Record<Quality, number> = { low: 1.75, medium: 1.6, high: 1.5, ultra: 1.5 }, PIXELS: Record<Quality, number> = { low: 0.9, medium: 1.9, high: 3.4, ultra: 6 };
+/** The picture may be worked out smaller than the canvas and stretched over it at the end, when time is short (Pace.tsx decides, Effects.tsx does it). The canvas keeps its size: a new one holds everything up for a twentieth of a second. */
+export const picture = { scale: 1 };
 /** The sharpest picture a window of this size may have. */
 export const sharpest = (g: Pick<ResolvedGraphics, "dpr" | "pixels" | "resScale">, w: number, h: number, device: number) => Math.max(0.5, Math.min(device, g.dpr[1], Math.sqrt((g.pixels * 1e6) / Math.max(1, w * h)) * g.resScale));
 

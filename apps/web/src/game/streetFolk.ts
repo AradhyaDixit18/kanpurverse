@@ -5,9 +5,11 @@
  */
 import { MARKETS } from "./cityBlocks";
 import { STRIPS, type Move } from "./crowdMoves";
+import { weatherNow } from "./weather";
 import { frightAt } from "./folk";
 import { wrap } from "./footwork";
 import { PLACE } from "./frontage";
+import { runtime } from "./playerStatus";
 import { footLine, kerbRoom } from "./kerb";
 import { clearOfReserved, kerbDistance, streetPoles, streetStalls } from "./propPlacement";
 import { insideBuilding, roadsNear, roadsVersion, segPoint, type Seg } from "./roads";
@@ -20,6 +22,13 @@ export function onward(w: Way, rnd = Math.random): Way { const e = w.dir > 0 ? w
 /** The nearest stretch of footpath, for somebody who is off it. */
 export function nearestWay(x: number, z: number, reach = 45): Way | null { let best: Way | null = null, bd = reach - 5; for (const seg of roadsNear(x, z, reach)) { if (seg.len < 10 || seg.cls === "service") continue; for (const side of [1, -1]) { const n: Way = { seg, side, d: Math.max(0.5, Math.min(seg.len - 0.5, (x - seg.a[0]) * seg.dx + (z - seg.a[1]) * seg.dz)), dir: 1 }, [a, b] = segPoint(seg, n.d, offOf(n)), q = Math.hypot(a - x, b - z); if (q < bd) { bd = q; best = n; } } } return best; }
 
+/** Ways to stand at a counter, to wait at the kerb, and to talk and be talked to; the ones named more than once are commoner. */
+const AT_COUNTER: Move[] = ["talk", "talkB", "talkC", "talk", "back", "hips", "idle", "idle", "text", "chai"], WAITING: Move[] = ["text", "text", "back", "hips", "idle", "chai", "squat"], TALKING: Move[] = ["talk", "talkB", "talkC"], LISTENING: Move[] = ["listen", "listen", "back", "hips", "chai"];
+export const oneOf = <T,>(l: readonly T[], r: number): T => l[Math.min(l.length - 1, Math.floor(r * l.length))];
+/** Who has thought of an umbrella. The rest cover their heads and hurry. */
+export const hasBrolly = (look: number) => (look * 7 + 3) % 5 < 3;
+/** The movement drawn for somebody in the distance: as he is, or with an umbrella up when it rains. */
+export const shownAs = (e: Extra): Move => (weatherNow.rain > 0.3 && e.move === "walk" ? (hasBrolly(e.look) ? "brolly" : "cover") : e.move);
 /** One of them. */
 export interface Extra { look: number; way: Way; x: number; z: number; yaw: number; pace: number; move: Move; /** Through the round of his movement, 0..1. */ phase: number; /** Seconds he goes on standing. */ stop: number; /** At a counter. */ post: Post | null; /** Seconds of running for his life. */ flee: number; /** Somebody with a body is him just now. */ real: boolean; /** Metres from her, when last looked. */ away: number }
 interface Post { x: number; z: number; yaw: number; taken: boolean }
@@ -55,22 +64,27 @@ export class StreetFolk {
   /** Somebody turns up: at a counter, with a friend, or on the way. False when there was no good place. */
   private arrive(from: number, px: number, pz: number, view: Look, open: boolean): boolean {
     const r = this.rnd, fits = (x: number, z: number) => { const d = Math.hypot(x - px, z - pz); return d >= from && d <= this.reach && (open || !inSight(view, x, z)); };
-    if (this.free.length && r() < 0.42) for (let t = 0; t < 8; t++) { const p = this.free[Math.floor(r() * this.free.length)]; if (p.taken || !fits(p.x, p.z)) continue; const way = nearestWay(p.x, p.z); if (!way) continue; p.taken = true; this.add(way, p.x, p.z, p.yaw, { post: p, stop: 14 + r() * 70, move: r() < 0.45 ? "talk" : "idle" }); return true; }
+    if (this.free.length && r() < 0.42) for (let t = 0; t < 8; t++) { const p = this.free[Math.floor(r() * this.free.length)]; if (p.taken || !fits(p.x, p.z)) continue; const way = nearestWay(p.x, p.z); if (!way) continue; p.taken = true; this.add(way, p.x, p.z, p.yaw, { post: p, stop: 14 + r() * 70, move: oneOf(AT_COUNTER, r()) }); return true; }
     for (let t = 0; t < 10 && this.pool.length; t++) {
       const q = r() * this.total, seg = (this.pool.find(p => p.sum >= q) ?? this.pool[0]).seg, dir: 1 | -1 = r() < 0.5 ? 1 : -1, w: Way = { seg, side: r() < 0.5 ? 1 : -1, d: 3 + r() * (seg.len - 6), dir, aside: dir * 0.2 + (r() - 0.5) * 0.3 }, [x, z] = segPoint(seg, w.d, offOf(w)); if (!fits(x, z) || insideBuilding(x, z, 0.5) || !clearOfReserved(x, z, 0.5) || roadsNear(x, z, 26).some(s => s !== seg && kerbDistance(x, z, [s]) < 0.3)) continue;
-      if (r() < 0.13 && this.chat(w)) return true; this.add(w, x, z, Math.atan2(seg.dx * dir, seg.dz * dir)); return true;
+      if (r() < 0.13 && this.chat(w)) return true; if (r() < 0.12 && this.wait(w)) return true; this.add(w, x, z, Math.atan2(seg.dx * dir, seg.dz * dir)); return true;
     } return false;
+  }
+  /** Somebody waiting: at the kerb with an arm out for an auto, or at the back of the footpath with a phone, a cup of tea, or nothing at all. */
+  private wait(w: Way): boolean {
+    const r = this.rnd, main = w.seg.w >= 9 && r() < 0.4, line = footLine(w.seg), aside = main ? 0.62 - line : Math.min(0.95, kerbRoom(w.seg) - 0.34 - line); if (!main && aside < 0.4) return false; const at = { ...w, aside }, [x, z] = segPoint(w.seg, w.d, offOf(at)); if (insideBuilding(x, z, 0.5) || streetStalls.list.some(s => Math.hypot(s.p[0] - x, s.p[1] - z) < 2.2) || streetPoles.list.some(s => Math.hypot(s.p[0] - x, s.p[1] - z) < 0.9) || this.list.some(e => Math.hypot(e.x - x, e.z - z) < 1.1)) return false;
+    this.add({ ...w, aside: w.dir * 0.2 }, x, z, Math.atan2(-w.seg.nx * w.side, -w.seg.nz * w.side) + (r() - 0.5) * (main ? 0.3 : 1), { stop: 18 + r() * 60, move: main ? "hail" : oneOf(WAITING, r()) }); return true;
   }
   /** Two who have met, out of everyone's way at the back of the footpath. */
   private chat(w: Way): boolean {
     const line = footLine(w.seg), back = Math.min(0.95, kerbRoom(w.seg) - 0.34 - line); if (back < 0.58) return false; const at = { ...w, aside: back }, [x, z] = segPoint(w.seg, w.d, offOf(at)); if (insideBuilding(x, z, 0.6) || streetStalls.list.some(s => Math.hypot(s.p[0] - x, s.p[1] - z) < 2.5) || streetPoles.list.some(s => Math.hypot(s.p[0] - x, s.p[1] - z) < 1.1)) return false;
-    const a = this.rnd() * 0.7 - 0.35, ux = w.seg.dx * Math.cos(a) + w.seg.nx * Math.sin(a), uz = w.seg.dz * Math.cos(a) + w.seg.nz * Math.sin(a), stop = 25 + this.rnd() * 80; for (const s of [1, -1]) this.add({ ...w, dir: s as 1 | -1, aside: s * 0.2 }, x + ux * 0.46 * s, z + uz * 0.46 * s, Math.atan2(-ux * s, -uz * s) + (this.rnd() - 0.5) * 0.3, { stop: stop + s, move: s > 0 ? "talk" : "listen" }); return true;
+    const a = this.rnd() * 0.7 - 0.35, ux = w.seg.dx * Math.cos(a) + w.seg.nx * Math.sin(a), uz = w.seg.dz * Math.cos(a) + w.seg.nz * Math.sin(a), stop = 25 + this.rnd() * 80; for (const s of [1, -1]) this.add({ ...w, dir: s as 1 | -1, aside: s * 0.2 }, x + ux * 0.46 * s, z + uz * 0.46 * s, Math.atan2(-ux * s, -uz * s) + (this.rnd() - 0.5) * 0.3, { stop: stop + s, move: oneOf(s > 0 ? TALKING : LISTENING, this.rnd()) }); return true;
   }
   drop(e: Extra) { if (e.post) e.post.taken = false; const i = this.list.indexOf(e); if (i >= 0) this.list.splice(i, 1); }
   /** He is needed as he is: from now on somebody else decides what he does. */
   claim(look: number): Extra | null { const e = this.due[look]; if (!e || e.real) return null; e.real = true; this.due[look] = null; return e; }
   /** She has gone by. */
-  giveBack(e: Extra, x: number, z: number, yaw: number, way: Way, phase: number, stop: number) { Object.assign(e, { real: false, x, z, yaw, way: { ...way, aside: way.dir * 0.2 + (this.rnd() - 0.5) * 0.3 }, phase, stop, flee: 0, move: stop > 0 ? (e.move === "walk" ? "idle" : e.move) : "walk" }); if (!stop && e.post) { e.post.taken = false; e.post = null; } }
+  giveBack(e: Extra, x: number, z: number, yaw: number, way: Way, phase: number, stop: number, how?: Move) { Object.assign(e, { real: false, x, z, yaw, way: { ...way, aside: way.dir * 0.2 + (this.rnd() - 0.5) * 0.3 }, phase, stop, flee: 0, move: stop > 0 ? how ?? (e.move === "walk" ? "idle" : e.move) : "walk" }); if (!stop && e.post) { e.post.taken = false; e.post = null; } }
   /** A moment goes by. `most` caps the number out of doors, `open` lets people turn up in plain view: the curtain is down, or she has just been put somewhere else. */
   step(dt: number, px: number, pz: number, day: number, view: Look, cap = Infinity, open = false) {
     this.survey(px, pz); this.due.fill(null); const want = Math.min(cap, this.want(day)); let extra = this.list.length - want; this.shy = (this.shy + 1) % 5;
@@ -78,6 +92,7 @@ export class StreetFolk {
       const e = this.list[i]; if (e.real) { e.away = Math.hypot(e.x - px, e.z - pz); continue; } const d = (e.away = Math.hypot(e.x - px, e.z - pz)); if (d > this.reach + 22 || (extra > 0 && !inSight(view, e.x, e.z))) { this.drop(e); extra--; continue; }
       if (d < this.ring) { const o = this.due[e.look]; if (!o || d < o.away) this.due[e.look] = e; }
       if (i % 5 === this.shy && !e.flee) { const f = frightAt(e.x, e.z); if (f) { e.flee = 7 + this.rnd() * 6; e.stop = 0; if (e.post) { e.post.taken = false; e.post = null; } const w = e.way, along = (e.x - f.x) * w.seg.dx + (e.z - f.z) * w.seg.dz; w.dir = along >= 0 ? 1 : -1; } }
+      if (runtime.party && !e.flee) continue; // everybody is dancing
       if (e.stop > 0) { e.stop -= dt; e.phase = (e.phase + dt / STRIPS[e.move].time) % 1; if (e.stop <= 0) { e.stop = 0; if (e.post) { e.post.taken = false; e.post = null; } } continue; }
       if (e.flee) e.flee = Math.max(0, e.flee - dt); e.move = e.flee ? "run" : "walk"; const w = e.way, s = w.seg, v = e.flee ? 4.5 : e.pace, u = (e.x - s.a[0]) * s.dx + (e.z - s.a[1]) * s.dz; w.d = u; if (w.dir > 0 ? u > s.len - 0.4 : u < 0.4) { e.way = onward(w, this.rnd); continue; }
       const [tx, tz] = segPoint(s, u + w.dir * 2.4, offOf(w)), dx = tx - e.x, dz = tz - e.z, turn = wrap(Math.atan2(dx, dz) - e.yaw); e.yaw = wrap(e.yaw + turn * Math.min(1, dt * 4)); const go = v * Math.max(0.15, Math.cos(Math.min(1.5, Math.abs(turn)))); e.x += Math.sin(e.yaw) * go * dt; e.z += Math.cos(e.yaw) * go * dt; e.phase = (e.phase + (go * dt) / STRIPS[e.move].stride) % 1;

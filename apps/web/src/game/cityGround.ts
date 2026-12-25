@@ -51,7 +51,10 @@ const BODY = `
     if (ml < 0.46 && mk.r > 0.85) { float ring = smoothstep(0.46, 0.44, ml); vec2 gd = abs(fract(md / 0.09) - 0.5); as = mix(as, vec3(0.13, 0.12, 0.11) + 0.07 * step(0.32, max(gd.x, gd.y)) * step(ml, 0.33), ring); }
     col = mix(col, as, road); nm = mix(nm, (texture2D(uAsphN, w / 3.1).xy - 0.5) * 0.9 * (1.0 - dust * 0.7), road); nm -= bowl * 1.25 * road; rough = mix(rough, 0.86, road);
     float gutter = road * (1.0 - smoothstep(0.52, 0.6, mk.r + jag * 0.3)) * smoothstep(0.4, 0.6, mk.g); col *= 1.0 - 0.42 * gutter; // dirt line where tarmac meets the kerb
-    float low = smoothstep(0.52, 0.4, n2 * 0.55 + n1 * 0.45 + 0.04 * n0), wet = uWet * (1.0 - park * 0.6), pool = max(wet * low, smoothstep(0.1, 0.5, uWet) * pit * road); col *= 1.0 - 0.42 * wet; rough = mix(rough, 0.42, wet * 0.8); rough = mix(rough, 0.04, pool); nm *= 1.0 - pool; col = mix(col, col * vec3(0.55, 0.56, 0.6), pool);
+    float low = smoothstep(0.52, 0.4, n2 * 0.55 + n1 * 0.45 + 0.04 * n0), wet = uWet * (1.0 - park * 0.6), pool = max(wet * low, smoothstep(0.1, 0.5, uWet) * pit * road); col *= 1.0 - 0.46 * wet; rough = mix(rough, 0.5, wet * (0.14 + 0.62 * road + 0.5 * pave * (1.0 - road))); rough = mix(rough, 0.04, pool); nm *= 1.0 - pool; col = mix(col, col * vec3(0.55, 0.56, 0.6), pool);
+    if (uRain > 0.02 && pool > 0.05 && far < 0.7) { // rings where drops fall into the standing water
+      vec2 lean = vec2(0.0); for (int k = 0; k < 2; k++) { vec2 q = w * (k == 0 ? 2.7 : 4.3) + float(k) * 7.31, c = floor(q); float h = fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453), t = fract(uTime * (0.8 + 0.6 * h) + h * 7.0); vec2 o = fract(q) - 0.5 - (vec2(fract(h * 17.3), fract(h * 71.9)) - 0.5) * 0.44; float d = length(o), r = t * 0.46; lean += (o / max(d, 1e-3)) * sin(clamp((d - r) * 46.0, -6.283, 6.283)) * smoothstep(0.14, 0.0, abs(d - r)) * (1.0 - t); }
+      nm += lean * 0.55 * uRain * pool * smoothstep(0.7, 0.3, far); }
     diffuseColor.rgb = col; gRough = rough; gN = normalize(vec3(nm.x * (1.0 - far * 0.8), 1.0, nm.y * (1.0 - far * 0.8)));
   }
 `;
@@ -61,9 +64,9 @@ function maps() { return (shared ??= { uAsphC: { value: surfaceTexture("asphalt"
 export function groundMaterial(mask: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, maps(), { uMask: { value: mask }, uWet: facadeUniforms.uWet, uFine: { value: graphicsNow().near >= 0.75 ? 1 : 0 } });
+    Object.assign(s.uniforms, maps(), { uMask: { value: mask }, uWet: facadeUniforms.uWet, uRain: facadeUniforms.uRain, uTime: facadeUniforms.uTime, uFine: { value: graphicsNow().near >= 0.75 ? 1 : 0 } });
     s.vertexShader = "varying vec2 vGuv; varying vec2 vGw;\n" + s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vGuv = uv; vGw = (modelMatrix * vec4(transformed, 1.0)).xz;");
-    s.fragmentShader = "uniform sampler2D uMask, uAsphC, uAsphN, uPaveC, uPaveN, uGrassC, uDirtC, uDirtN, uConcC; uniform float uWet, uFine; varying vec2 vGuv; varying vec2 vGw; float gRough; vec3 gN;\n" + s.fragmentShader.replace("#include <map_fragment>", BODY).replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;").replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);");
+    s.fragmentShader = "uniform sampler2D uMask, uAsphC, uAsphN, uPaveC, uPaveN, uGrassC, uDirtC, uDirtN, uConcC; uniform float uWet, uFine, uRain, uTime; varying vec2 vGuv; varying vec2 vGw; float gRough; vec3 gN;\n" + s.fragmentShader.replace("#include <map_fragment>", BODY).replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;").replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= 1.0 - 0.62 * uWet; // walls, trees and cars stand between a street and most of the sky; Effects.tsx puts them back into it");
   };
   m.customProgramCacheKey = () => "kanpur-ground"; return m;
 }

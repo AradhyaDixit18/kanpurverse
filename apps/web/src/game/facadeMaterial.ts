@@ -7,8 +7,8 @@
  */
 import * as THREE from "three";
 
-/** Shared by every facade material. `uNight` runs 0 (day) to 1 (night), `uWet` follows the rain. */
-export const facadeUniforms = { uNight: { value: 0 }, uWet: { value: 0 } };
+/** Shared by every facade material and the ground. `uNight` runs 0 (day) to 1 (night), `uWet` follows the rain and dries after it, `uRain` is what falls right now. `uCity` is the night as the city lights it: 0 when the mains fail. */
+export const facadeUniforms = { uNight: { value: 0 }, uCity: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 } };
 
 /** What an opening quad shows. */
 export const OPENING = { casement: 0, sliding: 1, louvred: 2, ventilator: 3, door: 4, gate: 5, shop: 6, shutter: 7, arch: 8, glazing: 9, mill: 10 } as const;
@@ -120,7 +120,7 @@ const OPEN_BODY = `
       c = vec3(0.62, 0.58, 0.51) * (kind == 7 ? 0.6 : 1.0); fNormal = sideN; shade = slope.y > 0.0 && ty <= tx ? 0.42 : 0.72;
     } else if (kind == 7) { // -------------------------------------------------------------- rolling steel shutter
       float slat = fract(q.y / 0.085); c = vTint * (0.8 + 0.25 * fvn(q * 1.7 + seed * 9.0)); float rust = fss(0.62, 0.8, ffbm(q * vec2(1.1, 0.7) + seed * 23.0) + 0.16 * fss(0.6, 0.0, q.y)); c = mix(c, vec3(0.24, 0.12, 0.065), rust * 0.75);
-      fNormal = normalize(vFn + up * (slat - 0.5) * 0.95 * near); c *= mix(0.86, 0.72 + 0.34 * fss(0.0, 0.3, slat), near); fRough = 0.52; fMetal = 0.25; if (q.y < 0.09) c = vec3(0.17); 
+      fNormal = normalize(vFn + up * (slat - 0.5) * 0.95 * near); c *= mix(0.86, 0.72 + 0.34 * fss(0.0, 0.3, slat), near); fRough = 0.52; fMetal = 0.25; if (q.y < 0.09) c = vec3(0.17);
       vec2 hd = abs(q - vec2(S.x * 0.5, 0.42)); if (hd.x < 0.16 && hd.y < 0.02) c = vec3(0.08); // lifting handle
       vec2 bill = (q - vec2(S.x * (0.16 + 0.5 * r2), 1.15 + 0.4 * r3)) / vec2(0.36, 0.5); if (r1 > 0.45 && bill.x > 0.0 && bill.x < 1.0 && bill.y > 0.0 && bill.y < 1.0) { c = mix(vec3(0.75, 0.72, 0.6), 0.5 + 0.5 * cos(6.2831 * (r4 + vec3(0.0, 0.3, 0.6))), step(0.62, bill.y)) * (1.0 - 0.3 * step(0.5, fract(bill.y * 9.0)) * step(bill.y, 0.6)); fRough = 0.9; }
     } else if (kind == 4 || kind == 5) { // ------------------------------------------------- timber door or sheet-iron gate
@@ -148,13 +148,13 @@ const OPEN_BODY = `
     }
     // soft contact shadow where the lintel and jambs meet the opening
     if (kind != 6) { float lip = fss(0.0, 0.34, S.y - p.y); shade *= mix(0.5, 1.0, lip) * mix(0.78, 1.0, fss(0.0, 0.12, min(p.x, S.x - p.x))); }
-    diffuseColor.rgb = c * shade; 
+    diffuseColor.rgb = c * shade;
   }
 `;
 
 function patch(mat: THREE.MeshStandardMaterial, body: string, key: string) {
   mat.onBeforeCompile = shader => {
-    shader.uniforms.uNight = facadeUniforms.uNight; shader.uniforms.uWet = facadeUniforms.uWet;
+    shader.uniforms.uNight = facadeUniforms.uCity; shader.uniforms.uWet = facadeUniforms.uWet;
     shader.vertexShader = VERT_HEAD + shader.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n" + VERT_BODY);
     shader.fragmentShader = FRAG_HEAD + shader.fragmentShader
       .replace("#include <map_fragment>", body)

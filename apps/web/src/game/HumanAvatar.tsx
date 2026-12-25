@@ -17,6 +17,7 @@ import { item, type Appearance, type AnimState, type Hold, type Outfit } from "@
 import { HAIR_COLORS, TOPS, BOTTOMS, SHOES } from "./avatarPalette";
 import { graphicsNow, useGraphics } from "../state/store";
 import type { PersonKit } from "./peopleKit";
+import { talkLoop } from "./manner";
 import { distant, onePiece, rehearse } from "./peopleMerge";
 import { inView } from "./inView";
 import { FEMALE_SCALE, humanBody, humanHair } from "./proceduralHuman";
@@ -117,7 +118,7 @@ export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weap
     const v = motion ? motion.speed : speed ?? moving ?? 0, low = motion?.low ?? 0;
     if (moving !== undefined || (motion && v > 0.35 && anim === "idle")) {
       const g = locomotion(Math.max(0.3, motion ? v : speed ?? moving ?? 1)); if (!was.current) phase.current = motion?.start ?? 0.29; was.current = true; phase.current = (phase.current + (motion?.back ? -1 : 1) * (low > 0.5 ? v / (SNEAK.speed * SNEAK.time) : g.cadence) * step + 1) % 1; if (low < 1) { wantUp.set(g.a, (1 - g.mix) * (1 - low)); wantUp.set(g.b, (g.a === g.b ? 1 : g.mix) * (1 - low)); } if (low > 0) wantUp.set("Sneak_Loop", low);
-    } else { was.current = false; const spin = Math.abs(motion?.turning ?? 0) > 1.4 && anim === "idle"; wantUp.set(anim !== "idle" ? clip.clip : spin ? "Turn_Loop" : low > 0.5 ? "Sneak_Idle_Loop" : motion?.guard ?? motion?.idle ?? clip.clip, 1); }
+    } else { was.current = false; const spin = Math.abs(motion?.turning ?? 0) > 1.4 && anim === "idle"; wantUp.set(anim === "talk" ? talkLoop(look.current) : anim !== "idle" ? clip.clip : spin ? "Turn_Loop" : low > 0.5 ? "Sneak_Idle_Loop" : motion?.guard ?? motion?.idle ?? clip.clip, 1); }
     if (motion) motion.phase = phase.current;
     const blend = live.size === 0 ? 1 : 1 - Math.exp(-step * (anim === "jump" || anim === "fall" ? 14 : 9.5));
     for (const name of wantUp.keys()) {
@@ -125,11 +126,11 @@ export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weap
       for (const x of [upper, lower]) { x.reset(); if (once) { x.setLoop(THREE.LoopOnce, 1); x.clampWhenFinished = true; } else x.setLoop(THREE.LoopRepeat, Infinity); x.timeScale = GAIT_TIME[name] ? 0 : name === clip.clip ? clip.timeScale : 1; x.play(); if (!GAIT_TIME[name] && !once) x.time = (look.current * 1.7) % h.time; } live.set(name, { upper, lower, up: 0, low: 0 });
     }
     // blows, blocks, aiming: over the arms, and over the legs too when she stands still
-    const act = motion?.act ?? null; if (act && act.id !== lastAct.current) { lastAct.current = act.id; const h = halves.get(act.clip); if (h) { const upper = mixer.clipAction(h.upper.clone()), lower = mixer.clipAction(h.lower.clone()); for (const x of [upper, lower]) { x.reset(); x.setLoop(act.hold ? THREE.LoopRepeat : THREE.LoopOnce, act.hold ? Infinity : 1); x.clampWhenFinished = true; x.timeScale = act.rate; x.setEffectiveWeight(0); x.play(); } blows.current.push({ act, upper, lower, t: 0, long: h.time, env: 0 }); } }
+    const act = motion?.act ?? null; if (act && act.id !== lastAct.current) { lastAct.current = act.id; const h = halves.get(act.clip); if (h) { const upper = mixer.clipAction(h.upper.clone()), lower = mixer.clipAction(h.lower.clone()); for (const x of [upper, lower]) { x.reset(); x.setLoop(act.hold ? THREE.LoopRepeat : THREE.LoopOnce, act.hold ? Infinity : 1); x.clampWhenFinished = true; x.timeScale = act.rate; x.setEffectiveWeight(0); x.play(); if (act.from) x.time = act.from % h.time; } blows.current.push({ act, upper, lower, t: 0, long: h.time, env: 0 }); } }
     let coverUp = 0, coverLow = 0; const still = Math.max(0, 1 - v / 1.1);
     for (const b of blows.current) { b.t += step * b.act.rate; const current = act?.id === b.act.id, over = b.act.hold ? !current : !current || b.t > b.long - 0.16, inn = 1 / Math.max(0.04, b.act.blend ?? 0.07), out = current ? 7 : 11; b.env = Math.max(0, Math.min(1, b.env + (over ? -out : inn) * step)); }
     blows.current = blows.current.filter(b => { if (b.env > 0 || b.t < 0.05) return true; b.upper.stop(); b.lower.stop(); mixer.uncacheAction(b.upper.getClip()); mixer.uncacheAction(b.lower.getClip()); return false; });
-    for (let i = blows.current.length - 1; i >= 0; i--) { const b = blows.current[i], e = b.env * b.env * (3 - 2 * b.env), u = e * (1 - coverUp), l = b.act.full ? e * still * (1 - coverLow) : 0; b.upper.setEffectiveWeight(u); b.lower.setEffectiveWeight(l); coverUp += u; coverLow += l; }
+    for (let i = blows.current.length - 1; i >= 0; i--) { const b = blows.current[i], e = b.env * b.env * (3 - 2 * b.env), u = e * (1 - coverUp), l = b.act.full ? e * (b.act.whole ? 1 : still) * (1 - coverLow) : 0; b.upper.setEffectiveWeight(u); b.lower.setEffectiveWeight(l); coverUp += u; coverLow += l; }
     for (const [name, p] of live) {
       const to = wantUp.get(name) ?? 0; p.up += (to - p.up) * blend; p.low = p.up; if (to === 0 && p.up < 0.004) { p.upper.stop(); p.lower.stop(); live.delete(name); continue; }
       p.upper.setEffectiveWeight(p.up * (1 - coverUp)); p.lower.setEffectiveWeight(p.low * (1 - coverLow)); if (GAIT_TIME[name]) p.upper.time = p.lower.time = phase.current * GAIT_TIME[name]; // all gaits share one stride clock

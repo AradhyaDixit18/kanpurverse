@@ -6,6 +6,7 @@
  */
 import { useStore } from "../state/store";
 import { awake, buffer, mixer } from "./bus";
+import { runtime } from "../game/playerStatus";
 import type { Say } from "@kanpurverse/shared";
 
 /** Sixteen steps a bar: "x" is a stroke, "o" a softer one. */
@@ -61,6 +62,6 @@ export function tune(by = 1) { if (!read) recall(); radio.station = ((radio.stat
 function recall() { read = true; try { const n = Number(localStorage.getItem(KEY) ?? 0); if (Number.isInteger(n) && n >= -1 && n < STATIONS.length) radio.station = n; } catch { /* private window */ } }
 /** Several times a second: who should be playing, and how loud. */
 export function conduct(scene: { menu: boolean; riding: boolean; stars: number; near: number; quiet: boolean }) {
-  if (!awake()) return; if (!read) recall(); const s = useStore.getState(), want = scene.riding && !scene.menu ? radio.station : -1, hot = scene.stars >= 2 && !scene.menu && !s.dead && !s.arrest; sets.forEach((p, i) => { if (i === want) { if (!p.on) p.start(0.8); p.level(scene.quiet ? 0.22 : hot ? 0.34 : 0.8); } else if (p.on) p.stop(); });
+  if (!awake()) return; if (!read) recall(); const s = useStore.getState(), want = scene.menu ? -1 : scene.riding ? radio.station : runtime.party ? 0 : -1, hot = scene.stars >= 2 && !scene.menu && !s.dead && !s.arrest; sets.forEach((p, i) => { if (i === want) { if (!p.on) p.start(0.8); p.level(scene.quiet ? 0.22 : hot ? 0.34 : 0.8); } else if (p.on) p.stop(); });
   if (scene.menu) { if (!menu.on) menu.start(0.7); } else if (menu.on) menu.stop(); if (hot) { if (!hunt.on) hunt.start(0.5); hunt.warm(Math.min(1, (scene.stars - 1) / 4 + Math.max(0, 1 - scene.near / 40) * 0.35)); hunt.level(scene.quiet ? 0.2 : 0.62); } else if (hunt.on) hunt.stop();
 }

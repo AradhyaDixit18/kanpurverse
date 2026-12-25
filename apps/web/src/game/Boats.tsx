@@ -14,11 +14,11 @@ import { waterAt } from "./waterMap";
 import { Mesher, modelMaterial } from "./mesher";
 import { launch, rowBoat } from "./riverModels";
 import { afloat, newBoat, oarPose, ride, stepBoat, type BoatSpec } from "./boating";
-import { drivenRender, playerYaw, vehicleRuntime, vehicleTelemetry } from "./refs";
+import { drivenRender, playerYaw, readDriven, vehicleRuntime, vehicleTelemetry } from "./refs";
 import { fuelLevels, fuelWarnings, updateFuelTelemetry } from "./fuelRuntime";
 import { yawFromQuaternion } from "./driving";
 import { VehicleOccupants } from "./Vehicles";
-import { camYaw, gaze, input, once, pollKeys } from "./input";
+import { input, once, pollKeys } from "./input";
 import { net, vehicleCorrections } from "../net/client";
 import { useStore } from "../state/store";
 import { sfx } from "../audio/sfx";
@@ -40,7 +40,7 @@ let oarModel: THREE.BufferGeometry | null = null;
 /** Loom towards -x (in the boat), blade towards +x, pivot at the rowlock. */
 function oar() { if (oarModel) return oarModel; const k = new Mesher(); k.paint(0xa07a4c, 0.6); k.at([0, 0, 0], () => k.cyl(0, 0, 0, 0.027, LOCK.inside + LOCK.outside - 0.5, 10, 0.022, "x"), [0, 0, 0]); k.pos.forEach((_, i) => { if (i % 3 === 0) k.pos[i] += (LOCK.outside - 0.5 - LOCK.inside) / 2; }); k.paint(0x3a2c20, 0.8); k.cyl(-LOCK.inside + 0.1, 0, 0, 0.03, 0.2, 10, 0.03, "x"); k.paint(0xb3231d, 0.5); k.box(LOCK.outside - 0.32, 0, 0, 0.66, 0.02, 0.16, 0.008); k.paint(0xe9e4d6, 0.5); k.box(LOCK.outside - 0.12, 0, 0, 0.1, 0.024, 0.162, 0.008); return (oarModel = k.geometry()); }
 
-const _w = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, "YXZ"), _q = new THREE.Quaternion();
+const _e = new THREE.Euler(0, 0, 0, "YXZ"), _q = new THREE.Quaternion();
 
 export const BoatVehicle = memo(OneBoat, (a, b) => a.snap === b.snap || (a.snap.id === b.snap.id && a.snap.driver === b.snap.driver && !!b.snap.driver));
 function OneBoat({ snap }: { snap: VehicleSnapshot }) {
@@ -60,12 +60,12 @@ function OneBoat({ snap }: { snap: VehicleSnapshot }) {
       if (fuelUses(kind)) { const left = halted ? level : Math.max(0, level - fuelBurn(kind, Math.abs(b.u) * dt, throttle, Math.abs(b.u) < 0.5 ? dt : 0)); fuelLevels.set(snap.id, left); fuelWarnings(snap.id, kind, left); updateFuelTelemetry(kind, left, b.x, b.z); } else updateFuelTelemetry(kind, level, b.x, b.z);
       sfx.engine(!spec.oars, Math.abs(b.u) * 1.6, "boat", "putt", Math.max(0, throttle)); if (spec.oars && b.effort > 0.3) { const pull = b.stroke < 0.1; if (pull && told.current === 0) { told.current = 1; sfx.oar(); } else if (!pull) told.current = 0; }
       vehicleTelemetry.speed = Math.abs(b.u); vehicleTelemetry.kind = kind; vehicleTelemetry.reverse = b.u < -0.2; vehicleTelemetry.indicator = 0; vehicleTelemetry.name = VEHICLE_INFO[kind].name; playerYaw.v = b.yaw; if (input.horn || once("KeyH")) { if (!spec.oars) sfx.horn(); }
-      if (!s.settings.reduceMotion && Math.abs(b.u) > 1 && performance.now() - gaze.last > 1100) { let d = b.yaw + Math.PI - camYaw.v; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; camYaw.v += d * (1 - Math.exp(-dt * 1.3)); } net.sendVehicle(snap.id, [b.x, H / 2 + 0.05, b.z], [0, Math.sin(b.yaw / 2), 0, Math.cos(b.yaw / 2)], b.u);
+      net.sendVehicle(snap.id, [b.x, H / 2 + 0.05, b.z], [0, Math.sin(b.yaw / 2), 0, Math.cos(b.yaw / 2)], b.u);
     } else { b.effort *= 1 - Math.min(1, dt * 3); b.u *= 1 - Math.min(1, dt); }
     const r = ride(b, spec, clock.current); _q.setFromEuler(_e.set(r.pitch, b.yaw, r.roll)); rb.setNextKinematicTranslation({ x: b.x, y: WATER_Y + H / 2 + r.y, z: b.z }); rb.setNextKinematicRotation(_q); vehicleRuntime.set(snap.id, { x: b.x, y: WATER_Y + H / 2 + r.y, z: b.z, handle: rb.handle });
   });
   useFrame((_, dt) => {
-    const b = boat.current, g = hull.current; if (!g) return; if (mine) { g.getWorldPosition(_w); drivenRender.id = snap.id; drivenRender.x = _w.x; drivenRender.y = _w.y; drivenRender.z = _w.z; drivenRender.at = performance.now(); }
+    const b = boat.current, g = hull.current; if (!g) return; if (mine) { drivenRender.id = snap.id; drivenRender.o = g; drivenRender.turn = 1.3; readDriven(snap.id); }
     const step = Math.min(dt, 0.1), k = nightFactor(); wake.light.copy(sunNow.value).multiplyScalar(0.24).addScalar(0.13 * (1 - k) + 0.012); wake.update(step, b.x, b.z, b.yaw, b.u, spec.oars ? 11 : 8);
     if (!spec.oars && b.u > 5.5 && (told.current -= step * b.u) < 0) { told.current = 1.1; const s = Math.sin(b.yaw), c = Math.cos(b.yaw), side = Math.random() < 0.5 ? 1 : -1; spray(b.x + s * 1.3 + c * side * 0.95, WATER_Y + 0.1, b.z + c * 1.3 - s * side * 0.95, b.u / 9); spray(b.x - s * 3 + (Math.random() - 0.5) * 0.8, WATER_Y + 0.05, b.z - c * 3 + (Math.random() - 0.5) * 0.8, b.u / 7); }
     if (!spec.oars) return; const o = oarPose(b.stroke, b.effort), working = !!snap.driver; for (const [i, side] of [1, -1].entries()) { const m = oars.current[i]; if (!m) continue; const sweep = working ? o.sweep : -1.32, dip = working ? o.dip : 0.02; m.rotation.set(0, side > 0 ? -sweep : Math.PI + sweep, -dip, "YXZ"); }

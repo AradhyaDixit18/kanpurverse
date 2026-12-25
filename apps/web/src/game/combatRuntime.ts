@@ -28,7 +28,7 @@ export const hostile = (e: EnemyState) => !e.side || (e.side === "police" && !!u
 /** Blows the player's body has yet to react to (Player.tsx empties this). */
 export const blowsTaken: { amount: number; cause: string; from?: { x: number; z: number } }[] = [];
 /** Things to draw where a blow or a shot landed (CombatFx.tsx empties this). */
-export type Mark = { kind: "hit" | "block" | "spark" | "shot" | "wall" | "bang" | "mist" | "metal" | "boom" | "burn" | "fumes" | "shell"; x: number; y: number; z: number; dx: number; dy: number; dz: number; power: number };
+export type Mark = { kind: "hit" | "block" | "spark" | "shot" | "wall" | "bang" | "mist" | "metal" | "boom" | "burn" | "fumes" | "shell" | "arc"; x: number; y: number; z: number; dx: number; dy: number; dz: number; power: number };
 export const marks: Mark[] = [];
 export const mark = (m: Mark) => { marks.push(m); if (marks.length > 60) marks.shift(); };
 /** Hurt the player. Short invulnerability prevents one hazard from applying many times in one moment. */
@@ -107,7 +107,7 @@ export function landBlow(b: Blow): { felt: number; blocked: number } {
 }
 /** Take one round from the equipped weapon. False (and a reload or a click) when it is empty. */
 export function spendRound(): "ok" | "reload" | "empty" {
-  const s = useStore.getState(), { id, def } = equippedWeapon(); if (!id || !def?.clip) return "ok"; const left = s.game.clip[id] ?? 0; if (left <= 0) { if (reload()) return "reload"; sfx.error(); return "empty"; } s.set({ game: { ...s.game, clip: { ...s.game.clip, [id]: left - 1 } } }); return "ok";
+  const s = useStore.getState(), { id, def } = equippedWeapon(); if (!id || !def?.clip) return "ok"; const left = s.game.clip[id] ?? 0; if (runtime.endless) { if (left < def.clip) s.set({ game: { ...s.game, clip: { ...s.game.clip, [id]: def.clip } } }); return "ok"; } if (left <= 0) { if (reload()) return "reload"; sfx.error(); return "empty"; } s.set({ game: { ...s.game, clip: { ...s.game.clip, [id]: left - 1 } } }); return "ok";
 }
 const PARTS: [number, number, boolean][] = [[1.66, 0.17, true], [1.35, 1, false], [0.95, 1, false], [0.5, 0.7, false]];
 /** First person along a line, how far away, and whether it meets the head. `wall` is how far the line runs before it meets the city. */

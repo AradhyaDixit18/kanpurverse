@@ -5,7 +5,8 @@
  */
 import * as THREE from "three";
 import { alongLine, defence, equippedWeapon, hostile, landBlow, mark, reload, spendRound, standing, wound, type EnemyState } from "./combatRuntime";
-import { dent, shellAlong } from "./damage";
+import { blast, dent, shellAlong } from "./damage";
+import { runtime } from "./playerStatus";
 import { launch } from "./rockets";
 import { law, offence } from "./law";
 import { camYaw } from "./input";
@@ -35,7 +36,7 @@ export interface CombatInput { attack: boolean; /** The trigger is still held. *
 export interface CombatOrder { /** Face this way. */ face?: number; /** Drive her along the way she faces at this speed (m/s). */ drive?: number; /** Share of her usual speed. */ slow: number }
 
 export class PlayerCombat {
-  private move: { name: string; s: Strike; t: number; landed: boolean; yaw: number; stretch: number; run: boolean } | null = null; private queued = false; private step = 0; private restAt = -9; private ids = 1; private t = 0; private shotAt = -9; private readyUntil = -9; private aiming = 0; private holdId = 0; private holding = ""; private charge = 0; private armed = false; private hot = 0; private hipUntil = -9; private low = 0; private stare = 0; private actId = 0; private actAt = 0;
+  private move: { name: string; s: Strike; t: number; landed: boolean; yaw: number; stretch: number; run: boolean } | null = null; private queued = false; private step = 0; private restAt = -9; private ids = 1; private t = 0; private shotAt = -9; private readyUntil = -9; private aiming = 0; private holdId = 0; private holding = ""; private charge = 0; private armed = false; private hot = 0; private hipUntil = -9; private low = 0; private stare = 0; private actId = 0; private actAt = 0; private round = 0; private roundOff = 0;
   get busy() { return !!this.move; }
   private nearest(x: number, z: number, yaw: number, far: number, wide = 0.1): EnemyState | null { let best: EnemyState | null = null, score = -1; for (const e of standing()) { const foe = hostile(e); if (!foe && (far > 6 || e.safe && far > 3)) continue; const dx = e.pos.x - x, dz = e.pos.z - z, d = Math.hypot(dx, dz); if (d > far) continue; const c = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / Math.max(d, 0.01), s = (c + 1) * 0.5 + (1 - d / far) + (foe ? 0.6 : 0); if (c > (foe ? wide : Math.max(wide, 0.55)) && (foe || d < 2.1) && s > score) { best = e; score = s; } } return best; }
   /** Drop everything: she was hit hard, fell, or got into a car. */
@@ -45,6 +46,7 @@ export class PlayerCombat {
     const foe = this.nearest(me.x, me.z, i.moving ? Math.atan2(i.moving.x, i.moving.z) : me.yaw, 9, -1), close = !!foe && Math.hypot(foe.pos.x - me.x, foe.pos.z - me.z) < 7; if (close) this.readyUntil = this.t + 1.4;
     // a gesture, a shot or a reload that has run its course no longer counts
     const done = body.act; if (done && !done.hold && !this.move) { if (done.id !== this.actId) { this.actId = done.id; this.actAt = this.t; } else if (this.t - this.actAt > (halfClips().get(done.clip)?.time ?? 1) / done.rate) body.act = null; }
+    if (this.round && this.t > this.roundOff) { if (body.act?.id === this.round) body.act = null; this.round = 0; }
     // what the hands and wrist do when nothing is happening
     const ready = this.t < this.readyUntil; body.guard = ready && i.grounded ? GUARD[style] : undefined; body.idle = !ready && style === "stick" ? "Staff_Idle_Loop" : undefined; const calm = !ready || i.speed > 0.5; body.grip = id ? (calm && !this.move && !defence.up && style === "stick" ? (i.speed > 0.5 ? 0.78 : carryGrip(id)) : gripOf(id)) : undefined;
     body.carry = style === "stick" && i.speed > 0.35 && !this.move ? { along: [0.06, 0.12, 1], weight: 1 } : (style === "bat" || style === "club") && calm && !this.move ? { along: [0.1, -0.5, 0.86], weight: 1 } : style === "throw" || style === "spray" || style === "gun" ? { along: [0.1, 0.35, 1], fingers: [0, -1, 0.15], weight: i.speed > 0.35 || calm ? 0.8 : 0 } : null;
@@ -69,6 +71,7 @@ export class PlayerCombat {
     const m = this.move!; if (m.t === 0) body.act = { id: ++this.ids, clip: m.name, rate: 1, full: true, blend: 0.055 }; const before = m.t; m.t += dt; if (Math.abs(wrap(m.yaw - me.yaw)) > 0.03 && m.t < m.s.contact) order.face = m.yaw; else order.face = m.yaw; order.slow = m.run ? 0.6 : 0.12; if (!m.run && m.t < m.s.contact * 1.1) order.drive = ((lunge(m.s, m.t) - lunge(m.s, before)) / Math.max(dt, 1e-4)) * m.stretch;
     if (!m.landed && m.t >= m.s.contact) {
       m.landed = true; const bare = m.name === "Kick" || style === "fists" || RANGED.has(style), w = WEIGHT[m.name] ?? 1, hurt = (bare ? 11 : damage) * w, heavy = /Over|Kick|Upper/.test(m.name), r = landBlow({ x: me.x, z: me.z, yaw: m.yaw, reach: bare ? 1.35 : range, arc: /Sweep|Back|Fore|Hook/.test(m.name) ? 0.15 : 0.5, damage: Math.round(hurt), stun: bare ? undefined : stun, shove: 1.6 + w * 1.9, heavy, spark: !!stun && !bare });
+      if (runtime.fists && bare) { const sx = Math.sin(m.yaw), sz = Math.cos(m.yaw); runtime.invulnerableUntil = performance.now() + 80; blast(me.x + sx * 1.5, me.y + 1, me.z + sz * 1.5, 2.7, 85, "you"); }
       if (r.felt) { body.freeze = heavy ? 0.085 : 0.055; shoulderCamera.jolt(heavy ? 0.42 : 0.26); sights.hit = 1; if (stun && !bare) sfx.zap(); } else if (r.blocked) { body.freeze = 0.04; shoulderCamera.jolt(0.16); }
     }
     if (m.t >= m.s.time * (this.queued ? 0.66 : 1)) { this.move = null; this.restAt = this.t; if (this.queued) this.begin(style, me, i); else if (body.act) body.act = null; }
@@ -101,8 +104,8 @@ export class PlayerCombat {
     const round = spendRound(); this.shotAt = this.t; if (round !== "ok") { if (round === "reload") { this.shotAt = this.t + (def.reload ?? 0.8); sfx.reload(VOICE[id]); } return; } sfx.gun(VOICE[id] ?? "pistol", i.from.x, i.from.z); offence("shots", i.from.x, i.from.z); const kick = def.kick ?? 0.24, aimAt = i.camera.clone().addScaledVector(i.look, on ? on.dist : car ? car.dist : Math.min(wall, def.range)), way = aimAt.sub(i.from).normalize(), k = (def.spread ?? 0.006) * 1.6 + this.hot * 0.02; way.x += (Math.random() - 0.5) * k; way.y += (Math.random() - 0.5) * k; way.z += (Math.random() - 0.5) * k; way.normalize(); this.hot = Math.min(1.6, this.hot + 0.3 * kick + 0.08); sights.spread = Math.min(1.4, sights.spread + kick * 0.4); this.fly(i.from.clone().addScaledVector(way, 0.7), way, def.range, def.damage, 1 + kick, i, "shot", false, i.ride);
   }
   reloadNow(body: BodyCues) { const { id, def } = equippedWeapon(); if (this.move || !id || !reload()) return; const style = styleOf(id); if (FIREARM.has(style)) this.loading(body, style, id, def?.reload ?? 0.7); }
-  /** A gesture on the arms, such as a wave. */
-  gesture(body: BodyCues, clip: string, rate = 1) { if (this.move || this.holding) return; body.act = { id: ++this.ids, clip, rate, blend: 0.15 }; }
+  /** A gesture on the arms, such as a wave; with `secs` it goes round until then. */
+  gesture(body: BodyCues, clip: string, rate = 1, secs = 0) { if (this.move || this.holding) return; body.act = { id: ++this.ids, clip, rate, blend: 0.18, hold: secs > 0 }; if (secs) { this.round = body.act.id; this.roundOff = this.t + secs; } }
   /** Staggered by a blow from the left (1), right (-1) or front (0). */
   flinch(body: BodyCues, side: number) { if (this.move && this.move.t > this.move.s.contact * 0.5) return; this.move = null; this.queued = false; this.holding = ""; body.act = { id: ++this.ids, clip: side > 0 ? "Hit_Left" : side < 0 ? "Hit_Right" : "Hit_Chest", rate: 1.15, full: true, blend: 0.03 }; }
 }

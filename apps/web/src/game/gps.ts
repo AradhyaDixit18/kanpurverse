@@ -52,22 +52,36 @@ export function nearestNode(g: RoadGraph, x: number, z: number, maxR = 900): num
   for (let r = 0; r * 60 <= maxR && best < 0; r++) for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) { if (Math.max(Math.abs(i - cx), Math.abs(j - cz)) !== r) continue; for (const n of g.grid.get(`${i}:${j}`) ?? []) { if (!g.adj[n].length || g.comp[n] !== 0) continue; const d = Math.hypot(g.pts[n][0] - x, g.pts[n][1] - z); if (d < bd) { bd = d; best = n; } } }
   return best;
 }
-/** A* with a straight-line heuristic. Returns node indices or [] when unreachable. `wrong` is how much longer a metre against one-way traffic counts. */
-export function astar(g: RoadGraph, start: number, goal: number, maxVisits = 60000, wrong = 1): number[] {
+/** The sheets A* writes on, one set for each graph and used again by every search: a chase asks for several routes a second, and new maps for each were a megabyte of litter a time. */
+interface Sheets { n: number; run: number; seen: Uint32Array; done: Uint32Array; cost: Float64Array; came: Int32Array; heapN: Int32Array; heapF: Float64Array; size: number }
+const sheets = new WeakMap<RoadGraph, Sheets>();
+function sheetsOf(g: RoadGraph): Sheets {
+  let s = sheets.get(g); const n = g.pts.length; if (!s || s.n !== n) { s = { n, run: 0, seen: new Uint32Array(n), done: new Uint32Array(n), cost: new Float64Array(n), came: new Int32Array(n), heapN: new Int32Array(1024), heapF: new Float64Array(1024), size: 0 }; sheets.set(g, s); }
+  if (++s.run >= 0xffffffff) { s.seen.fill(0); s.done.fill(0); s.run = 1; } s.size = 0; return s;
+}
+function put(s: Sheets, n: number, f: number) {
+  if (s.size === s.heapN.length) { const a = new Int32Array(s.size * 2), b = new Float64Array(s.size * 2); a.set(s.heapN); b.set(s.heapF); s.heapN = a; s.heapF = b; }
+  const N = s.heapN, F = s.heapF; let i = s.size++; while (i > 0) { const p = (i - 1) >> 1; if (F[p] <= f) break; N[i] = N[p]; F[i] = F[p]; i = p; } N[i] = n; F[i] = f;
+}
+function take(s: Sheets): number {
+  const N = s.heapN, F = s.heapF, top = N[0], k = --s.size, n = N[k], f = F[k]; let i = 0; for (;;) { let m = i * 2 + 1; if (m >= k) break; if (m + 1 < k && F[m + 1] < F[m]) m++; if (F[m] >= f) break; N[i] = N[m]; F[i] = F[m]; i = m; } N[i] = n; F[i] = f; return top;
+}
+/** A* with a straight-line heuristic. Returns node indices or [] when unreachable. `wrong` is how much longer a metre against one-way traffic counts; nothing longer than `limit` metres is looked for. */
+export function astar(g: RoadGraph, start: number, goal: number, maxVisits = 60000, wrong = 1, limit = Infinity): number[] {
   if (start < 0 || goal < 0) return []; if (start === goal) return [start];
-  const h = (n: number) => Math.hypot(g.pts[n][0] - g.pts[goal][0], g.pts[n][1] - g.pts[goal][1]);
-  const gs = new Map<number, number>([[start, 0]]); const came = new Map<number, number>(); const open = new MinHeap(); open.push(start, h(start)); const closed = new Set<number>(); let visits = 0;
-  while (open.size && visits++ < maxVisits) {
-    const cur = open.pop()!; if (cur === goal) { const path = [cur]; let c = cur; while (came.has(c)) { c = came.get(c)!; path.push(c); } return path.reverse(); }
-    if (closed.has(cur)) continue; closed.add(cur); const base = gs.get(cur)!;
-    for (const e of g.adj[cur]) { const t = base + (e.back ? e.w * wrong : e.w); if (t < (gs.get(e.to) ?? Infinity)) { gs.set(e.to, t); came.set(e.to, cur); open.push(e.to, t + h(e.to)); } }
+  const s = sheetsOf(g), { run, seen, done, cost, came } = s, pts = g.pts, gx = pts[goal][0], gz = pts[goal][1]; let visits = 0;
+  seen[start] = run; cost[start] = 0; came[start] = -1; put(s, start, Math.hypot(pts[start][0] - gx, pts[start][1] - gz));
+  while (s.size && visits++ < maxVisits) {
+    const cur = take(s); if (cur === goal) { const path: number[] = []; for (let c = cur; c >= 0; c = came[c]) path.push(c); return path.reverse(); }
+    if (done[cur] === run) continue; done[cur] = run; const base = cost[cur], adj = g.adj[cur];
+    for (let i = 0; i < adj.length; i++) { const e = adj[i], to = e.to, t = base + (e.back ? e.w * wrong : e.w); if (seen[to] === run && t >= cost[to]) continue; const f = t + Math.hypot(pts[to][0] - gx, pts[to][1] - gz); if (f > limit) continue; seen[to] = run; cost[to] = t; came[to] = cur; put(s, to, f); }
   }
   return [];
 }
 export interface Route { from: [number, number]; to: [number, number]; pts: [number, number][]; length: number; ok: boolean }
-/** Route between two world points along roads; endpoints are joined to the nearest road node. Drivers keep to their own side of a divided road. */
-export function route(g: RoadGraph, from: [number, number], to: [number, number], driving = false): Route {
-  const a = nearestNode(g, from[0], from[1]), b = nearestNode(g, to[0], to[1]); const nodes = astar(g, a, b, 60000, driving ? 4 : 1);
+/** Route between two world points along roads; endpoints are joined to the nearest road node. Drivers keep to their own side of a divided road. With a `limit` a longer way round counts as none. */
+export function route(g: RoadGraph, from: [number, number], to: [number, number], driving = false, limit = Infinity): Route {
+  const a = nearestNode(g, from[0], from[1]), b = nearestNode(g, to[0], to[1]); const nodes = astar(g, a, b, 60000, driving ? 4 : 1, limit);
   if (!nodes.length) return { from, to, pts: [from, to], length: Math.hypot(to[0] - from[0], to[1] - from[1]), ok: false };
   const pts: [number, number][] = [from, ...nodes.map(n => g.pts[n]), to]; let length = 0; for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
   return { from, to, pts, length, ok: true };
@@ -86,12 +100,8 @@ export function guidance(pts: [number, number][], x: number, z: number) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1]; const ux = bx - ax, uz = bz - az, vx = cx - bx, vz = cz - bz;
     const lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz); if (lu < 0.5 || lv < 0.5) { along += lv; continue; }
     const ang = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uz * vz) / (lu * lv))));
-    if (ang > 0.61) { const cross = ux * vz - uz * vx; return { remaining, turn: { in: along, dir: (cross > 0 ? "right" : "left") as "left" | "right" } }; }
+    if (ang > 0.61) { const cross = ux * vz - uz * vx; const l = Math.min(1, 18 / lv); return { remaining, turn: { in: along, dir: (cross > 0 ? "right" : "left") as "left" | "right", /** A spot a little way down the road one turns into. */ onto: [bx + vx * l, bz + vz * l] as [number, number] } }; }
     along += lv;
   }
   return { remaining, turn: undefined };
 }
-
-class MinHeap { private a: { n: number; f: number }[] = []; get size() { return this.a.length; }
-  push(n: number, f: number) { const a = this.a; a.push({ n, f }); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (a[p].f <= a[i].f) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } }
-  pop() { const a = this.a; if (!a.length) return undefined; const top = a[0].n; const last = a.pop()!; if (a.length) { a[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < a.length && a[l].f < a[m].f) m = l; if (r < a.length && a[r].f < a[m].f) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; } }

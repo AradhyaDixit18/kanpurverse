@@ -16,6 +16,7 @@ import { polesAlong } from "./propPlacement";
 import { playerPos } from "./refs";
 import { renderWorldTime } from "./syncedClock";
 import { setCityNight } from "./OsmCity";
+import { mains } from "./mains";
 import { LAYER } from "./layers";
 import { lampSources, type Lamp } from "./lampPool";
 import { city } from "./tileYard";
@@ -89,7 +90,7 @@ export function NightLights() {
   const shade = useMemo(() => new THREE.Color(), []);
   useEffect(() => { const lend = (add: (l: Lamp, d: number) => void) => { if (nightFactor() < 0.05) return; for (const l of real) { const d = Math.hypot(l.x - playerPos.x, l.z - playerPos.z); if (d < 40) add(l, d + 3); } }; lampSources.add(lend); return () => { lampSources.delete(lend); }; }, [real]);
   useFrame(() => {
-    const k = nightFactor(); setCityNight(k); mats.head.emissiveIntensity = k * 5; mats.pool.opacity = k * 0.2; const m = pools.current; if (!m) return; m.visible = k > 0.02; let changed = false;
+    const k = nightFactor() * mains.v; setCityNight(nightFactor(), mains.v); mats.head.emissiveIntensity = k * 5; mats.pool.opacity = k * 0.2; const m = pools.current; if (!m) return; m.visible = k > 0.02; let changed = false;
     real.forEach((l, i) => { l.power = k * (l.reach > 24 ? 96 : 44); const share = k > 0.05 ? l.lent ?? 0 : 0; if (share > 0 || tinted.current.has(i)) { for (const g of owns[i]) if (g < glows.length) m.setColorAt(g, shade.setScalar(1 - share)); changed = true; if (share > 0) tinted.current.add(i); else tinted.current.delete(i); } }); if (changed && m.instanceColor) m.instanceColor.needsUpdate = true;
   });
   const cap = 150;

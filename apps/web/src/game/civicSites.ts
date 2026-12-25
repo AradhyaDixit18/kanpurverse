@@ -5,9 +5,12 @@
  */
 import type { Say } from "@kanpurverse/shared";
 
-export type Civic = "school" | "college" | "hospital" | "clinic" | "thana" | "temple" | "mosque" | "gurdwara" | "cinema" | "bus";
+/** Buildings with a face of their own (famousModels.ts). */
+export type Famous = "kamla" | "post" | "bank" | "nigam" | "court" | "hbtu" | "dav" | "lic" | "glass" | "shivala" | "devi" | "mall" | "zoo";
+export type Civic = "school" | "college" | "hospital" | "clinic" | "thana" | "temple" | "mosque" | "gurdwara" | "cinema" | "bus" | Famous;
 /** Ground each takes up, and how far back from the street wall it stands. */
-export const SIZES: Record<Civic, { w: number; d: number; yard: number }> = { school: { w: 38, d: 13, yard: 8 }, college: { w: 46, d: 16, yard: 8 }, hospital: { w: 40, d: 16, yard: 8 }, clinic: { w: 20, d: 12, yard: 4.5 }, thana: { w: 22, d: 11, yard: 4.5 }, temple: { w: 13, d: 16, yard: 2.5 }, mosque: { w: 24, d: 16, yard: 8 }, gurdwara: { w: 24, d: 20, yard: 8 }, cinema: { w: 26, d: 22, yard: 8 }, bus: { w: 44, d: 18, yard: 5 } };
+export const SIZES: Record<Civic, { w: number; d: number; yard: number }> = { school: { w: 38, d: 13, yard: 8 }, college: { w: 46, d: 16, yard: 8 }, hospital: { w: 40, d: 16, yard: 8 }, clinic: { w: 20, d: 12, yard: 4.5 }, thana: { w: 22, d: 11, yard: 4.5 }, temple: { w: 13, d: 16, yard: 2.5 }, mosque: { w: 24, d: 16, yard: 8 }, gurdwara: { w: 24, d: 20, yard: 8 }, cinema: { w: 26, d: 22, yard: 8 }, bus: { w: 44, d: 18, yard: 5 },
+  kamla: { w: 40, d: 16, yard: 3 }, post: { w: 38, d: 20, yard: 6 }, bank: { w: 46, d: 20, yard: 10 }, nigam: { w: 54, d: 15, yard: 9 }, court: { w: 52, d: 18, yard: 12 }, hbtu: { w: 62, d: 14, yard: 16 }, dav: { w: 56, d: 18, yard: 10 }, lic: { w: 30, d: 16, yard: 3 }, glass: { w: 20, d: 20, yard: 2 }, shivala: { w: 20, d: 24, yard: 2 }, devi: { w: 14, d: 14, yard: 2.5 }, mall: { w: 64, d: 32, yard: 14 }, zoo: { w: 34, d: 5, yard: 3 } };
 
 export interface CivicSite { id: string; kind: Civic; name: Say; p: [number, number]; yaw: number }
 export const CIVIC: CivicSite[] = [
@@ -58,6 +61,20 @@ export const CIVIC: CivicSite[] = [
   { id: "cinema_parade", kind: "cinema", name: ["गुलमोहर टॉकीज़", "GULMOHAR TALKIES"], p: [995.9, -402.5], yaw: -1.962 },
   { id: "bus_jhakarkati", kind: "bus", name: ["झकरकटी बस अड्डा", "JHAKARKATI BUS STATION"], p: [-611.7, 2131.7], yaw: 2.485 },
   { id: "bus_newbus", kind: "bus", name: ["नया बस अड्डा", "NEW BUS STATION"], p: [-4641.1, -3845.6], yaw: -2.691 },
+  // the ones with a face of their own; where they stand was read off Google Maps and set on the street the same way
+  { id: "post_post", kind: "post", name: ["प्रधान डाकघर, कानपुर", "KANPUR HEAD POST OFFICE"], p: [405.7, -390.8], yaw: 2.577 },
+  { id: "bank_rbi", kind: "bank", name: ["भारतीय रिज़र्व बैंक", "RESERVE BANK OF INDIA"], p: [968.3, -217.9], yaw: -0.216 },
+  { id: "court_court", kind: "court", name: ["ज़िला एवं सत्र न्यायालय, कानपुर नगर", "DISTRICT AND SESSIONS COURT"], p: [646.7, -688.6], yaw: 3.098 },
+  { id: "shivala_shivala", kind: "shivala", name: ["॥ श्री प्रयाग नारायण शिवाला ॥", "PRAYAG NARAYAN SHIVALA"], p: [405.4, -170.3], yaw: -0.351 },
+  { id: "kamla_kamla", kind: "kamla", name: ["कमला टावर", "KAMLA TOWER"], p: [624.6, 356.4], yaw: 1.216 },
+  { id: "glass_glass", kind: "glass", name: ["॥ श्री जैन श्वेतांबर काँच मंदिर ॥", "JAIN GLASS TEMPLE"], p: [640.4, 311], yaw: 1.216 },
+  { id: "lic_lic", kind: "lic", name: ["भारतीय जीवन बीमा निगम", "LIC BUILDING"], p: [1271.1, 500.5], yaw: -1.552 },
+  { id: "devi_tapeshwari", kind: "devi", name: ["॥ माँ तपेश्वरी देवी मंदिर ॥", "TAPESHWARI DEVI MANDIR"], p: [1000.8, 561.7], yaw: -3.027 },
+  { id: "nigam_nigam", kind: "nigam", name: ["कानपुर नगर निगम", "KANPUR MUNICIPAL CORPORATION"], p: [-3171.8, -659.5], yaw: -1.628 },
+  { id: "hbtu_hbtu", kind: "hbtu", name: ["हरकोर्ट बटलर प्राविधिक विश्वविद्यालय", "HARCOURT BUTLER TECHNICAL UNIVERSITY"], p: [-3948.3, -2512.2], yaw: -0.033 },
+  { id: "dav_dav", kind: "dav", name: ["डी.ए.वी. कॉलेज", "D.A.V. COLLEGE"], p: [101.7, -1164.9], yaw: 2.698 },
+  { id: "mall_rave3", kind: "mall", name: ["रेव 3", "RAVE 3"], p: [-1932.4, -2466.7], yaw: 2.224 },
+  { id: "zoo_zoo", kind: "zoo", name: ["कानपुर प्राणी उद्यान", "KANPUR ZOOLOGICAL PARK"], p: [-4363.2, -3661.6], yaw: 1.863 },
 ];
 /** Which of the few colourings a building has. */
 export const variant = (s: CivicSite) => { let h = 7; for (const c of s.id) h = (h * 31 + c.charCodeAt(0)) % 997; return h; };

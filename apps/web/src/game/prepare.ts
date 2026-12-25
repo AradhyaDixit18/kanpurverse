@@ -25,10 +25,12 @@ import { farCrew, farModels } from "./FarTraffic";
 import { FLEET } from "./Traffic";
 import { WEAPON_IDS, weaponGeometry } from "./weaponModels";
 import { weaponIcon } from "../ui/modelIcon";
-import { RECIPES, sound } from "../audio/bank";
+import { makeSounds } from "../audio/bankMaker";
 import { wallAd, WALL_ADS } from "./Shops";
 import { homeFan } from "./Homes";
-import { roomNow } from "./rooms";
+import { roomsAhead } from "./rooms";
+import { cityStream } from "./cityStream";
+import { TILE } from "./groundMask";
 import { homeRoom, shopRoom } from "./roomModels";
 import { playerPos } from "./refs";
 import { HOMES, NPCS, SHOPS, VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
@@ -55,10 +57,13 @@ export const stepsFor = ({ herself, figures }: { herself: number; figures: numbe
   ...(Object.keys(VEHICLE_SPECS) as VehicleKind[]).flatMap(k => [() => (DESIGNS[k] ? kitGeometry(k) : plainly(kitGeometry(k))), () => { for (const w of wheelLayout(k)) plainly(wheelMesh(VEHICLE_SPECS[k].wheelR, w.width, w.style)); }, ...(DESIGNS[k] ? [() => carGeometry(k), () => carGeometry(k, 0.1)] : [])]),
   ...PARKED.map(k => () => parkedModels(k)),
   ...(["plain", "check", "stripe", "print", "denim", "silk", "leather", "knit"] as const).map(w => () => cloth(0xffffff, w)),
-  ...Object.keys(YARD).map(n => () => yardGrades(n)), () => fanGeometry(), ...WEAPON_IDS.flatMap(w => [() => weaponGeometry(w), () => weaponIcon(w)]), ...Object.keys(RECIPES).map(n => () => sound(n)),
+  ...Object.keys(YARD).map(n => () => yardGrades(n)), () => fanGeometry(), ...WEAPON_IDS.flatMap(w => [() => weaponGeometry(w), () => weaponIcon(w)]),
   // shops and houses, near and far
-  ...[...new Set([...SHOPS.map((s, i) => (within(s.p) ? shopRoom(s, i) : "")), ...HOMES.map(h => (within(h.p) ? homeRoom(h.style) : ""))])].filter(Boolean).map(id => () => { roomNow(id); }), () => homeFan(), ...WALL_ADS.map((_, i) => () => wallAd(i)),
+  () => homeFan(), ...WALL_ADS.map((_, i) => () => wallAd(i)),
 ];
+/** The shops and houses round about, and the streets she will stand in, are built by workers meanwhile. */
+const nearRooms = () => [...new Set([...SHOPS.map((s, i) => (within(s.p) ? shopRoom(s, i) : "")), ...HOMES.map(h => (within(h.p) ? homeRoom(h.style) : ""))])].filter(Boolean);
+function streetsAhead() { const g = graphicsNow(), tx = Math.floor(playerPos.x / TILE), tz = Math.floor(playerPos.z / TILE), list: { key: string; close: boolean; d: number }[] = []; for (let a = -g.tiles; a <= g.tiles; a++) for (let b = -g.tiles; b <= g.tiles; b++) list.push({ key: tx + a + "," + (tz + b), close: g.tiles > 1 && Math.abs(a) <= 1 && Math.abs(b) <= 1 || (a === 0 && b === 0), d: a * a + b * b }); cityStream().ahead(list.sort((p, q) => p.d - q.d), g.groundMask); }
 /** Everyone who can turn up in the street, dressed in advance. */
 const cast = () => [...HOMES.flatMap(h => (h.host ? [elder(h.host.seed, h.host.body === "f")] : [])), ...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...STRANGERS.map(stranger), ...POLICE, ...SQUAD, ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit)).concat(() => { movesTexture(); }, ...passers(graphicsNow().crowd).map(l => () => { farPerson(l.app, l.kit); }));
 /** Every kind of vehicle in the traffic with everybody who rides it, as seen from far off. */
@@ -67,13 +72,13 @@ let ready: Promise<void> | null = null;
 /** Run every step once, reporting 0..1. Later calls share the same promise. */
 export function prepareWorld(report: (fraction: number) => void = () => undefined): Promise<void> {
   return (ready ??= (async () => {
-    let last = performance.now(); const things = stepsFor(graphicsNow()), steps = [...things, ...cast(), ...fleet()], rest = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const sounds = makeSounds(), rooms = roomsAhead(nearRooms(), graphicsNow().near >= 0.75); streetsAhead(); let last = performance.now(); const things = stepsFor(graphicsNow()), steps = [...things, ...cast(), ...fleet()], rest = (ms: number) => new Promise(r => setTimeout(r, ms));
     for (let i = 0; i < steps.length; i++) {
       while (haste.gentle && i >= things.length) { await rest(80); last = performance.now(); } // dressing people is the heavy part: it waits for Play
       steps[i]();
       if (haste.gentle) { await rest(80); last = performance.now(); continue; }
       if (performance.now() - last > 12) { report((i + 1) / steps.length); await rest(0); last = performance.now(); }
     }
-    report(1);
+    await Promise.race([Promise.all([sounds, rooms]), rest(9000)]); report(1);
   })());
 }

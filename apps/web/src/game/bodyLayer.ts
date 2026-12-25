@@ -26,15 +26,16 @@ export class BodyLayer {
   apply(dt: number, c: BodyCues) {
     this.list.forEach((o, i) => o.quaternion.toArray(this.rest, i * 4)); const pelvis = this.bones.get("pelvis")!; this.hips.copy(pelvis.position); this.saved = true; const step = Math.min(dt, 0.05);
     // legs go the way she travels, the chest the way she faces
-    const legYaw = this.legs.step(c.legs ?? 0, step), lead = this.twist.step(clamp((c.turning ?? 0) * 0.075, -0.38, 0.38), step), bow = this.bow.step(clamp((c.push ?? 0) * 0.014, -0.16, 0.2) + (c.pitch ?? 0) * 0.55, step), lean = this.side.step(clamp(c.lean ?? 0, -0.3, 0.3), step);
-    if (c.landed && c.landed.id !== this.landed) { this.landed = c.landed.id; this.dip.s += clamp(c.landed.speed, 1, 14) * 0.42; } const dip = clamp(this.dip.step(0, step), -0.03, 0.34);
+    const own = c.act?.whole ? 0 : 1, legYaw = this.legs.step((c.legs ?? 0) * own, step), lead = this.twist.step(clamp((c.turning ?? 0) * 0.075, -0.38, 0.38) * own, step), bow = this.bow.step((clamp((c.push ?? 0) * 0.014, -0.16, 0.2) + (c.pitch ?? 0) * 0.55) * own, step), lean = this.side.step(clamp(c.lean ?? 0, -0.3, 0.3) * own, step);
+    if (c.landed && c.landed.id !== this.landed) { this.landed = c.landed.id; this.dip.s += clamp(c.landed.speed, 1, 14) * 0.42; } const dip = clamp(this.dip.step(0, step), -0.03, 0.34) * own;
     this.turn("pelvis", Y, legYaw); this.turn("spine_01", Y, -legYaw * 0.4 + lead * 0.25); this.turn("spine_02", Y, -legYaw * 0.35 + lead * 0.35); this.turn("spine_03", Y, -legYaw * 0.25 + lead * 0.4);
     if (Math.abs(bow) > 1e-4) { this.turn("spine_01", X, bow * 0.3); this.turn("spine_02", X, bow * 0.35); this.turn("spine_03", X, bow * 0.35); this.turn("neck_01", X, -bow * 0.3); this.turn("Head", X, -bow * 0.35); } if (Math.abs(lean) > 1e-4) { this.turn("spine_01", Z, lean * 0.5); this.turn("neck_01", Z, -lean * 0.4); }
     if (dip > 0.002) { this.turn("spine_01", X, dip * 0.9); this.turn("Head", X, -dip * 0.6); }
+    const h = c.habit; if (h && own) { const s = Math.sin((c.phase ?? 0) * Math.PI * 2) * h.strut * Math.min(1, c.speed / 1.2); this.turn("spine_01", X, h.bow * 0.5); this.turn("spine_03", X, h.bow * 0.6); this.turn("neck_01", X, -h.bow * 0.75); this.turn("spine_03", Y, s); this.turn("spine_03", Z, s * 0.35); this.turn("pelvis", Y, -s * 0.5); this.turn("Head", Z, h.tip); if (h.wide && !c.act) { this.turn("upperarm_l", Z, h.wide); this.turn("upperarm_r", Z, -h.wide); } }
     const deep = c.breath ?? 0; if (deep > 0.02) { const wave = Math.sin((c.time ?? 0) * (2.2 + deep * 4.6)); this.turn("spine_02", X, wave * 0.035 * deep + 0.07 * deep); this.turn("clavicle_l", Z, wave * 0.05 * deep); this.turn("clavicle_r", Z, -wave * 0.05 * deep); }
-    const look = c.look, hy = this.headYaw.step(look ? clamp(look.yaw, -1.25, 1.25) * (look.weight ?? 1) : 0, step), hp = this.headPitch.step(look ? clamp(look.pitch, -0.6, 0.7) * (look.weight ?? 1) : 0, step);
+    const look = own ? c.look : undefined, hy = this.headYaw.step(look ? clamp(look.yaw, -1.25, 1.25) * (look.weight ?? 1) : 0, step), hp = this.headPitch.step(look ? clamp(look.pitch, -0.6, 0.7) * (look.weight ?? 1) : 0, step);
     if (Math.abs(hy) + Math.abs(hp) > 1e-3) { this.turn("spine_03", Y, hy * 0.16); this.turn("neck_01", Y, hy * 0.32); this.turn("Head", Y, hy * 0.52); this.turn("neck_01", X, hp * 0.4); this.turn("Head", X, hp * 0.6); }
-    if (dip > 0.002 || c.ground) this.stand(step, c, dip);
+    if (own && (dip > 0.002 || c.ground)) this.stand(step, c, dip);
     if (c.carry) this.hold(c.carry, step); else this.carry = 0;
   }
   /** Lowers the hips and bends the knees so both ankles stay where they were, or go to the ground that is really there. */

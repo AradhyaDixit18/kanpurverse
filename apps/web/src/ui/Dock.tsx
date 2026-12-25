@@ -4,7 +4,7 @@
  * for health and stamina (engine and fuel when driving); the weapon in hand; money and the hour.
  */
 import { useEffect, useRef, useState } from "react";
-import { FUEL_NAMES, item } from "@kanpurverse/shared";
+import { areaAt, FUEL_NAMES, item, streetAt, type Area, type Street } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { camYaw } from "../game/input";
 import { playerPos, playerYaw } from "../game/refs";
@@ -77,4 +77,10 @@ export function Purse() {
   const coins = useStore(s => s.profile?.coins ?? 0), time = useStore(s => clock(s.worldTime)), fps = useStore(s => (s.settings.showFps ? s.fps : 0)), was = useRef(coins), [diff, setDiff] = useState(0); useEffect(() => { const d = coins - was.current; was.current = coins; if (!d) return; setDiff(d); const t = setTimeout(() => setDiff(0), 2600); return () => clearTimeout(t); }, [coins]);
   return <div className="h-purse"><b>₹{coins.toLocaleString("en-IN")}</b>{diff !== 0 && <em className={diff > 0 ? "up" : "down"}>{diff > 0 ? "+" : "−"}{Math.abs(diff)}</em>}<small>{time}{fps ? ` · ${fps} fps` : ""}</small></div>;
 }
-export function Dock() { return <div className="h-dock"><Radar /><Cores /></div>; }
+/** Which part of the city this is, and the road she is on. A new name comes up large and settles. */
+function Where() {
+  const en = useStore(s => s.settings.lang === "english"), [at, setAt] = useState<{ area: Area | null; road: Street | null }>({ area: null, road: null });
+  useEffect(() => { let off = 0; const look = () => { const { x, z } = playerPos, near = areaAt(x, z), found = streetAt(x, z, 24); off = found ? 0 : off + 1; setAt(o => { const area = o.area && near && Math.hypot(o.area.p[0] - x, o.area.p[1] - z) < Math.hypot(near.p[0] - x, near.p[1] - z) + 22 ? o.area : near, road = found ?? (off < 4 ? o.road : null); return area === o.area && road === o.road ? o : { area, road }; }); }; look(); const i = setInterval(look, 450); return () => clearInterval(i); }, []);
+  if (!at.area) return null; return <div className="h-where" aria-live="polite"><b key={at.area.name}>{en ? at.area.name : at.area.nameHi}</b>{at.road && <span key={at.road.name}>{en ? at.road.name : at.road.nameHi}</span>}</div>;
+}
+export function Dock() { return <div className="h-dock"><Radar /><Cores /><Where /></div>; }

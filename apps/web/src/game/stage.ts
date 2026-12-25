@@ -19,7 +19,7 @@ export const stage = {
   /** How sure the watchmen are of her, 0..1. */ alarm: 0,
   /** Lines of shots fired, for balloons and other targets: from, direction, reach. */ shots: [] as { x: number; y: number; z: number; dx: number; dy: number; dz: number; far: number }[], listening: false,
   /** Vehicles in a hurry: traffic ahead of them pulls over. */ rush: null as { x: number; z: number; yaw: number; v: number } | null,
-  /** Whoever she is speaking with in a cutscene is this way. */ face: null as number | null,
+  /** Whoever she is speaking with in a cutscene is this way. */ face: null as number | null, /** The hands that go with her line. */ says: undefined as string | undefined,
 };
 export function clearStage() { Object.assign(stage, { offer: null, held: 0, finder: null, tap: false, pin: null, mark: null, offRoad: false, tally: null, bar: null, board: null, clock: null, alarm: 0, listening: false, rush: null }); stage.shots.length = 0; }
 /** The offer, if she stands where it can be taken. */

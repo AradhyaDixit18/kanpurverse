@@ -12,9 +12,9 @@ import { VehicleModel, type VehicleVisualState } from "./vehicleModels";
 import { fanGeometry, FANS } from "./vehicleKit";
 import { VehicleOccupants } from "./Vehicles";
 import { modelMaterial } from "./mesher";
-import { drivenRender, playerYaw, vehicleRuntime, vehicleTelemetry } from "./refs";
+import { drivenRender, playerYaw, readDriven, vehicleRuntime, vehicleTelemetry } from "./refs";
 import { yawFromQuaternion } from "./driving";
-import { camYaw, gaze, input, once, pollKeys } from "./input";
+import { input, once, pollKeys } from "./input";
 import { net } from "../net/client";
 import { shells, toughness, type Shell } from "./damage";
 import { knockOut } from "./combatRuntime";
@@ -24,7 +24,7 @@ import { puff } from "./Dust";
 import { useStore } from "../state/store";
 import { sfx } from "../audio/sfx";
 
-const S = VEHICLE_SPECS.khatola, H = S.size[1], CEILING = 190, _q = new THREE.Quaternion(), _w = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const S = VEHICLE_SPECS.khatola, H = S.size[1], CEILING = 190, _q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 export const Khatola = memo(OneKhatola, (a, b) => a.snap === b.snap || (a.snap.id === b.snap.id && a.snap.driver === b.snap.driver && !!b.snap.driver));
 function OneKhatola({ snap }: { snap: VehicleSnapshot }) {
   const { world, rapier } = useRapier(), mine = useStore(s => s.selfId === snap.driver), body = useRef<RapierRigidBody>(null), tilt = useRef<THREE.Group>(null), fans = useRef<(THREE.Mesh | null)[]>([]), start = useRef(snap.p), f = useRef({ yaw: yawFromQuaternion(snap.q), v: 0, up: 0, turn: 0, side: 0, t: Math.random() * 9, spin: 0, power: 0 }), state = useRef<VehicleVisualState>({ speed: 0, steer: 0, brake: false }), box = useMemo(() => new rapier.Cuboid(S.size[0] / 2, H / 2 - 0.06, S.size[2] / 2), [rapier]), lamp = useLamp(() => ({ x: 0, y: 0, z: 0, color: "#ffc070", power: 0, reach: 13 }), []);
@@ -40,8 +40,7 @@ function OneKhatola({ snap }: { snap: VehicleSnapshot }) {
     const y = Math.min(CEILING, Math.max(H / 2 + 0.02, p.y + go.y * share)); if (y >= CEILING) q.up = Math.min(0, q.up); const x = p.x + go.x * share, z = p.z + go.z * share; rb.setNextKinematicTranslation({ x, y, z }); rb.setNextKinematicRotation(_q.setFromAxisAngle(UP, q.yaw)); vehicleRuntime.set(snap.id, { x, y, z, handle: rb.handle }); const c = shells.get(snap.id); if (c) { c.x = x; c.y = y - H / 2; c.z = z; c.yaw = q.yaw; }
     if (gap < 2.4 && q.power > 0.5 && Math.random() < dt * 14) puff(x + (Math.random() - 0.5) * 2.6, y - H / 2 - gap, z + (Math.random() - 0.5) * 3.2, 1.8); const hour = s.worldTime; state.current.lights = hour < 0.25 || hour > 0.75; state.current.speed = q.v; lamp.power = q.power * (state.current.lights ? 16 : 0); lamp.x = x; lamp.y = y - 0.5; lamp.z = z;
     if (!mine) return; updateFuelTelemetry("khatola", 1, x, z); sfx.engine(true, Math.abs(q.v) + Math.abs(q.up), "air", "fans", Math.min(1, Math.abs(fwd) + Math.abs(lift))); vehicleTelemetry.speed = Math.hypot(q.v, q.up); vehicleTelemetry.kind = "khatola"; vehicleTelemetry.reverse = q.v < -0.4; vehicleTelemetry.indicator = 0; vehicleTelemetry.name = VEHICLE_INFO.khatola.name; playerYaw.v = q.yaw; net.sendVehicle(snap.id, [x, y, z], [0, Math.sin(q.yaw / 2), 0, Math.cos(q.yaw / 2)], Math.abs(q.v) < 0.6 && gap < 1.4 ? 0 : q.v);
-    if (!s.settings.reduceMotion && Math.abs(q.v) > 2 && performance.now() - gaze.last > 1100) { let d = q.yaw + Math.PI - camYaw.v; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; camYaw.v += d * (1 - Math.exp(-dt * 1.7)); }
   });
-  useFrame((_, dt) => { const g = tilt.current, q = f.current; if (!g) return; if (mine) { g.getWorldPosition(_w); drivenRender.id = snap.id; drivenRender.x = _w.x; drivenRender.y = _w.y; drivenRender.z = _w.z; drivenRender.at = performance.now(); } const k = 1 - Math.exp(-dt * 5); g.rotation.x += (THREE.MathUtils.clamp(q.v / S.max, -0.5, 1) * 0.3 - THREE.MathUtils.clamp(q.up / 14, -1, 1) * 0.12 - g.rotation.x) * k; g.rotation.z += (q.turn * 0.17 * Math.min(1, 0.35 + Math.abs(q.v) / 14) - g.rotation.z) * k; q.spin += dt * q.power * 46; fans.current.forEach((m, i) => { if (m) m.rotation.y = (i % 2 ? -1 : 1) * q.spin; }); });
+  useFrame((_, dt) => { const g = tilt.current, q = f.current; if (!g) return; if (mine) { drivenRender.id = snap.id; drivenRender.o = g; drivenRender.turn = 1.7; readDriven(snap.id); } const k = 1 - Math.exp(-dt * 5); g.rotation.x += (THREE.MathUtils.clamp(q.v / S.max, -0.5, 1) * 0.3 - THREE.MathUtils.clamp(q.up / 14, -1, 1) * 0.12 - g.rotation.x) * k; g.rotation.z += (q.turn * 0.17 * Math.min(1, 0.35 + Math.abs(q.v) / 14) - g.rotation.z) * k; q.spin += dt * q.power * 46; fans.current.forEach((m, i) => { if (m) m.rotation.y = (i % 2 ? -1 : 1) * q.spin; }); });
   return <RigidBody ref={body} type="kinematicPosition" colliders={false} position={start.current} quaternion={snap.q}><CuboidCollider args={[S.size[0] / 2, H / 2 - 0.25, S.size[2] / 2]} position={[0, -0.2, 0]} /><group ref={tilt} rotation={[0, 0, 0, "YXZ"]}><VehicleModel kind="khatola" color={snap.color ?? 0xffffff} state={state} />{FANS.map((p, i) => <mesh key={i} ref={m => { fans.current[i] = m; }} geometry={fanGeometry()} material={modelMaterial(true)} position={[p[0], p[1] - H / 2, p[2]]} />)}<VehicleOccupants vehicle={snap} /></group></RigidBody>;
 }

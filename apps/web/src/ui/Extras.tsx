@@ -1,7 +1,7 @@
 "use client";
 /** Pages of the pause and start menus that are not about playing itself: cheat codes, achievements, the running counts, and saved games. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CHEATS, enterCheat, knownCheats } from "../game/cheats";
+import { cheatsOn, enterCheat, forgetCodes, runCheat } from "../game/cheats";
 import { factsNow, lately, TROPHIES, trophies, type Facts, type Won } from "../game/trophies";
 import { newGameState, STORY_CHAPTERS, type GameState } from "@kanpurverse/shared";
 import { activeSlot, readSlot, SLOTS, pickSlot as chooseSlot, wipeSlot } from "../state/soloSave";
@@ -9,19 +9,19 @@ import { useStore } from "../state/store";
 import { sfx } from "../audio/sfx";
 
 const useSay = () => { const en = useStore(s => s.settings.lang === "english"); return (e: string, h: string) => (en ? e : h); };
-/** A box to type a code in, and the codes that have worked here before. */
-export function CheatPanel() {
-  const t = useSay(), [text, setText] = useState(""), [said, setSaid] = useState<{ ok: boolean; line: string } | null>(null), [known, setKnown] = useState<string[]>([]), box = useRef<HTMLInputElement>(null); useEffect(() => { setKnown(knownCheats()); if (!matchMedia("(pointer: coarse)").matches) box.current?.focus(); }, []);
-  const go = (code: string) => { const c = enterCheat(code); setSaid(c ? { ok: true, line: `${t(c.name[1], c.name[0])}. ${t(c.what[1], c.what[0])}` } : { ok: false, line: t("That code does nothing.", "ये कोड नहीं चलता।") }); if (c) { setText(""); setKnown(knownCheats()); } };
-  return <div className="x-cheats"><h2>{t("Cheat codes", "चीट कोड")}</h2><form onSubmit={e => { e.preventDefault(); go(text); }}><input ref={box} value={text} onChange={e => setText(e.target.value.toUpperCase())} maxLength={24} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={t("Type a code", "कोड लिखो")} aria-label={t("Cheat code", "चीट कोड")} /><button className="btn btn-accent" type="submit">{t("Enter", "चलाओ")}</button></form>
-    <p className={"x-said" + (said ? (said.ok ? " ok" : " no") : "")} role="status">{said?.line ?? t("While playing, press ` (the key left of 1) to type a code without opening this menu.", "खेलते-खेलते ` (1 के बाईं वाला बटन) दबाओ, कोड वहीं लिख सकते हो।")}</p>
-    <ul>{CHEATS.map(c => { const has = known.includes(c.code); return <li key={c.code} className={has ? "known" : ""}><button disabled={!has} onClick={() => go(c.code)}><b>{has ? c.code : "• • • • • •"}</b><span>{has ? t(c.what[1], c.what[0]) : t(HINT[c.kind][1], HINT[c.kind][0])}</span></button></li>; })}</ul><p className="muted small">{t(`${known.length} of ${CHEATS.length} found. A code you have used once stays here, ready to press.`, `${CHEATS.length} में से ${known.length} मिले। एक बार चला हुआ कोड यहीं रहेगा, बस दबाओ।`)}</p></div>;
+/** A box to type a code in. Which codes there are is written nowhere in the game; whoever knows one can use it. */
+export function CheatBox({ focus }: { focus?: boolean }) {
+  const t = useSay(), [text, setText] = useState(""), [said, setSaid] = useState<{ ok: boolean; line: string } | null>(null), [busy, setBusy] = useState(false), [on, setOn] = useState(cheatsOn), box = useRef<HTMLInputElement>(null); useEffect(() => { forgetCodes(); if (focus && !matchMedia("(pointer: coarse)").matches) box.current?.focus(); }, [focus]);
+  const go = async () => { if (busy || !text.trim()) return; setBusy(true); const r = await enterCheat(text).catch(() => null); setBusy(false); setOn(cheatsOn()); setSaid(r ? { ok: true, line: `${t(r.cheat.name[1], r.cheat.name[0])}. ${t(r.say[1], r.say[0])}` } : { ok: false, line: t("That code does nothing.", "ये कोड नहीं चलता।") }); if (r) setText(""); };
+  return <div className="x-cheats"><form onSubmit={e => { e.preventDefault(); void go(); }}><input ref={box} value={text} onChange={e => { setText(e.target.value.toUpperCase()); setSaid(null); }} maxLength={28} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" placeholder={t("Type a cheat code", "चीट कोड लिखो")} aria-label={t("Cheat code", "चीट कोड")} /><button className="btn btn-accent" type="submit" disabled={busy}>{t("Enter", "चलाओ")}</button></form>
+    {said && <p className={"x-said " + (said.ok ? "ok" : "no")} role="status">{said.line}</p>}
+    {on.length > 0 && <ul aria-label={t("Switched on", "अभी चालू")}>{on.map(c => <li key={c.id}><span><b>{t(c.name[1], c.name[0])}</b>{t(c.what[1], c.what[0])}</span><button className="btn-sm" onClick={() => { runCheat(c); setOn(cheatsOn()); }}>{t("Switch off", "बंद करो")}</button></li>)}</ul>}</div>;
 }
-const HINT = { money: ["जेब भारी करने वाला", "Something for your pocket"], health: ["सेहत वाला", "Something for your health"], weapons: ["हथियारों वाला", "Something for a fight"], vehicle: ["पागल गाड़ी वाला", "Something crazy to drive"], police: ["पुलिस वाला", "Something about the police"], body: ["पैरों में पंख वाला", "Something for your feet"] } as const;
+export function CheatPanel() { const t = useSay(); return <><h2>{t("Cheat codes", "चीट कोड")}</h2><p className="muted">{t("Type a code and press Enter. Some stay on until you type them again or switch them off here.", "कोड लिखो और Enter दबाओ। कुछ कोड तब तक चालू रहते हैं जब तक दोबारा न लिखो या यहाँ से बंद न करो।")}</p><CheatBox focus /></>; }
 /** The same box while playing. */
 export function QuickCheat({ close }: { close: () => void }) {
   const t = useSay(), [text, setText] = useState(""), box = useRef<HTMLInputElement>(null); useEffect(() => { if (document.pointerLockElement) document.exitPointerLock(); box.current?.focus(); }, []);
-  return <form className="x-quick" onSubmit={e => { e.preventDefault(); if (text) enterCheat(text); close(); }} onKeyDown={e => { e.stopPropagation(); if (e.key === "Escape" || e.key === "`") { e.preventDefault(); close(); } }}><input ref={box} value={text} onChange={e => setText(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} onBlur={close} maxLength={20} autoComplete="off" spellCheck={false} placeholder={t("Cheat code, then Enter", "चीट कोड, फिर Enter")} aria-label={t("Cheat code", "चीट कोड")} /></form>;
+  return <form className="x-quick" onSubmit={e => { e.preventDefault(); if (text) void enterCheat(text); close(); }} onKeyDown={e => { e.stopPropagation(); if (e.key === "Escape" || e.key === "`") { e.preventDefault(); close(); } }}><input ref={box} value={text} onChange={e => setText(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} onBlur={close} maxLength={20} autoComplete="off" spellCheck={false} placeholder={t("Cheat code, then Enter", "चीट कोड, फिर Enter")} aria-label={t("Cheat code", "चीट कोड")} /></form>;
 }
 
 const CUP = "M-7-9H7V-7H11Q11 0 5 1.500 3.500 4.500 1.500 5V8H5V10H-5V8H-1.500V5Q-3.500 4.500-5 1.500-11 0-11-7H-7ZM-7-5H-9Q-8.500-1.500-5.800-.600-6.800-2.600-7-5ZM7-5Q6.800-2.600 5.800-.600 8.500-1.500 9-5Z", TIER = ["", "#cf8a4e", "#cdd3d8", "#f4c542"];

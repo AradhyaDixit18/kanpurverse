@@ -9,6 +9,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { city } from "./OsmCity";
 import { getGeo } from "./roads";
+import { cityStream } from "./cityStream";
 import { ridersWaiting } from "./Traffic";
 import { net } from "../net/client";
 import { comeBack, stillPlaying } from "../state/restart";
@@ -44,7 +45,7 @@ export function Opening() {
   useFrame((_, dt) => {
     const s = useStore.getState(), r = run.current; if (s.worldReady) return; const now = performance.now(); r.from ||= now; const waited = (now - r.from) / 1000, report = (p: number) => { const n = Math.round(p); if (n > (s.loadProgress ?? 0)) s.set({ loadProgress: n }); };
     if (r.stage === 0) { report(78 + 13 * (city.yard?.progress ?? 0)); const standing = (city.yard?.settled && !ridersWaiting()) || (!city.yard && getGeo() === null && waited > 12); if (standing || waited > LIMIT * 0.6) { r.stage = 1; void buildShaders(gl, scene as THREE.Scene, camera, g.post).catch(() => undefined).then(() => { r.stage = 2; }); } }
-    else if (r.stage === 2) { if (!r.shown) { r.shown = true; rehearseAll(gl, scene as THREE.Scene, camera, g.post); return; } r.calm = dt < 0.055 ? r.calm + 1 : 0; report(92 + Math.min(7, r.calm / 3)); if (r.calm > 24 || waited > LIMIT) s.set({ worldReady: true, loadProgress: 100 }); }
+    else if (r.stage === 2) { if (!r.shown) { r.shown = true; rehearseAll(gl, scene as THREE.Scene, camera, g.post); return; } r.calm = dt < 0.055 ? r.calm + 1 : 0; report(92 + Math.min(7, r.calm / 3)); if (r.calm > 24 || waited > LIMIT) { cityStream().forgetEarly(); s.set({ worldReady: true, loadProgress: 100 }); } }
   });
   return null;
 }

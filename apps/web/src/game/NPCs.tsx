@@ -10,6 +10,11 @@ import type { EnemyState } from "./combatRuntime";
 import { folk, frightAt } from "./folk";
 import { Ragdoll } from "./ragdoll";
 import type { BodyCues } from "./bodyCues";
+import { habitOf, seedOf, standsAs } from "./habits";
+import { mannerOf } from "./manner";
+import { ANSWERS, hello } from "./refs";
+import { runtime } from "./playerStatus";
+import { oneOf } from "./streetFolk";
 import { wrap } from "./footwork";
 import { sfx } from "../audio/sfx";
 const PEOPLE_GROUPS = interactionGroups(PEOPLE_GROUP);
@@ -17,7 +22,9 @@ import { usePedestrianBody } from "./usePedestrianBody";
 import { CHARACTER } from "./characterPhysics";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { NPCS, type NpcDef, type AnimState, type DialogueLine } from "@kanpurverse/shared";
+import { NPCS, seasonFromMonth, type NpcDef, type AnimState, type DialogueLine } from "@kanpurverse/shared";
+import { weatherNow } from "./weather";
+import { nightFactor } from "./NightLights";
 import { Avatar } from "./Avatar";
 import { playerPos } from "./Player";
 import { useStore, useGraphics } from "../state/store";
@@ -60,7 +67,8 @@ function NPC({ def }: { def: NpcDef }) {
   const g = useRef<THREE.Group>(null); const idx = useRef(1); const [anim, setAnim] = useState<AnimState>("idle"); const barkAt = useRef(performance.now() + 8000 + Math.random() * 15000);
   const { app, kit } = useMemo(() => npcLook(def), [def]);
   const pos = useRef(new THREE.Vector3(def.path[0][0], 0, def.path[0][1])); const lines = useDialogueLines();
-  const lastBump = useRef(0); const greetAt = useRef(-99999); const blocked = useRef(0); const hit = useRef(new HitReaction()), cross = useRef({ seen: 0, until: 0, said: -99999 });
+  const lastBump = useRef(0); const greetAt = useRef(-99999); const blocked = useRef(0); const hit = useRef(new HitReaction()), cross = useRef({ seen: 0, until: 0, said: -99999 }), seed = seedOf(def.id), manners = useRef({ hi: hello.at, line: "", n: 0, reply: "", replyAt: 0, round: 0, busy: 0 });
+  const cues = useMemo<BodyCues>(() => ({ speed: 0, habit: habitOf({ app, kit }, seed) }), [app, kit, seed]);
   /** The people of the story can be struck, and mind it, but they do not die. */
   const me = useMemo<EnemyState>(() => ({ id: "npc:" + def.id, mission: "", pos: new THREE.Vector3(def.path[0][0], 0, def.path[0][1]), health: 999, stunUntil: 0, knockedAt: 0, hitAt: 0, attackAt: 0, yaw: 0, blows: 0, side: "folk", safe: true }), [def]); useEffect(() => () => { folk.delete(me.id); }, [me]);
   const motion=usePedestrianBody([def.path[0][0],0,def.path[0][1]]);
@@ -74,30 +82,37 @@ function NPC({ def }: { def: NpcDef }) {
     { const r = hit.current.step(p.x, p.z, dt, drivenCar()); if (r.struck) personStruck();
       if (g.current) { g.current.rotation.order = "YXZ"; g.current.rotation.x = -Math.PI / 2 * 0.97 * r.lie; }
       if (r.busy) { p.x += r.dx; p.z += r.dz; if (r.facing !== null && g.current) g.current.rotation.y = r.facing; motion.resolve(p); npcPositions.set(def.id, { x: p.x, z: p.z }); if (g.current) g.current.position.copy(p); const want: AnimState = r.lie > 0 ? "idle" : "walk"; if (anim !== want) setAnim(want); return; } }
-    const line = s.cutscene?.lines[s.cutscene.i], talking = s.dialogue?.npc === def.id || (!!line && line.speaker === def.name && dPlayer < 9);
+    const line = s.cutscene?.lines[s.cutscene.i], talking = s.dialogue?.npc === def.id || (!!line && line.speaker === def.name && dPlayer < 9), clock = performance.now(), M = manners.current, gesture = (clip: string, hold = false) => { cues.act = { id: ++acts, clip, rate: 1, hold, blend: 0.2 }; };
+    // eyes on her when she is about, hands that go with the words, and an answer when she greets them
+    { const off = wrap(Math.atan2(playerPos.x - p.x, playerPos.z - p.z) - (g.current?.rotation.y ?? 0)); cues.look = dPlayer < 9 && Math.abs(off) < 1.9 ? { yaw: off, pitch: 0, weight: 0.85 } : undefined; cues.speed = 0;
+      const said = line && line.speaker === def.name ? line.hi : ""; if (said !== M.line) { M.line = said; if (said) { const m = mannerOf(said, ++M.n); cues.idle = m.loop; if (m.act) gesture(m.act); } } if (!said) cues.idle = s.dialogue?.npc === def.id ? undefined : line && dPlayer < 9 ? "Listen_Loop" : standsAs(def.id, clock / 1000, seed);
+      if (hello.at !== M.hi) { M.hi = hello.at; if (hello.kind && !talking && dPlayer < 7 && clock - hello.at < 900) { const [clip, secs] = oneOf(ANSWERS[hello.kind], Math.random()); M.reply = clip; M.replyAt = clock + 350 + Math.random() * 600; M.round = (secs ?? 0) * 1000; greetAt.current = clock; } } if (M.reply && clock > M.replyAt) { gesture(M.reply, M.round > 0); M.busy = M.round > 0 ? clock + M.round : 0; M.reply = ""; } if (M.busy && clock > M.busy) { M.busy = 0; cues.act = null; } }
     const face = (yaw: number) => { if (!g.current) return; let d = yaw - g.current.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; g.current.rotation.y += d * (1 - Math.exp(-dt * 8)); };
     const mood = streetRuntime.moods.get(def.id); const reacting = !!mood && performance.now() < mood.until;
-    if (reacting && mood.leaving) {
-      const away = new THREE.Vector2(p.x-playerPos.x,p.z-playerPos.z).normalize(); p.x += away.x * dt * 1.4; p.z += away.y * dt * 1.4; face(Math.atan2(away.x,away.y)); if(anim!=="walk")setAnim("walk");
+    if (runtime.party && !talking) { cues.idle = undefined; face(Math.atan2(playerPos.x - p.x, playerPos.z - p.z)); if (anim !== "dance") setAnim("dance");
+    } else if (reacting && mood.leaving) {
+      const away = new THREE.Vector2(p.x-playerPos.x,p.z-playerPos.z).normalize(); p.x += away.x * dt * 1.4; p.z += away.y * dt * 1.4; cues.speed = 1.4; face(Math.atan2(away.x,away.y)); if(anim!=="walk")setAnim("walk");
     } else if (reacting) { face(Math.atan2(playerPos.x-p.x,playerPos.z-p.z)); const want = mood.anger > 0 ? "talk" : "laugh"; if(anim!==want)setAnim(want);
     } else if (talking || dPlayer < 5.5) { // face the player, greet with a wave once
       face(Math.atan2(playerPos.x - p.x, playerPos.z - p.z));
-      const want: AnimState = talking ? "talk" : (performance.now() - greetAt.current < 1800 ? "wave" : "idle");
-      if (!talking && dPlayer < 4.8 && performance.now() - greetAt.current > 24000) greetAt.current = performance.now();
+      const want: AnimState = talking && !M.line ? "talk" : "idle";
+      if (!talking && dPlayer < 4.8 && clock - greetAt.current > 24000) { greetAt.current = clock; gesture(def.role !== "pedestrian" || / ji$/.test(def.name) ? "Namaste" : "Interact"); }
       if (anim !== want) setAnim(want);
       if (dPlayer < 0.9 && performance.now() - lastBump.current > 6000 && !talking && s.settings.subtitles) { lastBump.current = performance.now(); const l = pick(lines, "any", "reaction"); if (l) speak(l, def.id); }
     } else if (def.speed > 0 && def.path.length > 1) {
       const t = def.path[idx.current]; const dx = t[0] - p.x, dz = t[1] - p.z; const d = Math.hypot(dx, dz);
-      if (d < 0.5) idx.current = (idx.current + 1) % def.path.length; else { walking=true; p.x += dx / d * def.speed * dt; p.z += dz / d * def.speed * dt; face(Math.atan2(dx, dz)); }
+      if (d < 0.5) idx.current = (idx.current + 1) % def.path.length; else { walking=true; cues.speed = def.speed; p.x += dx / d * def.speed * dt; p.z += dz / d * def.speed * dt; face(Math.atan2(dx, dz)); }
 
     } else { const fid = Math.floor(performance.now() / 9000 + def.appearanceSeed) % 7 === 0 && (performance.now() % 9000) < 2200 ? "laugh" : "idle"; if (anim !== fid) setAnim(fid); }
     const moved=motion.resolve(p);npcPositions.set(def.id,{x:p.x,z:p.z});
-    if(walking){const want=moved>.001?"walk":"idle";if(anim!==want)setAnim(want);blocked.current=moved>.001?0:blocked.current+dt;if(blocked.current>1.2){idx.current=(idx.current+1)%def.path.length;blocked.current=0;}}
+    if(walking){const want=moved>.001?"walk":"idle";if(moved<=.001)cues.speed=0;if(anim!==want)setAnim(want);blocked.current=moved>.001?0:blocked.current+dt;if(blocked.current>1.2){idx.current=(idx.current+1)%def.path.length;blocked.current=0;}}
     if (g.current) g.current.position.copy(p);
     // idle barks when player is within earshot
     if (performance.now() > barkAt.current) { barkAt.current = performance.now() + 20000 + Math.random() * 25000; if (dPlayer < 14 && !s.dialogue && s.settings.subtitles && barkGate.open(performance.now())) { const l = pick(lines, def.id, "idle") ?? pick(lines, "any", "idle"); if (l) { barkGate.said(l.id, performance.now()); speak(l, def.id); } } }
   });
   const label = useStore(s => s.settings.lang === "english" ? def.name : def.nameHi);
-  return <><RigidBody ref={motion.body} type="kinematicPosition" colliders={false} position={motion.pose}><CapsuleCollider args={[CHARACTER.halfHeight,CHARACTER.radius]} collisionGroups={PEOPLE_GROUPS}/></RigidBody><group ref={g} position={[def.path[0][0],0,def.path[0][1]]}><Avatar appearance={app} anim={anim} speed={def.speed || undefined} name={label} nameColor={def.role === "guide" ? "#ffd23f" : "#cfd3da"} kit={kit} /></group></>;
+  return <><RigidBody ref={motion.body} type="kinematicPosition" colliders={false} position={motion.pose}><CapsuleCollider args={[CHARACTER.halfHeight,CHARACTER.radius]} collisionGroups={PEOPLE_GROUPS}/></RigidBody><group ref={g} position={[def.path[0][0],0,def.path[0][1]]}><Avatar appearance={app} anim={anim} speed={def.speed || undefined} name={label} nameColor={def.role === "guide" ? "#ffd23f" : "#cfd3da"} kit={kit} motion={cues} /></group></>;
 }
-function pick(lines: DialogueLine[], npc: string, cat: DialogueLine["category"]) { const pool = barkGate.fresh(lines.filter(l => l.category === cat && l.npc === npc)); return pool.length ? pool[Math.floor(Math.random() * pool.length)] : undefined; }
+/** Nobody grumbles about the heat in the rain, or in January. */
+function sensible(l: DialogueLine) { if (!l.id.startsWith("any.idle_")) return true; const set = useStore.getState().settings.season, season = !set || set === "auto" ? seasonFromMonth(new Date().getMonth()) : set, wet = weatherNow.rain > 0.2; return l.id === "any.idle_rain" ? wet : l.id === "any.idle_weather" ? !wet && season !== "winter" && nightFactor() < 0.2 : l.id === "any.idle_cold" ? !wet && season === "winter" : true; }
+function pick(lines: DialogueLine[], npc: string, cat: DialogueLine["category"]) { const pool = barkGate.fresh(lines.filter(l => l.category === cat && l.npc === npc && sensible(l))); return pool.length ? pool[Math.floor(Math.random() * pool.length)] : undefined; }

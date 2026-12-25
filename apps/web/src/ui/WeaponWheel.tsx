@@ -1,5 +1,5 @@
 "use client";
-/** Hold Tab (or tap the weapon on a phone) and the street slows down while she picks what to hold. */
+/** Hold Tab (or tap the weapon on a phone) and the street slows down while she picks what to hold, or what to say with her hands. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { item, ITEMS } from "@kanpurverse/shared";
 import { useStore, tl } from "../state/store";
@@ -7,6 +7,8 @@ import { input } from "../game/input";
 import { tempo } from "../game/Pace";
 import { sfx } from "../audio/sfx";
 import { weaponIcon } from "./modelIcon";
+import { codeOf, SIGNS } from "../game/gestures";
+import { isTouch } from "./phone";
 
 const SLOTS: (string | undefined)[] = [undefined, "w_lathi", "w_bat", "w_baton", "w_spray", "w_gulel", "w_pellet", "w_katta", "w_pistol", "w_smg", "w_shotgun", "w_rifle", "w_rocket", "w_sutli"], N = SLOTS.length;
 /** Outline of one slice of the wheel. */
@@ -30,5 +32,6 @@ export function WeaponWheel({ open, setOpen }: { open: boolean; setOpen: (v: boo
       {w ? <image href={weaponIcon(w)} x={x - 43} y={y - 28} width="86" height="48" opacity={own ? 1 : 0.18} /> : <path transform={`translate(${x - 24} ${y - 24})`} d="M13 15q0-5 4-5 3 0 3.500 3 .5-5 4.500-5 4 0 4.500 5 1-3 4-3 4 0 4 5v3q3-1 4 2 0 9-6 14-4 3-10 3-9 0-13-8-2-4-1-9 0-3 1.500-5Z" fill="#f6ecd5" />}
       {own && clip && <text x={x} y={y + 33} textAnchor="middle" fontSize="12.500" fontWeight="700" fill={on ? "#1a1204" : "#e8d9b4"}>{clip}</text>}{!own && <path d={`M${x - 7} ${y + 30}v-5a7 7 0 0 1 14 0v5h3v13h-20v-13Zm4 0h6v-5a3 3 0 0 0-6 0Z`} fill="#cfc09a" fillOpacity=".55" />}</g>; })}
     <circle r="104" fill="url(#wg)" fillOpacity=".95" stroke="#c9a764" strokeOpacity=".5" /></svg>
-    <div className="h-wheel-name"><b>{it ? (en ? it.name : it.nameHi) : en ? "Bare hands" : "खाली हाथ"}</b><small>{!have ? `₹${ITEMS.find(q => q.id === id)?.price} · ${tl("शेरा स्पोर्ट्स", "Shera Sports")}` : it?.weapon?.clip ? `${game.clip[id!] ?? 0} / ${ammo ? game.items[ammo] ?? 0 : 0}` : it ? (en ? it.desc : it.descHi) : en ? "Jab, cross, hook, kick" : "मुक्का, हुक, लात"}</small></div></div>;
+    <div className="h-wheel-name"><b>{it ? (en ? it.name : it.nameHi) : en ? "Bare hands" : "खाली हाथ"}</b><small>{!have ? `₹${ITEMS.find(q => q.id === id)?.price} · ${tl("शेरा स्पोर्ट्स", "Shera Sports")}` : it?.weapon?.clip ? `${game.clip[id!] ?? 0} / ${ammo ? game.items[ammo] ?? 0 : 0}` : it ? (en ? it.desc : it.descHi) : en ? "Jab, cross, hook, kick" : "मुक्का, हुक, लात"}</small></div>
+    <div className="h-signs" role="group" aria-label={en ? "Gestures" : "इशारे"}>{SIGNS.map(g => <button key={g.key} type="button" onClick={() => { input.pressedOnce.add(codeOf(g)); sfx.ui(); show(false); }}>{!isTouch() && <kbd>{g.key}</kbd>}{en ? g.name[1] : g.name[0]}</button>)}</div></div>;
 }

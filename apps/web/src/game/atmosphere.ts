@@ -64,7 +64,7 @@ export class LiveAir {
   air = newAir(); private work = newAir(); private row = -1; private started = false;
   /** True when a finished sky is ready to show. */
   step(sun: V3, haze: number) {
-    const a = this.air; a.sunColour = sunlight(sun, haze); if (!this.started) { this.started = true; fillAir(a, sun, haze); return true; }
+    const a = this.air; a.sunColour = sunlight(sun, haze); if (!this.started || Math.hypot(sun[0] - a.sun[0], sun[1] - a.sun[1], sun[2] - a.sun[2]) > 0.3) { this.started = true; this.row = -1; fillAir(a, sun, haze); return true; } // the first sky, or a night slept through: all of it now
     if (this.row < 0) { if (Math.hypot(sun[0] - a.sun[0], sun[1] - a.sun[1], sun[2] - a.sun[2]) < 0.0025 && tidy(haze) === a.haze) return false; this.work.sun = sun; this.work.haze = tidy(haze); this.row = 0; }
     fillRows(this.work.table, this.work.sun, this.work.haze, this.row, Math.min(SKY.h, this.row + 4)); this.row += 4; if (this.row < SKY.h) return false; this.row = -1; [a.table, this.work.table] = [this.work.table, a.table]; a.sun = this.work.sun; a.haze = this.work.haze; return true;
   }
@@ -77,13 +77,13 @@ export function skyAt(air: Air, d: V3): V3 {
 /** Light falling on level ground from the whole sky, without the sun. */
 export function skyLight(air: Air): V3 { const o: V3 = [0, 0, 0], n = 8, m = 10; for (let j = 0; j < n; j++) { const e = ((j + 0.5) / n) * (Math.PI / 2); for (let i = 0; i < m; i++) { const a = ((i + 0.5) / m) * Math.PI * 2, c = skyAt(air, [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)]), w = Math.sin(e) * Math.cos(e) * (Math.PI / 2 / n) * ((Math.PI * 2) / m); for (let k = 0; k < 3; k++) o[k] += c[k] * w; } } return o; }
 
-/** Shader side: `skyRadiance(direction)` reads the same table. Needs uniforms uSky (the table), uSunDir, uNightSky and uGrey (cloud cover that takes the colour out). */
-export const SKY_GLSL = `uniform sampler2D uSky; uniform vec3 uSunDir; uniform float uNightSky; uniform float uGrey;
+/** Shader side: `skyRadiance(direction)` reads the same table. Needs uniforms uSky (the table), uSunDir, uNightSky, uGrey (cloud cover that takes the colour and a good part of the light out) and uDust (sand in the air). */
+export const SKY_GLSL = `uniform sampler2D uSky; uniform vec3 uSunDir; uniform float uNightSky; uniform float uGrey; uniform float uDust;
   vec3 skyRadiance(vec3 d) {
     float az = acos(clamp(dot(normalize(d.xz + 1e-5), normalize(uSunDir.xz + 1e-5)), -1.0, 1.0)) / 3.14159265, e = sqrt(asin(clamp(d.y, 0.0, 1.0)) / 1.5707963); vec2 uv = vec2((az * ${(SKY.w - 1).toFixed(1)} + 0.5) / ${SKY.w.toFixed(1)}, (e * ${(SKY.h - 1).toFixed(1)} + 0.5) / ${(SKY.h * 2).toFixed(1)});
     float c = dot(d, uSunDir), g = 0.78, pm = 0.1193662 * (1.0 - g * g) * (1.0 + c * c) / ((2.0 + g * g) * pow(max(1e-4, 1.0 + g * g - 2.0 * g * c), 1.5));
     vec3 night = mix(vec3(0.036, 0.026, 0.021), vec3(0.0075, 0.0105, 0.021), pow(clamp(d.y, 0.0, 1.0), 0.35)) * uNightSky; // the glow of the city under a dark sky
-    vec3 sky = texture2D(uSky, uv).rgb + texture2D(uSky, uv + vec2(0.0, 0.5)).rgb * mix(pm, 0.11, uGrey * 0.8); return mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))) * vec3(0.95, 0.99, 1.04), uGrey * 0.85) + night;
+    vec3 sky = texture2D(uSky, uv).rgb + texture2D(uSky, uv + vec2(0.0, 0.5)).rgb * mix(pm, 0.11, uGrey * 0.8); sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))) * vec3(0.96, 0.99, 1.03), uGrey * 0.95) * (1.0 - 0.42 * uGrey); return mix(sky, vec3(dot(sky, vec3(0.4, 0.45, 0.15))) * vec3(1.42, 0.92, 0.48), uDust * 0.88) + night * (1.0 + 0.6 * uGrey);
   }`;
 /** How far the camera opens up as the light goes, from the light on the ground plus whatever `extra` the moon and the city add. */
 export function exposureFor(air: Air, extra = 0) { const s = skyLight(air), l = Math.max(0, air.sun[1]), e = extra + (s[0] * 0.21 + s[1] * 0.72 + s[2] * 0.07) + (air.sunColour[0] * 0.21 + air.sunColour[1] * 0.72 + air.sunColour[2] * 0.07) * l; return Math.min(6, 1.98 * Math.pow(2.6 / Math.max(0.02, e), 0.36)); }

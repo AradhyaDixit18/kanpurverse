@@ -2,6 +2,7 @@
  * One 250 m tile of Kanpur worked out as plain arrays: the ground mask, walls, windows, shop signs, kerbs, track, trees, and what people and
  * vehicles bump into. Nothing here draws or touches the page, so it runs in a worker (city.worker.ts) while the game keeps its frame rate.
  */
+import { boards } from "./roadSigns";
 import * as THREE from "three";
 import { clearZones, treeSites, SPECIES_LIST, type TreeSite } from "@kanpurverse/shared";
 import { buildBlocks, enclose, shopBehind, StreetIndex, type ClearSpot, type Outline, type Parts, type Soup, type TileBlocks } from "./cityBlocks";
@@ -56,7 +57,7 @@ export function cityWorld(geo: GeoData): CityWorld {
   const net = new StreetNetwork(geo.roads, geo.rails), streets = new StreetIndex(geo.roads), clear = clearSpots(geo);
   // no tree where a cart stands
   const cellOf = (x: number, z: number) => Math.floor(x / 12) + "," + Math.floor(z / 12), stood = new Map<string, P2[]>(); for (const r of getRoads()) if (r.len > 18 && r.cls !== "service") for (let d = 22; d < r.len; d += 44) { const t = stallAt(r, d); if (t) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = cellOf(t.p[0] + i * 12, t.p[1] + j * 12), l = stood.get(k); if (l) l.push(t.p); else stood.set(k, [t.p]); } }
-  const trees = new Map<string, TreeSite[]>(); for (const s of treeSites({ roads: geo.roads, buildings: [...geo.buildings, ...(geo.outlines ?? [])], rails: geo.rails, water: geo.water, parks: geo.parks, avoid: clear.map(c => ({ ...c, r: c.r + 1 })), yards: { x0: -5500, z0: -4700, x1: 2480, z1: 2660 } }, 1)) { if (stood.has(cellOf(s.x, s.z)) && stood.get(cellOf(s.x, s.z))!.some(q => Math.hypot(q[0] - s.x, q[1] - s.z) < 2.2)) continue; const k = tileOf(s.x, s.z), l = trees.get(k); if (l) l.push(s); else trees.set(k, [s]); }
+  const trees = new Map<string, TreeSite[]>(); for (const s of treeSites({ roads: geo.roads, buildings: [...geo.buildings, ...(geo.outlines ?? [])], rails: geo.rails, water: geo.water, parks: geo.parks, avoid: [...clear.map(c => ({ ...c, r: c.r + 1 })), ...boards(geo.roads).flatMap(b => [1, 9, 17].map(d => ({ x: b.p[0] + Math.sin(b.yaw) * d, z: b.p[1] + Math.cos(b.yaw) * d, r: 3 })))], yards: { x0: -5500, z0: -4700, x1: 2480, z1: 2660 } }, 1)) { if (stood.has(cellOf(s.x, s.z)) && stood.get(cellOf(s.x, s.z))!.some(q => Math.hypot(q[0] - s.x, q[1] - s.z) < 2.2)) continue; const k = tileOf(s.x, s.z), l = trees.get(k); if (l) l.push(s); else trees.set(k, [s]); }
   const green = net.planting(geo.roads), posts: CityWorld["posts"] = new Map(), file = <T extends { x: number; z: number }>(m: Map<string, T[]>, o: T) => { const k = tileOf(o.x, o.z), l = m.get(k); if (l) l.push(o); else m.set(k, [o]); };
   for (const s of green.shrubs) file(trees, { x: s.x, z: s.z, species: "hedge", seed: s.seed * 7919, scale: 0.86 + (s.seed % 31) / 90, where: "road" }); for (const p of green.posts) file(posts, p); for (const s of SPECIMENS) file(trees, { x: s.x, z: s.z, species: s.species, seed: Math.round(s.x * 131 + s.z * 17) + 90000, scale: s.scale, where: "park" });
   const around = (k: string) => { const [a, b] = k.split(",").map(Number), seen = new Set<StreetRoad>(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const r of net.roadsIn(a + i + "," + (b + j))) if (!isDeck(r)) seen.add(r); return [...seen]; };

@@ -18,6 +18,9 @@ import { FestivalChase } from "./FestivalChase";
 import { StoryWorld } from "./StoryWorld";
 import { Sky } from "./Sky";
 import { Rain } from "./Rain";
+import { Elements } from "./Elements";
+import { Flair } from "./Flair";
+import { Kites } from "./Kites";
 import { MissionMarkers } from "./Missions";
 import { Traffic } from "./Traffic";
 import { Props } from "./Props";
@@ -46,7 +49,7 @@ import { Dust } from "./Dust";
 import { LampPool } from "./lampPool";
 import { Waypoint } from "./Waypoint";
 import { Opening } from "./Opening";
-import { Pace, steadyClock } from "./Pace";
+import { Pace, steadyClock, Thrift } from "./Pace";
 import { Boundary } from "./Boundary";
 import { OsmCity, useGeo } from "./OsmCity";
 import { CameraFar, RendererSettings } from "./RendererSettings";
@@ -64,7 +67,7 @@ export function Game({ qaScenario }: { qaScenario?: "vehicles" } = {}) {
     <Canvas data-engine="kanpurverse" shadows={g.shadows !== "off" ? (g.softShadows ? "soft" : "percentage") : false} dpr={g.dpr} camera={{ fov: 60, near: CAMERA_NEAR, far: g.cameraFar, position: [0, 4, 10] }} gl={{ preserveDrawingBuffer: process.env.NODE_ENV === "development", antialias: !graphicsNow().post, powerPreference: "high-performance", stencil: false, alpha: false }} onCreated={s => steadyClock(s.clock)} style={{ position: "fixed", inset: 0 }}>
       <Suspense fallback={<SceneLoading />}>
         <WorldClock /><Physics gravity={[0, -18, 0]} timeStep={1 / 60}>
-          {qa ? <VehicleQAWorld /> : <><Sky /><Rain /><Boundary name="world"><World /></Boundary><Boundary name="npcs"><NPCs /></Boundary><Boundary name="traffic"><Traffic /></Boundary><Boundary name="props"><Props /></Boundary><Boundary name="yards"><Yards /></Boundary><Boundary name="parked"><ParkedBikes /></Boundary><Boundary name="nightlights"><NightLights /></Boundary><Boundary name="shops"><Shops /></Boundary><Boundary name="homes"><Homes /></Boundary><Boundary name="enemies"><Enemies /><CombatFx /></Boundary><Boundary name="carnage"><Carnage /></Boundary><Boundary name="police"><Police /></Boundary><Boundary name="jobs"><Jobs /></Boundary><Boundary name="missions"><Stage /></Boundary><SkidMarks /><Boundary name="gps"><GpsRuntime /></Boundary><Boundary name="ganga"><Ganga /></Boundary><Boundary name="animals"><Animals /></Boundary><Boundary name="petrol-pump"><PetrolPump /></Boundary><Boundary name="grass"><Grass /></Boundary><MissionMarkers /></>}<GroundCollider /><Player /><StreetLife /><Umbrella /><Vehicles /><StoryWorld /><FestivalChase /><Director /><Fireworks /><Dust /><Soundstage /><LampPool />{/* last, so a capture shot is applied after the gameplay camera; dormant without ?capture=1 */}<CinematicRig />
+          <Thrift />{qa ? <VehicleQAWorld /> : <><Sky /><Rain /><Elements /><Boundary name="world"><World /></Boundary><Boundary name="npcs"><NPCs /></Boundary><Boundary name="traffic"><Traffic /></Boundary><Boundary name="props"><Props /></Boundary><Boundary name="yards"><Yards /></Boundary><Boundary name="parked"><ParkedBikes /></Boundary><Boundary name="nightlights"><NightLights /></Boundary><Boundary name="shops"><Shops /></Boundary><Boundary name="homes"><Homes /></Boundary><Boundary name="enemies"><Enemies /><CombatFx /></Boundary><Boundary name="carnage"><Carnage /></Boundary><Boundary name="police"><Police /></Boundary><Boundary name="jobs"><Jobs /></Boundary><Boundary name="missions"><Stage /></Boundary><SkidMarks /><Boundary name="gps"><GpsRuntime /></Boundary><Boundary name="ganga"><Ganga /></Boundary><Boundary name="animals"><Animals /></Boundary><Boundary name="petrol-pump"><PetrolPump /></Boundary><Boundary name="grass"><Grass /></Boundary><MissionMarkers /></>}<GroundCollider /><Player /><StreetLife /><Umbrella /><Vehicles /><StoryWorld /><FestivalChase /><Director /><Fireworks /><Dust /><Flair /><Kites /><Soundstage /><LampPool />{/* last, so a capture shot is applied after the gameplay camera; dormant without ?capture=1 */}<CinematicRig />
         </Physics>
       </Suspense>
       {process.env.NODE_ENV === "development" && <FrameProbe />}<Effects /><Bind /><Fps /><CameraFar /><RendererSettings /><Pace /><Waypoint /><Opening />

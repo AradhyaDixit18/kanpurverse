@@ -16,6 +16,7 @@ import { TILE } from "./groundMask";
 import { forget, unpack } from "./packing";
 import { waterMaterial } from "./water";
 import { nearFade } from "./nearFade";
+import { still } from "./thrift";
 
 let kit: { box: THREE.BufferGeometry; rail: THREE.BufferGeometry; tank: THREE.BufferGeometry; boxMat: THREE.Material; railMat: THREE.Material; tankMat: THREE.Material; roofMat: THREE.Material; signMat: THREE.MeshStandardMaterial; markMat: THREE.Material; kerbMat: THREE.Material; bedMat: THREE.Material; steelMat: THREE.Material } | null = null;
 /** Small shared parts and the materials everything in the street is made of. */
@@ -39,11 +40,20 @@ function gravel() {
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n normal = normalize(normal - (viewMatrix * vec4(vStone, 0.0)).xyz * 1.1);");
   }; m.customProgramCacheKey = () => "kanpur-ballast"; return m;
 }
+/**
+ * The graphics card keeps one list of bindings for each shape. Forty heaps of sills made from the same box would each write the whole list
+ * anew, every frame; so each heap borrows a namesake of the box, with the same data behind it, and gives it back when its street comes down.
+ */
+const spare = new Map<THREE.BufferGeometry, THREE.BufferGeometry[]>();
+function borrow(g: THREE.BufferGeometry) { const had = spare.get(g)?.pop(); if (had) return had; const t = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) t.setAttribute(k, a); t.setIndex(g.index); return t; }
+function giveBack(g: THREE.BufferGeometry, t: THREE.BufferGeometry) { const l = spare.get(g); if (l) l.push(t); else spare.set(g, [t]); }
 const CAST = new Set<Slot>(["walls", "kerbs", "platforms"]);
 function materialOf(slot: Slot): THREE.Material { const K = fabric(); return slot === "walls" ? wallMaterial() : slot === "openings" ? openingMaterial() : slot === "roofs" ? K.roofMat : slot === "signs" ? K.signMat : slot === "marks" ? K.markMat : slot === "ballast" ? K.bedMat : slot === "steel" ? K.steelMat : K.kerbMat; }
 
 export interface TilePlan { /** Tiles out from the player's own that are kept standing, and that get full detail. */ reach: number; close: number; /** Metres to which sills, railings and tanks are drawn. */ near: number; /** Ground mask in pixels. */ mask: number; shadows: boolean; /** Kerbstones throw shadows too. */ small: boolean; /** Pieces put up per frame. */ pace: number; /** Leaves out tiles nobody will see: behind the menu's camera. */ skip?: (tx: number, tz: number) => boolean }
-interface Standing { key: string; x0: number; z0: number; group: THREE.Group; own: { dispose: () => void }[]; detail: THREE.Group | null; squares: { x: number; z: number; group: THREE.Group }[]; hull: TileData["hull"]; trees: Float32Array; posts: Float32Array; bikes: Float32Array; buyers: Float32Array; mask: THREE.Texture }
+/** Sixty metres of sills, railings and water tanks. Bars and tanks throw shadows only close by: seven hundred thousand triangles went into shadows nobody could make out. */
+interface Square { x: number; z: number; group: THREE.Group; fine?: boolean }
+interface Standing { key: string; x0: number; z0: number; group: THREE.Group; own: { dispose: () => void }[]; detail: THREE.Group | null; squares: Square[]; hull: TileData["hull"]; trees: Float32Array; posts: Float32Array; bikes: Float32Array; buyers: Float32Array; mask: THREE.Texture }
 /** Ground masks of the standing tiles, for the grass. */
 export const groundMasks = new Map<string, { map: THREE.Texture; x0: number; z0: number }>();
 
@@ -52,7 +62,7 @@ export const city: { yard: TileYard | null } = { yard: null };
 export class TileYard {
   readonly root = new THREE.Group(); private tiles = new Map<string, Standing>(); private asked = new Map<string, boolean>(); private jobs: { key: string; run: () => void }[] = []; private fresh: THREE.Object3D[] = []; private walls = new Map<object, Collider>(); private ground: RigidBody | null = null; private at = ""; private wants: { k: string; close: boolean; d: number }[] = []; private plan: TilePlan; private stopped = false;
   /** Changes whenever a tile goes up or comes down. */ version = 0;
-  constructor(private hire: () => CityStream, plan: TilePlan, /** Left out where nobody walks: behind the menu. */ private physics: { world: World; rapier: RapierContext["rapier"] } | null) { this.plan = plan; this.root.name = "tiles"; }
+  constructor(private hire: () => CityStream, plan: TilePlan, /** Left out where nobody walks: behind the menu. */ private physics: { world: World; rapier: RapierContext["rapier"] } | null) { this.plan = plan; this.root.name = "tiles"; still(this.root); }
   private get stream() { return (this.worker ??= this.hire()); } private worker: CityStream | null = null;
   open() { this.stopped = false; this.at = ""; void this.stream; }
   setPlan(plan: TilePlan) { const same = plan.mask === this.plan.mask && plan.shadows === this.plan.shadows && plan.small === this.plan.small; this.plan = plan; this.at = ""; if (!same) for (const k of [...this.tiles.keys()]) this.drop(k); }
@@ -73,7 +83,7 @@ export class TileYard {
     const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), tag = tx + "," + tz; if (tag !== this.at) { this.at = tag; this.choose(tx, tz); }
     for (const w of this.wants) { if (this.stream.busy >= 2) break; const t = this.tiles.get(w.k), have = t ? !!t.detail : undefined; if (this.asked.has(w.k) || (t && (have || !w.close))) continue; this.asked.set(w.k, w.close); void this.stream.tile(w.k, w.close, this.plan.mask).then(d => { this.asked.delete(w.k); if (d && !this.stopped) this.arrive(d); }); }
     const until = performance.now() + (hurry ? 14 : 2.2); for (let n = hurry ? 60 : this.plan.pace; n > 0 && this.jobs.length && performance.now() < until; n--) this.jobs.shift()!.run(); this.solids(x, z, hurry ? 12 : 1);
-    for (const t of this.tiles.values()) for (const q of t.squares) { const d = Math.hypot(q.x - x, q.z - z) - 40, near = this.plan.near; if (q.group.visible ? d > near + 8 : d < near) q.group.visible = !q.group.visible; }
+    for (const t of this.tiles.values()) for (const q of t.squares) { const d = Math.hypot(q.x - x, q.z - z) - 40, near = this.plan.near; if (q.group.visible ? d > near + 8 : d < near) q.group.visible = !q.group.visible; const fine = this.plan.shadows && d < (q.fine ? 14 : 8); if (fine !== !!q.fine) { q.fine = fine; for (const m of q.group.children) if (m.userData.fine) m.castShadow = fine; } }
   }
   private choose(tx: number, tz: number) {
     const { reach, close } = this.plan, keep = new Set<string>(); this.wants = []; for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) { if (this.plan.skip?.(tx + a, tz + b)) continue; const k = tx + a + "," + (tz + b); keep.add(k); this.wants.push({ k, close: Math.abs(a) <= close && Math.abs(b) <= close, d: a * a + b * b }); } this.wants.sort((p, q) => p.d - q.d);
@@ -83,18 +93,18 @@ export class TileYard {
   private arrive(d: TileData) {
     const w = this.wants.find(q => q.k === d.key); if (!w) return; let t = this.tiles.get(d.key); if (!t) { this.raise(d); t = this.tiles.get(d.key)!; } if (d.detail && !t.detail) this.furnish(t, d.detail);
   }
-  private show(m: THREE.Mesh, to: THREE.Object3D) { m.matrixAutoUpdate = false; m.receiveShadow = true; m.frustumCulled = false; to.add(m); this.fresh.push(m); }
+  private show(m: THREE.Mesh, to: THREE.Object3D) { still(m); m.receiveShadow = true; m.frustumCulled = false; to.add(m); this.fresh.push(m); }
   private raise(d: TileData) {
-    const group = new THREE.Group(); group.name = "tile:" + d.key; const mask = maskTexture(d.mask.data, d.mask.size), ground = groundMaterial(mask), quad = groundQuad(d.x0, d.z0), t: Standing = { key: d.key, x0: d.x0, z0: d.z0, group, own: [mask, ground, quad], detail: null, squares: [], hull: d.hull, trees: d.trees, posts: d.posts, bikes: d.bikes, buyers: d.buyers, mask }; this.tiles.set(d.key, t); this.root.add(group);
+    const group = still(new THREE.Group()); group.name = "tile:" + d.key; const mask = maskTexture(d.mask.data, d.mask.size), ground = groundMaterial(mask), quad = groundQuad(d.x0, d.z0), t: Standing = { key: d.key, x0: d.x0, z0: d.z0, group, own: [mask, ground, quad], detail: null, squares: [], hull: d.hull, trees: d.trees, posts: d.posts, bikes: d.bikes, buyers: d.buyers, mask }; this.tiles.set(d.key, t); this.root.add(group);
     const job = (run: () => void) => this.jobs.push({ key: d.key, run: () => { if (this.tiles.get(d.key) === t) run(); } });
     this.show(new THREE.Mesh(quad, ground), group); groundMasks.set(d.key, { map: mask, x0: d.x0, z0: d.z0 }); this.version++;
     for (const [slot, p] of d.parts) job(() => { const g = unpack(p), m = new THREE.Mesh(g, materialOf(slot)); t.own.push(g); m.name = slot; m.castShadow = this.plan.shadows && CAST.has(slot) && (this.plan.small || slot !== "kerbs"); m.userData.wide = slot === "walls"; this.show(m, group); });
     for (const p of d.lakes) job(() => { const g = unpack(p); t.own.push(g); this.show(new THREE.Mesh(g, waterMaterial("lake", 0x31422f, [0.01, 0.02], 0.55)), group); });
   }
   private furnish(t: Standing, d: NonNullable<TileData["detail"]>) {
-    const K = fabric(), detail = new THREE.Group(); detail.name = "detail"; t.detail = detail; t.group.add(detail); const job = (run: () => void) => this.jobs.push({ key: t.key, run: () => { if (this.tiles.get(t.key) === t) run(); } });
-    const many = (p: PackedParts | null, geo: THREE.BufferGeometry, mat: THREE.Material, q: { x: number; z: number; group: THREE.Group }) => { if (p) job(() => { const m = new THREE.InstancedMesh(geo, mat, 1); m.instanceMatrix = new THREE.InstancedBufferAttribute(p.matrix, 16); m.instanceColor = new THREE.InstancedBufferAttribute(p.colour, 4, true); m.count = p.count; m.castShadow = this.plan.shadows; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(q.x, 9, q.z), 54); m.instanceMatrix.onUpload(forget); m.instanceColor.onUpload(forget); t.own.push(m); this.show(m, q.group); }); };
-    for (const sq of d.squares) { const q = { x: sq.x, z: sq.z, group: new THREE.Group() }; q.group.visible = false; q.group.name = "detail"; detail.add(q.group); t.squares.push(q); many(sq.boxes, K.box, K.boxMat, q); many(sq.rails, K.rail, K.railMat, q); many(sq.tanks, K.tank, K.tankMat, q); }
+    const K = fabric(), detail = still(new THREE.Group()); detail.name = "detail"; t.detail = detail; t.group.add(detail); const job = (run: () => void) => this.jobs.push({ key: t.key, run: () => { if (this.tiles.get(t.key) === t) run(); } });
+    const many = (p: PackedParts | null, geo: THREE.BufferGeometry, mat: THREE.Material, q: Square, fine = false) => { if (p) job(() => { const shape = borrow(geo), m = new THREE.InstancedMesh(shape, mat, 1); t.own.push({ dispose: () => giveBack(geo, shape) }); m.instanceMatrix = new THREE.InstancedBufferAttribute(p.matrix, 16); m.instanceColor = new THREE.InstancedBufferAttribute(p.colour, 4, true); m.count = p.count; m.userData.fine = fine; m.castShadow = this.plan.shadows && (!fine || !!q.fine); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(q.x, 9, q.z), 54); m.instanceMatrix.onUpload(forget); m.instanceColor.onUpload(forget); t.own.push(m); this.show(m, q.group); }); };
+    for (const sq of d.squares) { const q: Square = { x: sq.x, z: sq.z, group: still(new THREE.Group()) }; q.group.visible = false; q.group.name = "detail"; detail.add(q.group); t.squares.push(q); many(sq.boxes, K.box, K.boxMat, q); many(sq.rails, K.rail, K.railMat, q, true); many(sq.tanks, K.tank, K.tankMat, q, true); }
     const s = d.sleepers; if (s) job(() => { const g = unpack(s); t.own.push(g); this.show(new THREE.Mesh(g, K.kerbMat), detail); });
   }
   private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.root.remove(t.group); for (const o of t.own) o.dispose(); for (const h of t.hull) { const c = this.walls.get(h); if (c) { this.physics?.world.removeCollider(c, false); this.walls.delete(h); } } this.tiles.delete(k); groundMasks.delete(k); this.version++; }

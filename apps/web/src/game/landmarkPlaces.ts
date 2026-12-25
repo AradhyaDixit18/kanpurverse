@@ -6,6 +6,7 @@ import { anandeshwar, church, ghantaghar, greenPark, jheelPier, jkTemple, kanpur
 import { packModel, type Packed } from "./packing";
 import { civicFacts, makeCivic } from "./civicModels";
 import { CIVIC } from "./civicSites";
+import { signPlaces } from "./roadSigns";
 import type { GeoData } from "./roads";
 
 export type P2 = [number, number];
@@ -42,8 +43,8 @@ function mapped(geo: GeoData): Place[] {
   return out;
 }
 /** Schools, hospitals and the rest. What is solid and what is written is looked up when somebody comes near. */
-const civic = (): Place[] => CIVIC.map(s => { const place: Place = { id: s.id, p: s.p, yaw: s.yaw, reach: s.kind === "clinic" || s.kind === "thana" || s.kind === "temple" ? 380 : 520, build: k => makeCivic(k, s) }; Object.defineProperties(place, { solid: { get: (): Box[] => civicFacts(s).solid }, signs: { get: (): Sign[] => civicFacts(s).labels.map(l => ({ text: l.say === "hi" ? s.name[0] : l.say === "en" ? s.name[1] : l.say[0], en: typeof l.say === "string" ? undefined : l.say[1], p: l.p, size: l.size, color: l.color, turn: l.turn })) } }); return place; });
-export const placesOf = (geo: GeoData): Place[] => [...PLACES, ...mapped(geo), ...civic()];
+const civic = (): Place[] => CIVIC.map(s => { const place: Place = { id: s.id, p: s.p, yaw: s.yaw, reach: s.kind === "clinic" || s.kind === "thana" || s.kind === "temple" || s.kind === "devi" ? 380 : s.kind === "kamla" ? 900 : s.kind === "bank" || s.kind === "court" || s.kind === "lic" || s.kind === "mall" ? 760 : 520, build: k => makeCivic(k, s) }; Object.defineProperties(place, { solid: { get: (): Box[] => civicFacts(s).solid }, signs: { get: (): Sign[] => civicFacts(s).labels.map(l => ({ text: l.say === "hi" ? s.name[0] : l.say === "en" ? s.name[1] : l.say[0], en: typeof l.say === "string" ? undefined : l.say[1], p: l.p, size: l.size, color: l.color, turn: l.turn })) } }); return place; });
+export const placesOf = (geo: GeoData): Place[] => [...PLACES, ...mapped(geo), ...civic(), ...signPlaces(geo)];
 let listed: { geo: GeoData; list: Place[] } | null = null;
 /** One place as compact geometry. */
 export function buildPlace(geo: GeoData, id: string): Packed | null { if (listed?.geo !== geo) listed = { geo, list: placesOf(geo) }; const p = listed.list.find(q => q.id === id); if (!p) return null; const k = new Maker(); p.build(k); return packModel(k); }

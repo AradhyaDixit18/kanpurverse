@@ -16,9 +16,9 @@ import * as THREE from "three";
 import { VEHICLE_HEIGHT, VEHICLE_SPAWNS, type VehicleKind, type VehicleSnapshot, vehicleSeatPose, vehicleSeats, type Hold } from "@kanpurverse/shared";
 import { useStore, tl } from "../state/store";
 import { net, vehicleBuf, vehicleCorrections } from "../net/client";
-import { input, pollKeys, once, camYaw, gaze } from "./input";
+import { input, pollKeys, once, camYaw } from "./input";
 import { sfx } from "../audio/sfx";
-import { puff } from "./Dust";
+import { puff, spray, tyre } from "./Dust";
 import { Avatar } from "./Avatar";
 
 import { SPECS } from "./vehicleSpecs";
@@ -34,10 +34,11 @@ import { skid, endSkid } from "./SkidMarks";
 import { isDrifting, slipAngle } from "./driving";
 import { roadsNear, type Seg } from "./roads";
 import { crashDamage } from "./playerStatus";
-import { vehicleTelemetry, vehicleRuntime, playerYaw, drivenRender } from "./refs";
+import { vehicleTelemetry, vehicleRuntime, playerYaw, drivenRender, readDriven } from "./refs";
 import type { BodyPose } from "./suspension";
 import { BoatVehicle } from "./Boats";
 import { headlamps } from "./lampPool";
+import { shoulderCamera } from "./playerCamera";
 export { vehicleTelemetry };
 
 export function Vehicles() { const vehicles = useStore(s => s.vehicles); const selfId = useStore(s => s.selfId); useFrame((_, dt) => { beat.value = (beat.value + Math.min(dt, 0.1)) % 1000; }); return <>{Object.values(vehicles).map(v => SPECS[v.kind].cls === "boat" ? <BoatVehicle key={v.id} snap={v} /> : SPECS[v.kind].cls === "air" ? <Khatola key={v.id} snap={v} /> : <Vehicle key={v.id + ":" + (v.driver === selfId)} snap={v} />)}</>; }
@@ -85,12 +86,12 @@ function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
         rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
         yaw.current = yawFromQuaternion(correction.q);
       }
-      const lv = rb.linvel(); if (lv.y > 6.5) { lv.y = 6.5; rb.setLinvel(lv, true); } // no knock sends her into the sky
+      const lv = rb.linvel(), up = runtime.moon ? 11 : 6.5; if (lv.y > up) { lv.y = up; rb.setLinvel(lv, true); } // no knock sends her into the sky
       const actual = lv.x * Math.sin(yaw.current) + lv.z * Math.cos(yaw.current);
       const impact = Math.abs(speed.current) - Math.abs(actual);
       if (impact > 3.5 && Math.abs(speed.current) > 4) {
         const t0 = rb.translation(), giant = snap.kind === "monster", other = ram(snap.id, t0.x, t0.z, yaw.current, speed.current, spec.size[2] / 2, giant); sfx.crash(Math.min(1, impact / 12)); const c = shell.current; if (c && !runtime.god) { const vh = partsOf(snap.id), lost = Math.max(0, impact - 6) * (other ? 0.9 : 1.2) * (giant ? 0.05 : 1); c.hp -= (lost / 100) * c.full; if (c.hp <= 0 && c.fuse === null) { c.fuse = 5.5; s.toast(tl("इंजन में आग! कूद जाओ! (F)", "The engine is on fire! Jump out! (F)"), "error"); } s.set({ game: { ...s.game, vehicleHealth: { ...s.game.vehicleHealth, [snap.id]: { body: Math.max(0, vh.body - Math.round(impact * 1.8)), engine: Math.max(0, Math.min(100, (c.hp / c.full) * 100)) } } } }); }
-        if (!giant) hurtPlayer(crashDamage(impact), "crash"); if (giant && other) speed.current = lv.x * Math.sin(yaw.current) + lv.z * Math.cos(yaw.current) + impact * 0.55; if (Math.abs(impact) > 7) for (let i = 0; i < 3; i++) mark({ kind: "metal", x: t0.x + Math.sin(yaw.current) * spec.size[2] * 0.5, y: 0.7, z: t0.z + Math.cos(yaw.current) * spec.size[2] * 0.5, dx: -Math.sin(yaw.current), dy: 0.5, dz: -Math.cos(yaw.current), power: 1 }); }
+        shoulderCamera.jolt(Math.min(1, 0.25 + impact * 0.05)); if (!giant) hurtPlayer(crashDamage(impact), "crash"); if (giant && other) speed.current = lv.x * Math.sin(yaw.current) + lv.z * Math.cos(yaw.current) + impact * 0.55; if (Math.abs(impact) > 7) for (let i = 0; i < 3; i++) mark({ kind: "metal", x: t0.x + Math.sin(yaw.current) * spec.size[2] * 0.5, y: 0.7, z: t0.z + Math.cos(yaw.current) * spec.size[2] * 0.5, dx: -Math.sin(yaw.current), dy: 0.5, dz: -Math.cos(yaw.current), power: 1 }); }
       const p0 = rb.translation(); const onRoad = roadsNear(p0.x, p0.z, 30).some(r => distToSeg(p0.x, p0.z, r) < r.w / 2 + 2.6); surfaceRef.current = onRoad ? 1 : 0.72;
       const vh = s.game.vehicleHealth[snap.id]; const engineK = vh ? 0.55 + 0.45 * vh.engine / 100 : 1; const hot = input.sprint && !paused && fwd > 0 && (snap.kind === "rocketauto" || snap.kind === "supercar"), base = engineK < 1 ? { ...spec, max: spec.max * engineK, accel: spec.accel * (0.6 + 0.4 * engineK) } : spec, effSpec = hot ? { ...base, max: base.max * (snap.kind === "rocketauto" ? 1.6 : 1.25), accel: base.accel * 1.8 } : base;
       if (hot) { const back = -spec.size[2] / 2 - 0.05, sn = Math.sin(yaw.current), cs = Math.cos(yaw.current), t1 = rb.translation(); for (const side of [-1, 1]) if (Math.random() < 0.7) mark({ kind: "burn", x: t1.x + sn * back + cs * side * (snap.kind === "rocketauto" ? 0.86 : 0.2), y: t1.y - spec.size[1] / 2 + (snap.kind === "rocketauto" ? 0.78 : 0.42), z: t1.z + cs * back - sn * side * (snap.kind === "rocketauto" ? 0.86 : 0.2), dx: 0, dy: 0, dz: 0, power: snap.kind === "rocketauto" ? 0.35 : 0.02 }); }
@@ -107,7 +108,7 @@ function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
       const brake = handbrake || (fwd < 0 && speed.current > 0.5) || (fwd > 0 && speed.current < -0.5);
       // tyre marks + drift score: from the simulated slide, not an animation
       const sliding = isDrifting(next) || (brake && Math.abs(speed.current) > 9 && spec.cls !== "pedal");
-      if (sliding) { const c = Math.cos(yaw.current), n = Math.sin(yaw.current), rz = -spec.wheelBase / 2, hw = spec.size[0] / 2 - 0.15; for (const side of spec.cls === "two" ? [0] : [-1, 1]) skid(`${snap.id}:${side}`, p0.x + side * hw * c + rz * n, p0.z - side * hw * n + rz * c, spec.cls === "heavy" ? 0.32 : 0.2); if (Math.random() < 0.5) puff(p0.x - Math.sin(yaw.current) * spec.size[2] * 0.4, p0.y - spec.size[1] / 2, p0.z - Math.cos(yaw.current) * spec.size[2] * 0.4, 1.8); }
+      if (sliding) { const c = Math.cos(yaw.current), n = Math.sin(yaw.current), rz = -spec.wheelBase / 2, hw = spec.size[0] / 2 - 0.15; for (const side of spec.cls === "two" ? [0] : [-1, 1]) skid(`${snap.id}:${side}`, p0.x + side * hw * c + rz * n, p0.z - side * hw * n + rz * c, spec.cls === "heavy" ? 0.32 : 0.2); const hard = Math.min(1.6, 0.5 + Math.abs(slip.current) * 0.16 + Math.abs(speed.current) * 0.02); for (const side of spec.cls === "two" ? [0] : [-1, 1]) if (Math.random() < 0.62) (weatherNow.wet > 0.4 ? spray : surfaceRef.current < 1 ? puff : tyre)(p0.x + side * hw * c + rz * n, p0.y - spec.size[1] / 2 + 0.03, p0.z - side * hw * n + rz * c, hard); }
       else { endSkid(`${snap.id}:-1`); endSkid(`${snap.id}:1`); endSkid(`${snap.id}:0`); }
       if (isDrifting(next) && spec.cls === "car") { drift.current.score += Math.abs(next.speed) * Math.abs(slipAngle(next)) * dt * 40; drift.current.until = performance.now() + 900; driftHud.score = Math.round(drift.current.score); driftHud.active = true; }
       else if (drift.current.score > 0 && performance.now() > drift.current.until) { const best = Math.round(drift.current.score); if (best > 150) { s.toast(tl(`ड्रिफ्ट! +${best} अंक`, `Drift! +${best} points`), "reward"); if (best > s.game.stats.driftBest) s.set({ game: { ...s.game, stats: { ...s.game.stats, driftBest: best } } }); } drift.current.score = 0; driftHud.active = false; }
@@ -120,15 +121,16 @@ function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
       q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw.current);
       const p = rb.translation(); net.sendVehicle(snap.id, [p.x, p.y, p.z], [q.x, q.y, q.z, q.w], speed.current);
       { const e = Math.sin(yaw.current), q = Math.cos(yaw.current), at = body.current?.translation(), h = at ? bumpAt(at.x + e * spec.wheelBase * 0.5, at.z + q * spec.wheelBase * 0.5) : 0; if (h > 0.03 && !over.current) { over.current = true; if (Math.abs(speed.current) > 5) { sfx.thud(Math.min(1, Math.abs(speed.current) / 22)); if (Math.abs(speed.current) > 11) slowCar(0.93); } } else if (h === 0) over.current = false; }
-      sfx.engine(true, Math.abs(speed.current), spec.cls, kindEngine(snap.kind), Math.max(0, fwd)); vehicleTelemetry.speed = Math.abs(speed.current); vehicleTelemetry.kind = snap.kind; vehicleTelemetry.reverse = speed.current < -0.2; vehicleTelemetry.indicator = indicator.current; vehicleTelemetry.name = VEHICLE_INFO[snap.kind].name;
+      sfx.engine(true, Math.abs(speed.current), spec.cls, kindEngine(snap.kind), Math.max(0, fwd)); vehicleTelemetry.speed = Math.abs(speed.current); vehicleTelemetry.kind = snap.kind; vehicleTelemetry.reverse = speed.current < -0.2; vehicleTelemetry.lat = next.lat ?? 0; vehicleTelemetry.indicator = indicator.current; vehicleTelemetry.name = VEHICLE_INFO[snap.kind].name;
       if ((handbrake && Math.abs(speed.current) > 6) || Math.abs(slip.current) > 1.2) { if (Math.random() < 0.3) puff(p.x - Math.sin(yaw.current) * spec.size[2] * 0.35, p.y - spec.size[1] / 2, p.z - Math.cos(yaw.current) * spec.size[2] * 0.35, 1.2); }
+      // the wheels throw up what lies on a wet road
+      if (weatherNow.wet > 0.35 && Math.abs(speed.current) > 6 && spec.cls !== "boat" && Math.random() < 0.4 * weatherNow.wet) { const c = Math.cos(yaw.current), n = Math.sin(yaw.current), side = spec.cls === "two" ? 0 : Math.random() < 0.5 ? -1 : 1, b = -spec.wheelBase / 2 - 0.35, hw = spec.size[0] / 2 - 0.15; spray(p.x + side * hw * c + b * n, p.y - spec.size[1] / 2 + 0.12, p.z - side * hw * n + b * c, 0.5 + Math.min(1.5, Math.abs(speed.current) / 14)); }
       if (surfaceRef.current < 1 && Math.abs(speed.current) > 4 && Math.random() < 0.25) puff(p.x - Math.sin(yaw.current) * spec.size[2] * 0.42 + (Math.random() - 0.5) * spec.size[0], p.y - spec.size[1] / 2, p.z - Math.cos(yaw.current) * spec.size[2] * 0.42, 1.6);
       if ((input.horn || once("KeyH")) && performance.now() - lastHorn.current > 600) { lastHorn.current = performance.now(); if (snap.kind === "policejeep") { siren.current = !siren.current; sfx.siren(siren.current); } else sfx.horn(); }
       stunt(dt, { x: p.x, z: p.z, y: p.y - spec.size[1] / 2, speed: speed.current, kind: snap.kind }); const mine = shell.current; if (mine) { mine.x = p.x; mine.y = p.y - spec.size[1] / 2; mine.z = p.z; mine.yaw = yaw.current; }
       odo.current += Math.abs(speed.current) * dt; if (odo.current > 200) { tally({ driven: Math.round(odo.current) }); odo.current = 0; }
       if (once("KeyR")) { const p0 = rb.translation(); rb.setTranslation({ x: p0.x, y: spec.size[1] / 2 + 0.6, z: p0.z }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); speed.current = 0; s.toast(tl("गाड़ी सीधी कर दी", "Vehicle reset")); }
       playerYaw.v = yaw.current; // Final QA: the minimap/full-map arrow froze at the last on-foot heading while driving
-      if (!s.settings.reduceMotion && Math.abs(speed.current) > 2 && performance.now() - gaze.last > 1100) camYaw.v = lerpAngle(camYaw.v, yaw.current + Math.PI, 1 - Math.exp(-dt * 2.2));
       void grip; void TWO_WHEELERS;
       const hl = s.settings.headlights ?? "auto"; const t = s.worldTime;
       state.current = { speed: speed.current, steer: steer.current, brake, accel: next.accel, lat: next.lat, siren: siren.current, indicator: indicator.current, lights: hl === "on" || (hl === "auto" && (t < 0.26 || t > 0.74)) };
@@ -150,7 +152,7 @@ function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
   // is actually drawn at, so the chase camera tracks the interpolated car rather than the raw 60 Hz step position.
   useFrame(() => {
     const r = riders.current; if (r) { r.position.set(pose.current.x, pose.current.y, 0); r.rotation.set(pose.current.pitch, 0, pose.current.roll); }
-    if (isDriver && vis.current) { vis.current.getWorldPosition(_wp); drivenRender.id = snap.id; drivenRender.x = _wp.x; drivenRender.y = _wp.y; drivenRender.z = _wp.z; drivenRender.at = performance.now(); }
+    if (isDriver && vis.current) { drivenRender.id = snap.id; drivenRender.o = vis.current; drivenRender.turn = 2.2; readDriven(snap.id); }
   });
 
   return (
@@ -168,13 +170,11 @@ function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
   );
 }
 
-const _wp = new THREE.Vector3();
 /** Procedural vehicle mesh (original models in vehicleModels.tsx). Kept as the public name used by traffic and QA pages. */
 export function VehicleMesh({ kind, color, state, wheelSpin, stoppedRef, poseRef }: { kind: VehicleKind; color: number; state?: React.RefObject<VehicleVisualState>; wheelSpin?: boolean; stoppedRef?: React.RefObject<boolean>; poseRef?: React.RefObject<BodyPose> }) {
   const night = useRef(false); useFrame(() => { const t = useStore.getState().worldTime; night.current = t < 0.24 || t > 0.76; });
   return <VehicleModel kind={kind} color={color} state={state} wheelSpin={wheelSpin} stoppedRef={stoppedRef} lightsRef={state ? undefined : night} poseRef={poseRef} />;
 }
-function lerpAngle(a: number, b: number, t: number) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; }
 
 /** Occupants share the vehicle's predicted/interpolated parent transform; no duplicate body collider. */
 export function VehicleOccupants({ vehicle, hold }: { vehicle: VehicleSnapshot; /** Overrides where a driver holds on, for controls that move. */ hold?: Hold }) {
@@ -198,7 +198,7 @@ function kindEngine(kind: VehicleKind) { return kind === "supercar" ? "exotic" :
 const beam = new THREE.Vector3();
 function Headlamps({ kind, state }: { kind: VehicleKind; state: React.RefObject<VehicleVisualState> }) {
   const at = useRef<THREE.Group>(null), [w, h, l] = SPECS[kind].size, two = SPECS[kind].cls === "two"; useEffect(() => () => { headlamps.power = 0; }, []);
-  useFrame(() => { const g = at.current; if (!g) return; headlamps.power = state.current?.lights ? (two ? 60 : 90) : 0; if (!headlamps.power) return; g.updateWorldMatrix(true, false); for (const i of [0, 1]) { const x = two ? 0 : (i ? 1 : -1) * w * 0.3; headlamps.from[i].copy(beam.set(x, -h * 0.1, l / 2).applyMatrix4(g.matrixWorld)); headlamps.to[i].copy(beam.set(x * 1.4, -h / 2, l / 2 + 14).applyMatrix4(g.matrixWorld)); } });
+  useFrame(() => { const g = at.current; if (!g) return; headlamps.power = state.current?.lights ? (two ? 38 : 56) : 0; if (!headlamps.power) return; g.updateWorldMatrix(true, false); for (const i of [0, 1]) { const x = two ? 0 : (i ? 1 : -1) * w * 0.3; headlamps.from[i].copy(beam.set(x, -h * 0.1, l / 2).applyMatrix4(g.matrixWorld)); headlamps.to[i].copy(beam.set(x * 1.4, -h / 2, l / 2 + 14).applyMatrix4(g.matrixWorld)); } });
   return <group ref={at} />;
 }
 

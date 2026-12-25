@@ -27,3 +27,4 @@ export * from "./homes";
 export * from "./fuel";
 export * from "./weather";
 export * from "./trees";
+export * from "./areas";

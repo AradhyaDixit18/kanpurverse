@@ -77,7 +77,7 @@ const models: THREE.MeshStandardMaterial[] = [];
 export function modelMaterial(moving = false) {
   if (models[+moving]) return models[+moving]; const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: moving ? THREE.DoubleSide : THREE.FrontSide });
   m.onBeforeCompile = s => {
-    s.uniforms.uNight = facadeUniforms.uNight; s.uniforms.uWet = facadeUniforms.uWet;
+    s.uniforms.uNight = facadeUniforms.uCity; s.uniforms.uWet = facadeUniforms.uWet;
     s.vertexShader = "attribute vec3 aPbr; varying vec3 vPbr; varying vec3 vMw; varying float vUp;\n" + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
       { vec4 mw = vec4(transformed, 1.0); vec3 mn = objectNormal;
       #ifdef USE_INSTANCING

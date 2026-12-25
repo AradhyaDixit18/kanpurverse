@@ -7,7 +7,7 @@ import { BUSINESSES } from "../game/business";
 import { RACES } from "../game/jobRules";
 import { CIVIC } from "../game/civicSites";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { HOMES, SETS, LANDMARKS, MISSIONS, SHOPS, chapterFor, storyUnlocked, sideMissionsOpen, type MissionDef } from "@kanpurverse/shared";
+import { AREAS, HOMES, SETS, LANDMARKS, MISSIONS, SHOPS, STREETS, chapterFor, storyUnlocked, sideMissionsOpen, streetAt, type MissionDef } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { getRoads, roadsNear, getGeo, drawableWater, roadsVersion, type Seg } from "../game/roads";
 import { playerPos, playerYaw } from "../game/refs";
@@ -26,7 +26,7 @@ export function usePois(): Poi[] {
       out.push({ id: "m:" + m.id, kind, p: m.start, hi: m.nameHi, en: m.name, descHi: m.descHi, desc: m.desc, mission: m }); }
     for (const s of SHOPS) out.push({ id: "s:" + s.id, kind: s.type === "hospital" ? "hospital" : s.type === "garage" ? "garage" : s.type === "dealership" ? "dealership" : s.type === "clothing" ? "clothing" : s.type === "food" ? "food" : "weapons", p: s.p, hi: s.nameHi, en: s.name });
     for (const l of LANDMARKS) if (l.kind !== "cafe" && l.kind !== "viewpoint") out.push({ id: "l:" + l.id, kind: l.kind === "ghat" ? "ghat" : "landmark", p: l.p, hi: l.nameHi, en: l.name, descHi: l.blurbHi, desc: l.blurb });
-    for (const c of CIVIC) out.push({ id: "c:" + c.id, kind: c.kind === "hospital" || c.kind === "clinic" ? "ward" : c.kind === "thana" ? "police" : c.kind === "school" || c.kind === "college" ? "school" : c.kind === "cinema" || c.kind === "bus" ? "landmark" : "worship", p: c.p, hi: c.name[0], en: c.name[1] });
+    for (const c of CIVIC) out.push({ id: "c:" + c.id, kind: c.kind === "hospital" || c.kind === "clinic" ? "ward" : c.kind === "thana" ? "police" : c.kind === "school" || c.kind === "college" ? "school" : c.kind === "temple" || c.kind === "mosque" || c.kind === "gurdwara" || c.kind === "glass" || c.kind === "shivala" || c.kind === "devi" ? "worship" : c.kind === "dav" || c.kind === "hbtu" ? "school" : "landmark", p: c.p, hi: c.name[0], en: c.name[1] });
     for (const h of HOMES) out.push({ id: "h:" + h.id, kind: "home", p: h.p, hi: h.nameHi, en: h.name, descHi: "अंदर जाओ: सोओ, खाओ, छुपो, सेव करो।", desc: "Go in to sleep, eat, hide and save." });
     for (const b of BUSINESSES) out.push({ id: "b:" + b.id, kind: "biz", p: b.p, hi: b.name[0], en: b.name[1], descHi: b.line[0], desc: b.line[1] });
     for (const r of RACES) out.push({ id: "r:" + r.id, kind: "race", p: r.start, hi: r.name[0], en: r.name[1] });
@@ -64,12 +64,18 @@ export const planReach = 280;
 export function drawPlan(c: HTMLCanvasElement, px: number, pz: number) { const size = matchMedia("(pointer: coarse)").matches ? 820 : 1240; c.width = c.height = size; const x = c.getContext("2d")!, k = size / (planReach * 2); x.fillStyle = TONE.land; x.fillRect(0, 0, size, size); x.translate(size / 2 - px * k, size / 2 - pz * k); drawGround(x, k, roadsNear(px, pz, planReach * 1.42), true); }
 drawPlan.version = () => roadsVersion();
 
+/** The parts of the city and its main roads by name: the roads along their own line, the areas over the top. Nothing is written over anything else. */
+export function drawNames(x: CanvasRenderingContext2D, k: number, v: { cx: number; cz: number; span: number }, H: number, en: boolean) {
+  const W = v.span * k, taken: [number, number, number, number][] = [], free = (cx: number, cy: number, w: number, h: number) => { if (taken.some(t => Math.abs(t[0] - cx) < (t[2] + w) / 2 && Math.abs(t[1] - cy) < (t[3] + h) / 2)) return false; taken.push([cx, cy, w, h]); return true; }, inside = (px: number, py: number, m = 0) => Math.abs(px - v.cx * k) < W / 2 - m && Math.abs(py - v.cz * k) < H / 2 - m, write = (t: string, px: number, py: number) => { x.strokeText(t, px, py); x.fillText(t, px, py); };
+  x.save(); x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round"; const size = Math.max(11, W / 82); if (v.span < 7000) { x.font = `700 ${Math.round(size)}px system-ui`; x.lineWidth = size / 4; x.strokeStyle = "rgba(15,18,17,.82)"; x.fillStyle = "#d8cdb0"; for (const a of AREAS) { const t = en ? a.name : a.nameHi, px = a.p[0] * k, py = a.p[1] * k; if (inside(px, py, size) && free(px, py, x.measureText(t).width + size, size * 1.7)) write(t, px, py); } }
+  if (v.span < 4200) { x.font = `600 ${Math.round(size * 0.86)}px system-ui`; x.fillStyle = "#1c1a14"; x.strokeStyle = "rgba(240,228,194,.9)"; for (const s of STREETS) { const t = en ? s.name : s.nameHi, w = x.measureText(t).width; let last = -Infinity, run = 0; for (let i = 0; i + 1 < s.pts.length; i++) { const [ax, az] = s.pts[i], [bx, bz] = s.pts[i + 1], l = Math.hypot(bx - ax, bz - az) * k; run += l; if (l < w * 0.45 || run - last < W * 0.5) continue; const px = ((ax + bx) / 2) * k, py = ((az + bz) / 2) * k; if (!inside(px, py, w / 2)) continue; let a = Math.atan2(bz - az, bx - ax); if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI; const c = Math.abs(Math.cos(a)), q = Math.abs(Math.sin(a)); if (!free(px, py, w * c + size * q, w * q + size * c)) continue; last = run; x.save(); x.translate(px, py); x.rotate(a); write(t, 0, 0); x.restore(); } } } x.restore();
+}
 /** Turn-by-turn line under the compass. */
 export function Guidance() {
   const route = useStore(s => s.route); const en = useStore(s => s.settings.lang === "english"); const [g, setG] = useState<ReturnType<typeof guidance> | null>(null);
   useEffect(() => { if (!route) { setG(null); return; } const tick = () => setG(guidance(route.pts, playerPos.x, playerPos.z)); tick(); const i = setInterval(tick, 300); return () => clearInterval(i); }, [route]);
   if (!route || !g) return null; const m = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)} km` : `${Math.round(v / 10) * 10} m`;
-  const turn = g.turn && g.turn.in < 400 ? (en ? `in ${m(g.turn.in)} turn ${g.turn.dir}` : `${m(g.turn.in)} बाद ${g.turn.dir === "left" ? "बाएँ" : "दाएँ"} मुड़ें`) : (en ? "continue straight" : "सीधे चलते रहें");
+  const road = g.turn && streetAt(g.turn.onto[0], g.turn.onto[1], 10), turn = g.turn && g.turn.in < 400 ? (en ? `in ${m(g.turn.in)} turn ${g.turn.dir}${road ? ` onto ${road.name}` : ""}` : `${m(g.turn.in)} बाद ${g.turn.dir === "left" ? "बाएँ" : "दाएँ"} मुड़ें${road ? `, ${road.nameHi}` : ""}`) : (en ? "continue straight" : "सीधे चलते रहें");
   return <div className="gps-guide"><span className="gps-arrow">{g.turn && g.turn.in < 60 ? (g.turn.dir === "left" ? "↰" : "↱") : "↑"}</span><div><b>{turn}</b><small>{route.label} · {m(g.remaining)}{route.ok ? "" : en ? " · no road route, heading direct" : " · सड़क नहीं मिली, सीधा रास्ता"}</small></div></div>;
 }
 
@@ -82,7 +88,7 @@ export function WorldMap({ close }: { close: () => void }) {
     const c = ref.current!; const x = c.getContext("2d")!; const W = c.width, H = c.height; const k = W / view.span;
     x.fillStyle = TONE.land; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2, H / 2); x.translate(-view.cx * k, -view.cz * k);
     const half = view.span * 0.75; drawGround(x, k, getRoads().filter(r => Math.abs(r.a[0] - view.cx) < half && Math.abs(r.a[1] - view.cz) < half && (view.span < 5200 || r.w >= 7)), view.span < 2600);
-    if (s.route) drawRoute(x, s.route.pts, k, 4);
+    drawNames(x, k, view, H, en); if (s.route) drawRoute(x, s.route.pts, k, 4);
     const dot = Math.max(7.5, W / 120); x.font = `600 ${Math.round(dot * 1.5)}px system-ui`; x.textAlign = "center";
     for (const p of pois) { if (filter[p.kind] === false) continue; drawPoi(x, p.kind, p.p[0] * k, p.p[1] * k, sel && "kind" in sel && sel.id === p.id ? dot * 1.35 : dot); if (view.span < 1400 && p.kind !== "locked") { x.fillStyle = "#f2ead8"; x.lineWidth = 3; x.strokeStyle = "rgba(0,0,0,.75)"; x.strokeText(en ? p.en : p.hi, p.p[0] * k, p.p[1] * k - dot * 1.7); x.fillText(en ? p.en : p.hi, p.p[0] * k, p.p[1] * k - dot * 1.7); } }
     if (s.waypoint) drawPoi(x, "objective", s.waypoint.p[0] * k, s.waypoint.p[1] * k, dot * 1.1);
