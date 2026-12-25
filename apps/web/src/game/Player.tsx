@@ -168,7 +168,7 @@ export function Player() {
       const live = vehicleRuntime.get(occupiedVehicle.id); const rb = live ? w.getRigidBody(live.handle) : null;
       const p = rb?.translation(), q = rb?.rotation(); const pose = vehicleSeatPose(occupiedVehicle.kind, store.seat ?? "driver");
       const position = p ? [p.x, p.y, p.z] : occupiedVehicle.p; const rotation = q ? [q.x, q.y, q.z, q.w] : occupiedVehicle.q;
-      const eye = vehicleLocalToWorld(position, vehicleYaw(rotation), [pose.p[0], pose.p[1] + 1.28 * pose.scale, pose.p[2] + 0.08]);
+      const eye = vehicleLocalToWorld(position, vehicleYaw(rotation), pose.eye);
       camTarget.current.set(...eye);
     }
     const yawEff = camYaw.v + (camYaw.lookBack ? Math.PI : 0);
