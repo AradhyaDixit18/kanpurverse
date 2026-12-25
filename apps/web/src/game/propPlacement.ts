@@ -6,6 +6,7 @@
  */
 import { VEHICLE_SPAWNS, VEHICLE_SPECS, NPCS, PETROL_PUMP } from "@kanpurverse/shared";
 import type { StallKind } from "./propCollisions";
+import { insideBuilding, roadsNear, segPoint, type Seg } from "./roads";
 
 export interface RoadLike { a: [number, number]; b: [number, number]; w: number }
 export function distToRoad(x: number, z: number, r: RoadLike) {
@@ -57,5 +58,14 @@ export function stallPeople(stall: { p: [number, number]; rot: number; kind: Sta
   const [vx, vz] = at(stall.kind === "chai" ? -0.2 : 0.15, -1.0); const out: StallPerson[] = [{ x: vx, z: vz, yaw: stall.rot, role: "vendor", seed: seed * 2 + 11 }];
   // two stalls in three have someone buying
   if (seed % 3 !== 0) { const [cx, cz] = at(seed % 2 ? 0.55 : -0.5, 1.25); out.push({ x: cx, z: cz, yaw: stall.rot + Math.PI, role: "customer", seed: seed * 2 + 12 }); }
+  return out;
+}
+
+/** How far from the centre line a pole stands: out on a wide footpath, hard against the kerb in a lane. */
+export const poleOffset = (r: { w: number; pw?: number }) => r.w / 2 + Math.min(2.9, Math.max(0.56, (r.pw ?? 2.2) - 0.35));
+/** Power poles for a set of streets. The lamps hang from these same poles, so both systems call this. */
+export function polesAlong(segs: readonly Seg[], limit = 150): { p: [number, number]; rot: number; road: Seg; d: number }[] {
+  const out: { p: [number, number]; rot: number; road: Seg; d: number }[] = [];
+  for (const r of segs) for (let d = 14; d < r.len && out.length < limit; d += 36) { const p = segPoint(r, d, poleOffset(r)); if (poleSpotClear(p[0], p[1], roadsNear(p[0], p[1], 40)) && !insideBuilding(p[0], p[1], 0.1)) out.push({ p, rot: Math.atan2(r.dx, r.dz), road: r, d }); }
   return out;
 }
