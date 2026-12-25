@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { BONE, armT, armU, ball, bodyField, ease, frontZ, loft, polygonise, rod, smax, smin, strip, toGeometry, weigh, type Paint, type Patch, type Sdf, type Section, type V3, type Weights } from "./proceduralHuman";
+import { BONE, armT, armU, ball, bodyField, ease, frontZ, loft, polygonise, rod, smin, strip, toGeometry, weigh, type Paint, type Patch, type Sdf, type Section, type V3, type Weights } from "./proceduralHuman";
 import { tileFbm, tileNoise } from "./proceduralTextures";
 
 export type TopCut = "tee" | "shirt" | "fullshirt" | "tucked" | "kurta" | "kurti" | "jacket" | "blouse";
