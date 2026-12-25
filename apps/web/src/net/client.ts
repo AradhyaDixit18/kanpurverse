@@ -1,5 +1,6 @@
 "use client";
 /** Compatibility facade for existing controllers. All gameplay now executes locally; no sockets or auth. */
+import { CIVIC, civicGate } from "../game/civicSites";
 import {
   VEHICLE_SPAWNS,
   VEHICLE_HEIGHT,
@@ -12,6 +13,9 @@ import {
   newGameState,
   item,
   SHOPS,
+  SHOP_SIZE,
+  shopLocalToWorld,
+  shopNear,
   VEHICLE_INFO,
   shopDeliveryPoint,
   type VehicleKind,
@@ -31,11 +35,12 @@ import {
   type AnimState,
 } from "@kanpurverse/shared";
 import { useStore, tl } from "../state/store";
-import { readSoloSave, writeSoloSave } from "../state/soloSave";
+import { readSoloSave, shelveSlot, writeSoloSave } from "../state/soloSave";
 import { visualClock } from "../game/syncedClock";
 import { npcPositions, party } from "../game/refs";
 import { chatter, hush } from "../audio/chatter";
 import { spawnLift } from "../game/characterPhysics";
+import { forgive, resetLaw } from "../game/law";
 export const WS_URL = "Local single-player";
 export const remoteBuf = new Map<
   string,
@@ -76,13 +81,7 @@ class SoloSession {
     void _room;
     clearInterval(this.timer);
     const s = useStore.getState();
-    if (fresh) {
-      try {
-        const old = localStorage.getItem("kanpurverse.solo.v1");
-        if (old)
-          localStorage.setItem("kanpurverse.solo.v1.previous-story", old);
-      } catch {}
-    }
+    if (fresh) shelveSlot();
     const save = fresh ? null : readSoloSave();
     this.position = save?.position ?? [...SPAWN_POINT];
     this.time = save?.worldTime ?? 0.69;
@@ -124,6 +123,7 @@ class SoloSession {
       };
     const savedGame = (save?.game as GameState | undefined) ?? newGameState();
     savedGame.boughtVehicles.forEach((kind, i) => { const v = ownedVehicleSnapshot(kind as VehicleKind, i); vehicles[v.id] = v; });
+    for (const v of save?.parked ?? []) if (v.kind in VEHICLE_HEIGHT) vehicles[v.id] = { id: v.id, kind: v.kind as VehicleKind, p: v.p, q: v.q, v: 0, color: v.color, taken: true };
     const def = MISSIONS.find((m) => m.id === save?.mission?.id),
       m = save?.mission;
     const mission =
@@ -139,7 +139,7 @@ class SoloSession {
             status: "started" as const,
           }
         : undefined;
-    visualClock.sync(this.time, performance.now(), true);
+    visualClock.sync(this.time, performance.now(), true); resetLaw();
     correction.p = spawnLift(this.position); // saves taken on a platform/step load slightly above it and settle, never inside it
     correction.at = performance.now();
     s.set({
@@ -161,13 +161,13 @@ class SoloSession {
       worldReady: false,
       missionResult: undefined,
       health: save?.health ?? 100,
-      game: savedGame, cleared: [], dead: undefined, shop: undefined, previewOutfit: undefined,
+      game: savedGame, cleared: [], dead: undefined, shop: undefined, previewOutfit: undefined, arrest: undefined, wanted: 0,
       ownedVehicles: save?.ownedVehicles ?? ["v_scooter_1"],
       collectibles: save?.collectibles ?? [],
       dialogue: undefined,
     });
     this.timer = setInterval(() => this.tick(), 250);
-    if (!this.respawnBound && typeof window !== "undefined") { this.respawnBound = true; window.addEventListener("kv:respawn", () => this.respawn()); }
+    if (!this.respawnBound && typeof window !== "undefined") { this.respawnBound = true; window.addEventListener("kv:respawn", () => this.respawn()); window.addEventListener("kv:release", () => this.release()); }
     this.savedAt = Date.now();
     s.toast(
       save
@@ -189,11 +189,23 @@ class SoloSession {
   private respawnBound = false;
   /** Wake up at City Hospital after a knock-out: bill paid from cash, full health, nothing else lost. */
   respawn() {
-    const s = useStore.getState(); if (!s.profile || !s.dead) return; const bill = s.dead.bill;
-    const h = SHOPS.find(x => x.type === "hospital")!; const [x, z] = shopDeliveryPoint(h); const p: [number, number, number] = [x - 4, 1, z];
+    const s = useStore.getState(); if (!s.profile || !s.dead) return; const bill = s.dead.bill; forgive();
+    const h = shopNear("hospital", this.position[0], this.position[2]), [x, z] = shopLocalToWorld(h, 3.4, SHOP_SIZE.d / 2 + 4.2), p: [number, number, number] = [x, 0.4, z];
     this.position = p; correction.p = p; correction.at = performance.now(); correction.open = true;
     s.set({ dead: undefined, health: 100, inVehicle: undefined, seat: undefined, profile: { ...s.profile, coins: Math.max(0, s.profile.coins - bill) }, game: { ...s.game, stamina: 100, stats: { ...s.game.stats, deaths: s.game.stats.deaths + 1, spent: s.game.stats.spent + bill } } });
     s.toast(tl(`सिटी हॉस्पिटल में होश आया। इलाज का बिल ₹${bill}।`, `You wake at City Hospital. Bill: ₹${bill}.`), "error"); this.save();
+  }
+  /** Where she stands now, for what is about to ask. */
+  place(p: [number, number, number]) { this.position = p; }
+  /** Out of a vehicle that is still rolling at `v` m/s. */
+  leave(p: [number, number, number], v: number) {
+    const s = useStore.getState(), id = s.inVehicle; if (!id) return; const a = s.vehicles[id]; s.set({ vehicles: a ? { ...s.vehicles, [id]: { ...a, v, driver: undefined } } : s.vehicles, inVehicle: undefined, seat: undefined, vehicleTransition: undefined }); this.position = p; correction.p = p; correction.at = performance.now();
+  }
+  /** Out of the station house: the fine is paid, her rounds are gone, her things are hers again. */
+  release() {
+    const s = useStore.getState(); if (!s.profile || !s.arrest) return; const { fine } = s.arrest, [x, z] = nearestStationHouse(this.position[0], this.position[2]), p: [number, number, number] = [x, 0.4, z], items = Object.fromEntries(Object.entries(s.game.items).filter(([k]) => !k.startsWith("a_"))), clip = Object.fromEntries(Object.entries(s.game.clip).map(([k]) => [k, 0])); this.position = p; correction.p = p; correction.at = performance.now(); correction.open = true;
+    s.set({ arrest: undefined, health: 100, inVehicle: undefined, seat: undefined, profile: { ...s.profile, coins: Math.max(0, s.profile.coins - fine) }, game: { ...s.game, items, clip, equipped: undefined, stamina: 100, stats: { ...s.game.stats, spent: s.game.stats.spent + fine } } }); forgive();
+    s.toast(tl(`थाने से छूटीं। जुर्माना ₹${fine}, गोलियाँ ज़ब्त।`, `Released from the police station. Fine: ₹${fine}; ammunition taken.`), "error"); this.save();
   }
   /** Come out of a metro station: fare paid, standing at the entrance. */
   travel(to: [number, number], fare: number) {
@@ -220,6 +232,7 @@ class SoloSession {
       ownedVehicles: s.ownedVehicles,
       collectibles: s.collectibles,
       worldTime: this.time,
+      parked: Object.values(s.vehicles).filter(v => v.taken).sort((a, b) => Math.hypot(a.p[0] - this.position[0], a.p[2] - this.position[2]) - Math.hypot(b.p[0] - this.position[0], b.p[2] - this.position[2])).slice(0, 4).map(v => ({ id: v.id, kind: v.kind, p: v.p, q: v.q, color: v.color })),
       mission: m
         ? {
             id: m.def.id,
@@ -250,7 +263,7 @@ class SoloSession {
   }
   private tick() {
     const s = useStore.getState();
-    if (s.paused || s.dialogue || s.cutscene || s.credits || s.shop || s.metro || s.dead) {
+    if (s.paused || s.dialogue || s.cutscene || s.credits || s.shop || s.metro || s.dead || s.arrest) {
       if (s.mission)
         s.set({
           mission: { ...s.mission, startedAt: s.mission.startedAt + 250 },
@@ -295,6 +308,8 @@ class SoloSession {
     const p: [number, number, number] = [-293.5, 1.7, -1914.2], s = useStore.getState(), v = s.inVehicle ? s.vehicles[s.inVehicle] : null; this.position = p; correction.p = p; correction.at = performance.now(); this.time = 0.86; visualClock.sync(this.time, performance.now(), true);
     s.set({ inVehicle: undefined, seat: undefined, vehicleTransition: undefined, worldTime: this.time, vehicles: v ? { ...s.vehicles, [v.id]: { ...v, driver: undefined } } : s.vehicles }); party.until = performance.now() + 150_000;
   }
+  /** Morning, or six hours on: she has slept. */
+  wake(time: number) { this.time = time; visualClock.sync(time, performance.now(), true); useStore.getState().set({ worldTime: time }); }
   private checkpoint() {
     const s = useStore.getState(),
       m = s.mission;
@@ -355,7 +370,7 @@ class SoloSession {
             ? [...new Set([...s.ownedVehicles, "v_hatch_1"])]
             : s.ownedVehicles,
       });
-      const ch = chapterFor(m.def.id);
+      forgive(); const ch = chapterFor(m.def.id);
       if (ch && first) hush(); else chatter(step.after);
       if (ch?.missionId === FINALE_ID) this.toTheStage();
       if (ch && first) s.set({ cutscene: { title: `${ch.titleHi} · ${ch.title}`, lines: [...(step.after ?? []).map(([who, hi, en]) => { const n = NPCS.find(p => p.id === who), o = SPEAKERS[who]; return who === "k" ? { speaker: PROTAGONIST.name, speakerHi: PROTAGONIST.nameHi, hi, en } : { speaker: n?.name ?? o?.en ?? "", speakerHi: n?.nameHi ?? o?.hi ?? "", hi, en }; }), ...ch.outro], i: 0, then: ch.missionId === FINALE_ID ? "credits" : undefined } });
@@ -432,7 +447,7 @@ class SoloSession {
       }
       case "mission.start": {
         const def = MISSIONS.find((d) => d.id === m.id);
-        if (!def || s.mission) return;
+        if (!def || s.mission) return; if (s.wanted) return fail(tl("पहिले पुलिस से पीछा छुड़ाओ।", "Lose the police first."));
         const chapter = chapterFor(m.id);
         if (chapter && !storyUnlocked(m.id, profile.missionsCompleted))
           return fail(`पहले पिछला अध्याय पूरा करो · Finish Chapter ${chapter.n - 1} first`);
@@ -558,6 +573,10 @@ class SoloSession {
     }
   }
 }
+/** The door of the nearest police station on the real map, a few steps out on the street side. */
+export function nearestStationHouse(x: number, z: number): [number, number] {
+  return CIVIC.filter(c => c.kind === "thana").map(c => civicGate(c).p).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z))[0];
+}
 export const net = new SoloSession();
 if (typeof window !== "undefined")
   window.addEventListener("pagehide", () => net.save());
@@ -573,7 +592,7 @@ export function grantItems(game: GameState, ids: string[]): GameState {
 }
 
 export function ownedVehicleSnapshot(kind: VehicleKind, i: number): VehicleSnapshot {
-  const d = SHOPS.find(x => x.type === "dealership")!; const [x, z] = shopDeliveryPoint(d); const c = Math.cos(d.yaw), n = Math.sin(d.yaw);
+  const at = useStore.getState().shop, d = SHOPS.find(x => x.id === at && x.type === "dealership") ?? SHOPS.find(x => x.type === "dealership")!; const [x, z] = shopDeliveryPoint(d); const c = Math.cos(d.yaw), n = Math.sin(d.yaw);
   const ox = x + c * (Math.max(0, i) * 5.5), oz = z - n * (Math.max(0, i) * 5.5); const ry = d.yaw + Math.PI / 2;
   return { id: `own_${kind}`, kind, p: [ox, VEHICLE_HEIGHT[kind] / 2 + 0.08, oz], q: [0, Math.sin(ry / 2), 0, Math.cos(ry / 2)], v: 0 };
 }

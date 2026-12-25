@@ -5,7 +5,7 @@
  */
 import { useShallow } from "zustand/react/shallow";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MISSIONS, SHOP_ITEMS, VEHICLE_SPECS, chapterFor, stepOf } from "@kanpurverse/shared";
+import { item, MISSIONS, SHOP_ITEMS, VEHICLE_SPECS, chapterFor, stepOf } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { net } from "../net/client";
 import { leaveToMenu } from "../state/restart";
@@ -21,7 +21,9 @@ import { ControlsGuide } from "./Controls";
 import { Guidance, WorldMap } from "./MapUI";
 import { ShopPanel } from "./ShopPanel";
 import { MetroPanel } from "./MetroPanel";
-import { VehicleNotice, KnockOut, InventoryPanel } from "./StatusHud";
+import { VehicleNotice, InventoryPanel } from "./StatusHud";
+import { Fate, Grip, Stars } from "./Law";
+import { CheatPanel, QuickCheat, StatsPanel, TrophyPanel, TrophyToast } from "./Extras";
 import { SettingsPanel } from "./Settings";
 import { Dock, InHand, Purse } from "./Dock";
 import { Speedo } from "./Speedo";
@@ -31,27 +33,27 @@ import { Touch } from "./Touch";
 import { StageHud } from "./StageHud";
 import { goBig, isTouch } from "./phone";
 
-type Kind = "pause" | "map" | "shop" | "settings" | "garage" | "help" | "inventory" | "quests";
+type Kind = "pause" | "cheats" | "trophies" | "map" | "shop" | "settings" | "garage" | "help" | "inventory" | "quests";
 const say = (en: string, hi: string) => (useStore.getState().settings.lang === "english" ? en : hi);
 
 export function HUD() {
-  const s = useStore(useShallow(s => ({ lang: s.settings.lang, large: s.settings.largeText, cb: s.settings.colorblind, touch: s.settings.touch, driving: !!s.inVehicle && s.seat === "driver", inVehicle: s.inVehicle, film: !!(s.cutscene || s.credits), talking: !!(s.dialogue || s.shop || s.metro || s.cutscene || s.credits || s.dead) })));
-  const [panel, setPanel] = useState<Kind | null>(null), [photo, setPhoto] = useState(false), [wheel, setWheel] = useState(false); void s.lang; const touch = s.touch || isTouch();
+  const s = useStore(useShallow(s => ({ lang: s.settings.lang, large: s.settings.largeText, cb: s.settings.colorblind, touch: s.settings.touch, driving: !!s.inVehicle && s.seat === "driver", inVehicle: s.inVehicle, film: !!(s.cutscene || s.credits), talking: !!(s.dialogue || s.shop || s.metro || s.cutscene || s.credits || s.dead || s.arrest) })));
+  const [panel, setPanel] = useState<Kind | null>(null), [photo, setPhoto] = useState(false), [wheel, setWheel] = useState(false), [quick, setQuick] = useState(false); void s.lang; const touch = s.touch || isTouch();
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === "INPUT") return; const st = useStore.getState(); if (e.code === "Escape" && (st.dialogue || st.shop || st.metro)) return; const flip = (p: Kind) => { sfx.ui(); setPanel(q => (q === p ? null : p)); };
-      if (e.code === "Escape") { sfx.ui(); setPanel(p => (p ? null : "pause")); if (document.pointerLockElement) document.exitPointerLock(); } if (e.repeat) return; if (e.code === "KeyM") flip("map"); if (e.code === "F1") { e.preventDefault(); flip("help"); } if (e.code === "KeyI") flip("inventory"); if (e.code === "KeyJ") flip("quests"); if (e.code === "KeyP") setPhoto(v => !v);
+      if (e.code === "Escape") { sfx.ui(); setPanel(p => (p ? null : "pause")); if (document.pointerLockElement) document.exitPointerLock(); } if (e.repeat) return; if (e.code === "Backquote" && !st.paused && !st.cutscene && !st.dead && !st.arrest) { e.preventDefault(); setQuick(true); return; } if (e.code === "KeyM") flip("map"); if (e.code === "F1") { e.preventDefault(); flip("help"); } if (e.code === "KeyI") flip("inventory"); if (e.code === "KeyJ") flip("quests"); if (e.code === "KeyP") setPhoto(v => !v);
     };
     const shop = () => setPanel("shop"), garage = () => setPanel("garage"); window.addEventListener("keydown", k); window.addEventListener("kv:shop", shop); window.addEventListener("kv:garage", garage); return () => { window.removeEventListener("keydown", k); window.removeEventListener("kv:shop", shop); window.removeEventListener("kv:garage", garage); };
   }, []);
-  useEffect(() => { useStore.getState().set({ paused: !!panel }); if (panel && document.pointerLockElement) document.exitPointerLock(); }, [panel]);
+  useEffect(() => { useStore.getState().set({ paused: !!panel || quick }); if (panel && document.pointerLockElement) document.exitPointerLock(); }, [panel, quick]);
   const open = useCallback((k: Kind) => setPanel(k), []);
   if (photo) return <div className="hud photo"><div className="photo-hint">{say("Photo mode: P to leave · mouse to look · wheel to zoom", "फ़ोटो मोड: P से बाहर · माउस से देखो · व्हील से ज़ूम")}</div>{touch && <button className="t-do out" onPointerDown={() => setPhoto(false)}>{say("Done", "हो गया")}</button>}</div>;
   return <div className={`hud${s.large ? " large" : ""}${s.cb ? " cb" : ""}${touch ? " touch" : ""}${s.driving ? " driving" : ""}${panel ? " paused" : ""}${s.film ? " film" : ""}`}>
-    <Pain />{!s.talking && !panel && <><WayMark /><Sights /><StageHud /></>}
-    <div className="h-play" aria-hidden={!!panel}><Dock /><div className="h-left"><Task /><Notes /><Street /></div><div className="h-right"><Purse /></div>{s.driving ? <Speedo /> : !touch && <InHand onOpen={() => setWheel(true)} />}<Guidance />{!touch && !s.talking && <Prompts />}</div>
+    <Pain />{!s.talking && !panel && <><WayMark /><Sights /><StageHud /><Grip /></>}{quick && <QuickCheat close={() => setQuick(false)} />}<TrophyToast />
+    <div className="h-play" aria-hidden={!!panel}><Dock /><div className="h-left"><Task /><Notes /><Street /></div><div className="h-right"><Stars /><Purse /></div>{s.driving && <Speedo />}{!touch && <InHand onOpen={() => setWheel(true)} />}<Guidance />{!touch && !s.talking && <Prompts />}</div>
     <Announce />{!s.talking && <Subtitles />}<Result /><VehicleNotice />{touch && !panel && !s.talking && <Touch onPause={() => setPanel("pause")} onMap={() => setPanel("map")} onWheel={() => setWheel(true)} />}{!panel && !s.talking && <WeaponWheel open={wheel} setOpen={setWheel} />}
-    <DialoguePanel /><ShopPanel /><MetroPanel /><KnockOut /><Cutscene /><Credits />{panel && <Panel kind={panel} close={() => setPanel(null)} open={open} />}{touch && <TurnPhone />}
+    <DialoguePanel /><ShopPanel /><MetroPanel /><Fate /><Cutscene /><Credits />{panel && <Panel kind={panel} close={() => setPanel(null)} open={open} />}{touch && <TurnPhone />}
   </div>;
 }
 
@@ -81,10 +83,10 @@ function Subtitles() {
 /** Keys that do something here and now. */
 function Prompts() {
   const [task, setTask] = useState(""); useEffect(() => { const i = setInterval(() => setTask(stage.finder?.on ? "lens" : stage.pin ? (useStore.getState().prop ? "bat" : "sling") : ""), 150); return () => clearInterval(i); }, []);
-  const near = useStore(s => s.nearby), riding = useStore(s => !!s.inVehicle), boat = useStore(s => !!s.inVehicle && VEHICLE_SPECS[s.vehicles[s.inVehicle]?.kind]?.cls === "boat"), equipped = useStore(s => s.game.equipped), armed = useStore(s => s.game.weapons.length > 0), [fight, setFight] = useState(false), [fresh, setFresh] = useState(true);
+  const near = useStore(s => s.nearby), riding = useStore(s => !!s.inVehicle), boat = useStore(s => !!s.inVehicle && VEHICLE_SPECS[s.vehicles[s.inVehicle]?.kind]?.cls === "boat"), kind = useStore(s => (s.inVehicle ? s.vehicles[s.inVehicle]?.kind : undefined)), gun = useStore(s => !!s.game.equipped && !!item(s.game.equipped)?.weapon?.drive), equipped = useStore(s => s.game.equipped), armed = useStore(s => s.game.weapons.length > 0), [fight, setFight] = useState(false), [fresh, setFresh] = useState(true);
   useEffect(() => { const i = setInterval(() => setFight([...enemies.values()].some(e => !e.knockedAt && Math.hypot(e.pos.x - playerPos.x, e.pos.z - playerPos.z) < 14)), 300), t = setTimeout(() => setFresh(false), 26000); return () => { clearInterval(i); clearTimeout(t); }; }, []); const [ride, setRide] = useState(false); useEffect(() => { if (!riding) return; setRide(true); const t = setTimeout(() => setRide(false), 9000); return () => clearTimeout(t); }, [riding]);
-  const shoots = RANGED.has(styleOf(equipped)), rows: [string, string][] = []; if (task === "bat") return <div className="h-keys"><div><span>{say("Swing as the ball arrives", "गेंद पहुँचते ही घुमाओ")}</span><kbd>{say("Click", "क्लिक")}</kbd></div><div><span>{say("Lean left or right", "दिशा")}</span><kbd>A / D</kbd></div></div>; if (task === "sling") rows.push([say("Right click", "दायाँ क्लिक"), say("Hold to aim and draw", "दबाके निशाना, खींचो")], [say("Click", "क्लिक"), say("Let go", "छोड़ो")]); if (task === "lens") return null; if (near && !(riding && near.kind === "vehicle")) rows.push([near.id === "stage" && stage.offer?.secs ? say("Hold E", "E दबाए रखो") : "E", near.label]);
-  if (riding && ride) rows.push(...(boat ? ([["W", say("Row, throttle", "खेओ, रफ़्तार")], ["F", say("Step ashore", "किनारे उतरो")]] as [string, string][]) : ([["Space", say("Handbrake", "हैंडब्रेक")], ["H", say("Horn", "हॉर्न")], ["L", say("Headlamps", "हेडलाइट")], ["C", say("Camera", "कैमरा")], ["F", say("Get out", "उतरो")]] as [string, string][])));
+  const shoots = RANGED.has(styleOf(equipped)), rows: [string, string][] = []; if (task === "bat") return <div className="h-keys"><div><span>{say("Swing as the ball arrives", "गेंद पहुँचते ही घुमाओ")}</span><kbd>{say("Click", "क्लिक")}</kbd></div><div><span>{say("Lean left or right", "दिशा")}</span><kbd>A / D</kbd></div></div>; if (task === "sling") rows.push([say("Right click", "दायाँ क्लिक"), say("Hold to aim and draw", "दबाके निशाना, खींचो")], [say("Click", "क्लिक"), say("Let go", "छोड़ो")]); if (task === "lens") return null; if (near && !(riding && (near.kind === "vehicle" || near.kind === "traffic"))) rows.push([near.id === "stage" && stage.offer?.secs ? say("Hold E", "E दबाए रखो") : "E", near.label]);
+  if (riding && ride) rows.push(...(boat ? ([["W", say("Row, throttle", "खेओ, रफ़्तार")], ["F", say("Step ashore", "किनारे उतरो")]] as [string, string][]) : kind === "khatola" ? ([["Space", say("Climb", "ऊपर उड़ो")], ["Shift", say("Come down", "नीचे आओ")], ["W S A D", say("Fly and turn", "उड़ो और मुड़ो")], ["F", say("Jump off", "कूद जाओ")]] as [string, string][]) : ([["Space", say("Handbrake", "हैंडब्रेक")], ...(kind === "supercar" || kind === "rocketauto" ? [["Shift", say("Boost", "बूस्ट")]] : []), ...(gun ? [[say("Click", "क्लिक"), say("Fire from the window", "खिड़की से गोली")]] : []), ["H", kind === "policejeep" ? say("Siren", "सायरन") : say("Horn", "हॉर्न")], ["L", say("Headlamps", "हेडलाइट")], ["C", say("Camera", "कैमरा")], ["F", say("Get out", "उतरो")]] as [string, string][])));
   else if (!riding && fight && !task) { rows.push([say("Left click", "बायाँ क्लिक"), say("Strike", "वार")], [say("Right click", "दायाँ क्लिक"), shoots ? say("Aim", "निशाना") : say("Guard", "बचाव")]); if (armed) rows.push(["Tab", say("Weapons", "हथियार")]); }
   else if (!riding && fresh && !near && !task) rows.push(["Shift", say("Run", "दौड़ो")], ["Space", say("Jump, climb", "कूदो, चढ़ो")], ["X", say("Sneak", "दबे पाँव")], ["M", say("Map", "नक्शा")]);
   return rows.length ? <div className="h-keys">{rows.map(([k, l]) => <div key={k + l}><span>{l}</span><kbd>{k}</kbd></div>)}</div> : null;
@@ -99,10 +101,10 @@ function TurnPhone() { const [off, setOff] = useState(false); if (off) return nu
 function Panel({ kind, close, open }: { kind: Kind; close: () => void; open: (k: Kind) => void }) {
   const mission = useStore(s => s.mission), profile = useStore(s => s.profile), time = useStore(s => s.worldTime), task = useTask(), done = profile?.missionsCompleted.length ?? 0, nav = useRef<HTMLDivElement>(null); useEffect(() => { nav.current?.querySelector("button")?.focus(); }, []);
   const item = (k: Kind, en: string, hi: string) => <button className={kind === k ? "on" : ""} onClick={() => { sfx.ui(); open(k); }}>{say(en, hi)}</button>, h = Math.floor(time * 24), m = Math.floor((time * 24 - h) * 60);
-  return <div className="h-panel" onClick={e => { if (e.target === e.currentTarget) close(); }}><nav ref={nav}><h1>{say("Kanpur Chronicles", "कानपुर क्रॉनिकल्स")}</h1><button className="go" onClick={close}>{say("Resume", "जारी रखो")}</button>{item("map", "Map", "नक्शा")}{item("quests", "Missions", "मिशन")}{item("inventory", "Satchel", "झोला")}{item("settings", "Settings", "सेटिंग्स")}{item("help", "Controls", "कंट्रोल")}
+  return <div className="h-panel" onClick={e => { if (e.target === e.currentTarget) close(); }}><nav ref={nav}><h1>{say("Kanpur Chronicles", "कानपुर क्रॉनिकल्स")}</h1><button className="go" onClick={close}>{say("Resume", "जारी रखो")}</button>{item("map", "Map", "नक्शा")}{item("quests", "Missions", "मिशन")}{item("inventory", "Satchel", "झोला")}{item("trophies", "Achievements", "उपलब्धियाँ")}{item("cheats", "Cheat codes", "चीट कोड")}{item("settings", "Settings", "सेटिंग्स")}{item("help", "Controls", "कंट्रोल")}
       <button onClick={() => { if (net.save()) useStore.getState().toast(say("Saved on this device", "इसी डिवाइस पर सेव हुआ"), "reward"); }}>{say("Save", "सेव करो")}</button>{isTouch() && <button onClick={goBig}>{say("Full screen", "पूरी स्क्रीन")}</button>}{mission && <button className="dim" onClick={() => { net.send({ t: "mission.abandon" }); close(); }}>{say("Abandon mission", "मिशन छोड़ो")}</button>}<button className="dim" onClick={() => { net.disconnect(); leaveToMenu(); }}>{say("Quit to menu", "मेन्यू पर जाओ")}</button></nav>
     <section className={"h-page " + kind}>{kind === "pause" && <div className="h-sum"><small>{task ? task.title : say("Free in the city", "शहर में आज़ाद")}</small><h2>{task ? task.line : say("Yellow stars on the radar are people with a story for you.", "रडार पर पीले तारे वाले लोगों के पास आपके लिए कहानी है।")}</h2><dl><div><dt>{say("Money", "पैसे")}</dt><dd>₹{(profile?.coins ?? 0).toLocaleString("en-IN")}</dd></div><div><dt>{say("Level", "लेवल")}</dt><dd>{profile?.level ?? 1}</dd></div><div><dt>{say("Missions", "मिशन")}</dt><dd>{done}/{MISSIONS.length}</dd></div><div><dt>{say("Hour", "समय")}</dt><dd>{String(h).padStart(2, "0")}:{String(m).padStart(2, "0")}</dd></div></dl></div>}
-      {kind === "map" && <WorldMap close={close} />}{kind === "settings" && <><h2>{say("Settings", "सेटिंग्स")}</h2><SettingsPanel /></>}{kind === "help" && <><h2>{say("Controls", "कंट्रोल")}</h2><ControlsGuide /></>}{kind === "quests" && <QuestPanel close={close} />}{kind === "shop" && <LegacyMarket close={close} />}{kind === "inventory" && <InventoryPanel close={close} />}{kind === "garage" && <GaragePanel close={close} />}</section></div>;
+      {kind === "cheats" && <CheatPanel />}{kind === "trophies" && <div className="x-two"><TrophyPanel /><StatsPanel /></div>}{kind === "map" && <WorldMap close={close} />}{kind === "settings" && <><h2>{say("Settings", "सेटिंग्स")}</h2><SettingsPanel /></>}{kind === "help" && <><h2>{say("Controls", "कंट्रोल")}</h2><ControlsGuide /></>}{kind === "quests" && <QuestPanel close={close} />}{kind === "shop" && <LegacyMarket close={close} />}{kind === "inventory" && <InventoryPanel close={close} />}{kind === "garage" && <GaragePanel close={close} />}</section></div>;
 }
 
 function QuestPanel({ close }: { close: () => void }) {

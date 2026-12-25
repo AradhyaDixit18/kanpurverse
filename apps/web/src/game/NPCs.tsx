@@ -4,7 +4,13 @@ import { barkGate } from "./barks";
 import { useMemo, useRef, useState, useEffect } from "react";
 import { RigidBody, CapsuleCollider, useBeforePhysicsStep, interactionGroups } from "@react-three/rapier";
 import { HitReaction, drivenCar, PEOPLE_GROUP } from "./vehicleHits";
-import { Crowd, personStruck } from "./Crowd";
+import { Crowd, personStruck, ThrownOut } from "./Crowd";
+import type { EnemyState } from "./combatRuntime";
+import { folk, frightAt } from "./folk";
+import { Ragdoll } from "./ragdoll";
+import type { BodyCues } from "./bodyCues";
+import { wrap } from "./footwork";
+import { sfx } from "../audio/sfx";
 const PEOPLE_GROUPS = interactionGroups(PEOPLE_GROUP);
 import { usePedestrianBody } from "./usePedestrianBody";
 import { CHARACTER } from "./characterPhysics";
@@ -23,7 +29,7 @@ import { npcLook, passers, stallLook, type Look } from "./cast";
 import { streetStalls, stallPeople, type StallPerson } from "./propPlacement";
 export { npcPositions };
 
-export function NPCs() { const crowd = useGraphics().crowd, people = useMemo(() => passers(crowd), [crowd]); return <>{NPCS.map(n => <NPC key={n.id} def={n} />)}<Crowd people={people} /><StallPeople max={crowd > 20 ? 14 : crowd > 10 ? 9 : 5} /></>; }
+export function NPCs() { const crowd = useGraphics().crowd, people = useMemo(() => passers(crowd), [crowd]); return <>{NPCS.map(n => <NPC key={n.id} def={n} />)}<Crowd people={people} /><ThrownOut /><StallPeople max={crowd > 20 ? 14 : crowd > 10 ? 9 : 5} /></>; }
 
 /** Vendors behind the nearest stalls and the odd customer in front of them: standing people, so each is one fixed capsule. */
 function StallPeople({ max }: { max: number }) {
@@ -33,21 +39,37 @@ function StallPeople({ max }: { max: number }) {
     const near = streetStalls.list.map((st, i) => ({ st, i, d: Math.hypot(st.p[0] - playerPos.x, st.p[1] - playerPos.z) })).filter(o => o.d < 95 && o.st.kind !== "rickshaw" && o.st.kind !== "cycle").sort((a, b) => a.d - b.d).slice(0, max);
     // seeded by where the stall stands, so the same vendor is at the same stall whenever the list is rebuilt
     setPeople(near.flatMap(({ st }) => { const seed = Math.abs(Math.round(st.p[0] * 13 + st.p[1] * 7)); return stallPeople(st, seed).map(p => ({ ...p, ...stallLook(p.role === "vendor" ? "vendor" : "customer", p.seed), anim: (p.role === "customer" && p.seed % 4 < 2 ? "talk" : "idle") as AnimState })); })); });
-  return <>{people.map(p => <group key={`${p.role}:${p.x.toFixed(1)}:${p.z.toFixed(1)}`}><RigidBody type="fixed" colliders={false} position={[p.x, CHARACTER.feetOffset, p.z]}><CapsuleCollider args={[CHARACTER.halfHeight, CHARACTER.radius]} /></RigidBody><group position={[p.x, 0, p.z]} rotation={[0, p.yaw, 0]}><Avatar appearance={p.app} anim={p.anim} kit={p.kit} /></group></group>)}</>;
+  return <>{people.map(p => <Keeper key={`${p.role}:${p.x.toFixed(1)}:${p.z.toFixed(1)}`} p={p} />)}</>;
+}
+let acts = 700000;
+/** One of them: stands there all day, ducks when there is shooting, and can be hurt like anybody else. */
+function Keeper({ p }: { p: StallPerson & Look & { anim: AnimState } }) {
+  const id = `stall:${p.x.toFixed(1)}:${p.z.toFixed(1)}`, cues = useMemo<BodyCues>(() => ({ speed: 0 }), []), me = useMemo<EnemyState>(() => ({ id, mission: "", pos: new THREE.Vector3(p.x, 0, p.z), health: 42, stunUntil: 0, knockedAt: 0, hitAt: 0, attackAt: 0, yaw: p.yaw, blows: 0, side: "folk", tall: p.kit.height, purse: p.role === "vendor" ? 180 + (p.seed % 7) * 40 : 60 }), [id, p]), [down, setDown] = useState(false), mind = useRef({ seen: 0, duck: 0 });
+  useEffect(() => { folk.set(id, me); return () => { folk.delete(id); }; }, [id, me]);
+  useBeforePhysicsStep(world => {
+    const q = mind.current, dt = world.timestep; if ((me.blows ?? 0) !== q.seen) { q.seen = me.blows ?? 0; const [hx, hz] = me.from ?? [0, 1], v = Math.min(12, me.thrown ?? 2.5), how = me.how ?? {};
+      if (me.knockedAt) { if (!down) { setDown(true); cues.act = null; cues.gone = true; cues.rag = new Ragdoll({ x: hx * v * 0.6, y: how.lift ?? 0.4, z: hz * v * 0.6, tumble: how.kind === "shot" ? 0.8 : 2, at: how.head ? 1.6 : 1.25, hit: 1.2 }); sfx.scream(p.x, p.z, p.app.body === "f"); } else cues.rag?.kick({ x: hx * v * 0.5, y: how.lift ?? 0.5, z: hz * v * 0.5 }); }
+      else { const side = wrap(Math.atan2(-hx, -hz) - p.yaw); cues.act = { id: ++acts, clip: Math.abs(side) < 0.75 ? "Hit_Chest" : side > 0 ? "Hit_Left" : "Hit_Right", rate: 1.05, full: true, blend: 0.03 }; q.duck = 0.5; } }
+    if (down) return; const fright = frightAt(p.x, p.z); if (fright && q.duck <= 0) { q.duck = 6; cues.act = { id: ++acts, clip: p.seed % 3 ? "Cower_Loop" : "Hands_Up_Loop", rate: 1, hold: true, full: true, blend: 0.25 }; } if (q.duck > 0) { q.duck -= dt; if (q.duck <= 0) { if (me.health < 42 && me.health > 0 && !/Cower/.test(cues.act?.clip ?? "")) { q.duck = 7; cues.act = { id: ++acts, clip: "Cower_Loop", rate: 1, hold: true, full: true, blend: 0.25 }; } else cues.act = null; } }
+  });
+  return <group>{!down && <RigidBody type="fixed" colliders={false} position={[p.x, CHARACTER.feetOffset, p.z]}><CapsuleCollider args={[CHARACTER.halfHeight, CHARACTER.radius]} /></RigidBody>}<group position={[p.x, 0, p.z]} rotation={[0, p.yaw, 0]}><Avatar appearance={p.app} anim={p.anim} kit={p.kit} motion={cues} /></group></group>;
 }
 
 function NPC({ def }: { def: NpcDef }) {
   const g = useRef<THREE.Group>(null); const idx = useRef(1); const [anim, setAnim] = useState<AnimState>("idle"); const barkAt = useRef(performance.now() + 8000 + Math.random() * 15000);
   const { app, kit } = useMemo(() => npcLook(def), [def]);
   const pos = useRef(new THREE.Vector3(def.path[0][0], 0, def.path[0][1])); const lines = useDialogueLines();
-  const lastBump = useRef(0); const greetAt = useRef(-99999); const blocked = useRef(0); const hit = useRef(new HitReaction());
+  const lastBump = useRef(0); const greetAt = useRef(-99999); const blocked = useRef(0); const hit = useRef(new HitReaction()), cross = useRef({ seen: 0, until: 0, said: -99999 });
+  /** The people of the story can be struck, and mind it, but they do not die. */
+  const me = useMemo<EnemyState>(() => ({ id: "npc:" + def.id, mission: "", pos: new THREE.Vector3(def.path[0][0], 0, def.path[0][1]), health: 999, stunUntil: 0, knockedAt: 0, hitAt: 0, attackAt: 0, yaw: 0, blows: 0, side: "folk", safe: true }), [def]); useEffect(() => () => { folk.delete(me.id); }, [me]);
   const motion=usePedestrianBody([def.path[0][0],0,def.path[0][1]]);
   useEffect(() => { npcPositions.set(def.id, { x: pos.current.x, z: pos.current.z }); }, [def.id]);
 
   useBeforePhysicsStep(() => {
     const dt=motion.world.timestep; let walking=false;
     const p = pos.current; const dPlayer = Math.hypot(playerPos.x - p.x, playerPos.z - p.z); const s = useStore.getState();
-    const active=dPlayer<110; motion.enable(active); if(!active)return;
+    const active=dPlayer<110; motion.enable(active); if (active) { folk.set(me.id, me); me.pos.copy(p); } else { folk.delete(me.id); return; }
+    { const c = cross.current, now = performance.now(); if ((me.blows ?? 0) !== c.seen) { c.seen = me.blows ?? 0; c.until = now + 520; if (now - c.said > 6000) { c.said = now; const en = s.settings.lang === "english"; void speak({ id: "npc.struck", npc: def.id, text: en ? ["Have you lost your mind?", "Stop that, didi!", "Is this how you treat your own people?"][def.appearanceSeed % 3] : ["अरे, पगला गई हो का?", "रुक जाओ दीदी, ई का कर रही हो!", "अपने ही लोगन पे हाथ उठाओगी?"][def.appearanceSeed % 3], category: "reaction", emotion: "annoyed" }, def.id); } } if (now < c.until) { if (anim !== "hit") setAnim("hit"); return; } }
     { const r = hit.current.step(p.x, p.z, dt, drivenCar()); if (r.struck) personStruck();
       if (g.current) { g.current.rotation.order = "YXZ"; g.current.rotation.x = -Math.PI / 2 * 0.97 * r.lie; }
       if (r.busy) { p.x += r.dx; p.z += r.dz; if (r.facing !== null && g.current) g.current.rotation.y = r.facing; motion.resolve(p); npcPositions.set(def.id, { x: p.x, z: p.z }); if (g.current) g.current.position.copy(p); const want: AnimState = r.lie > 0 ? "idle" : "walk"; if (anim !== want) setAnim(want); return; } }

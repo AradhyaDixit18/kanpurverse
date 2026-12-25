@@ -12,10 +12,6 @@ export function VehicleNotice() {
   if (!n || Date.now() - n.at > 3200) return null;
   return <div className="vehicle-notice" key={n.at}><b>{n.text}</b>{n.sub && <small>{n.sub}</small>}</div>;
 }
-export function KnockOut() {
-  const d = useStore(s => s.dead); const en = useStore(s => s.settings.lang === "english"); if (!d) return null;
-  return <div className="knockout"><h1>{en ? "KNOCKED OUT" : "बेहोश"}</h1><p>{en ? `Waking up at City Hospital… bill ₹${d.bill}` : `सिटी हॉस्पिटल में होश आ रहा है… बिल ₹${d.bill}`}</p></div>;
-}
 export function InventoryPanel({ close }: { close: () => void }) {
   const s = useStore(); const t = (en: string, hi: string) => s.settings.lang === "english" ? en : hi; const g = s.game;
   const use = (id: string) => { const r = consumeItem(wallet(), id, s.health); if (applyTx(r)) { runtime.stamina = Math.max(runtime.stamina, useStore.getState().game.stamina); net.save(); } };

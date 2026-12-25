@@ -26,8 +26,14 @@ import { Animals } from "./Animals";
 import { Effects } from "./Effects";
 import { NightLights } from "./NightLights";
 import { Shops } from "./Shops";
+import { Umbrella } from "./Umbrella";
+import { Homes } from "./Homes";
 import { Enemies } from "./Enemies";
 import { Stage } from "./Stage";
+import { Police } from "./Police";
+import { Carnage } from "./Carnage";
+import { Jobs } from "./Jobs";
+import { Soundstage } from "../audio/Soundstage";
 import { Director } from "./Director";
 import { Fireworks } from "./Fireworks";
 import { CombatFx } from "./CombatFx";
@@ -57,7 +63,7 @@ export function Game({ qaScenario }: { qaScenario?: "vehicles" } = {}) {
     <Canvas data-engine="kanpurverse" shadows={g.shadows !== "off" ? (g.softShadows ? "soft" : true) : false} dpr={g.dpr} camera={{ fov: 60, near: CAMERA_NEAR, far: g.cameraFar, position: [0, 4, 10] }} gl={{ preserveDrawingBuffer: process.env.NODE_ENV === "development", antialias: !graphicsNow().post, powerPreference: "high-performance", stencil: false, alpha: false }} onCreated={s => steadyClock(s.clock)} style={{ position: "fixed", inset: 0 }}>
       <Suspense fallback={<SceneLoading />}>
         <WorldClock /><Physics gravity={[0, -18, 0]} timeStep={1 / 60}>
-          {qa ? <VehicleQAWorld /> : <><Sky /><Rain /><Boundary name="world"><World /></Boundary><Boundary name="npcs"><NPCs /></Boundary><Boundary name="traffic"><Traffic /></Boundary><Boundary name="props"><Props /></Boundary><Boundary name="yards"><Yards /></Boundary><Boundary name="nightlights"><NightLights /></Boundary><Boundary name="shops"><Shops /></Boundary><Boundary name="enemies"><Enemies /><CombatFx /></Boundary><Boundary name="missions"><Stage /></Boundary><SkidMarks /><Boundary name="gps"><GpsRuntime /></Boundary><Boundary name="ganga"><Ganga /></Boundary><Boundary name="animals"><Animals /></Boundary><Boundary name="petrol-pump"><PetrolPump /></Boundary><Boundary name="grass"><Grass /></Boundary><MissionMarkers /></>}<GroundCollider /><Player /><StreetLife /><Vehicles /><StoryWorld /><FestivalChase /><Director /><Fireworks /><Dust /><LampPool />{/* last, so a capture shot is applied after the gameplay camera; dormant without ?capture=1 */}<CinematicRig />
+          {qa ? <VehicleQAWorld /> : <><Sky /><Rain /><Boundary name="world"><World /></Boundary><Boundary name="npcs"><NPCs /></Boundary><Boundary name="traffic"><Traffic /></Boundary><Boundary name="props"><Props /></Boundary><Boundary name="yards"><Yards /></Boundary><Boundary name="nightlights"><NightLights /></Boundary><Boundary name="shops"><Shops /></Boundary><Boundary name="homes"><Homes /></Boundary><Boundary name="enemies"><Enemies /><CombatFx /></Boundary><Boundary name="carnage"><Carnage /></Boundary><Boundary name="police"><Police /></Boundary><Boundary name="jobs"><Jobs /></Boundary><Boundary name="missions"><Stage /></Boundary><SkidMarks /><Boundary name="gps"><GpsRuntime /></Boundary><Boundary name="ganga"><Ganga /></Boundary><Boundary name="animals"><Animals /></Boundary><Boundary name="petrol-pump"><PetrolPump /></Boundary><Boundary name="grass"><Grass /></Boundary><MissionMarkers /></>}<GroundCollider /><Player /><StreetLife /><Umbrella /><Vehicles /><StoryWorld /><FestivalChase /><Director /><Fireworks /><Dust /><Soundstage /><LampPool />{/* last, so a capture shot is applied after the gameplay camera; dormant without ?capture=1 */}<CinematicRig />
         </Physics>
       </Suspense>
       {process.env.NODE_ENV === "development" && <FrameProbe />}<Effects /><Bind /><Fps /><CameraFar /><RendererSettings /><Pace /><Waypoint /><Opening />

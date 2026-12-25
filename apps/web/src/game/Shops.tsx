@@ -4,7 +4,7 @@
  * Solid walls with a gap for the door, sliding leaves that open as the player comes near, a ceiling fan, a bulb, and a shopkeeper who
  * turns to face the customer. Pressing E at the counter opens the shop; see ui/ShopPanel.tsx.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { RigidBody, CuboidCollider } from "@react-three/rapier";
 import { SignText as Text } from "./SignText";
@@ -12,6 +12,8 @@ import * as THREE from "three";
 import { SHOPS, SHOP_SIZE, DEFAULT_APPEARANCE, shopLocalToWorld, type ShopSite, type Appearance } from "@kanpurverse/shared";
 import { Avatar } from "./Avatar";
 import { Standing } from "./Standing";
+import { useClose } from "./Homes";
+import { indoors } from "./homeLife";
 import { playerPos } from "./refs";
 import { useStore } from "../state/store";
 import { VehicleMesh } from "./Vehicles";
@@ -24,7 +26,12 @@ import { shopDoor, shopFan, shopGlass, shopInside, shopShell, SHOP_TOP, tradeOf,
 const { w: W, d: D, h: H, door: DOOR } = SHOP_SIZE;
 const T = 0.25; // wall thickness
 
-export function Shops() { return <>{SHOPS.map((s, i) => <Shop key={s.id} site={s} index={i} />)}</>; }
+/** The first five stand where the story begins and look like nowhere else; the rest share a few models of their trade. */
+const lookalike = (s: ShopSite, i: number) => (i < 5 ? s.id : s.type + (i % 2)); type Parts = { shell: THREE.BufferGeometry; glass: THREE.BufferGeometry | null; inside: THREE.BufferGeometry }; const parts = new Map<string, Parts>();
+export function shopParts(site: ShopSite, index: number): Parts { const id = lookalike(site, index); let g = parts.get(id); if (!g) { g = { shell: built(k => shopShell(k, site, index)), glass: site.type === "garage" ? null : built(k => shopGlass(k, site)), inside: built(k => shopInside(k, site)) }; parts.set(id, g); } return g; }
+/** One site for every model there is, to be built behind the loading screen. */
+export const shopKinds = (() => { const seen = new Set<string>(); return SHOPS.map((s, i) => [s, i] as const).filter(([s, i]) => { const id = lookalike(s, i); if (seen.has(id)) return false; seen.add(id); return true; }); })();
+export function Shops() { const near = useClose(SHOPS, 190); useFrame(() => { indoors.shop = playerPos.y < H && near.some(s => { const dx = playerPos.x - s.p[0], dz = playerPos.z - s.p[1]; if (Math.abs(dx) > 8 || Math.abs(dz) > 8) return false; const c = Math.cos(s.yaw), n = Math.sin(s.yaw); return Math.abs(dx * c - dz * n) < W / 2 && Math.abs(dx * n + dz * c) < D / 2; }); }); return <>{near.map(s => <Shop key={s.id} site={s} index={SHOPS.indexOf(s)} />)}</>; }
 
 /** Window glass shared by every shop. */
 export const paneMaterial = (() => { let m: THREE.MeshStandardMaterial | null = null; return () => (m ??= new THREE.MeshStandardMaterial({ color: 0xa8c4cc, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.24, depthWrite: false })); })();
@@ -60,18 +67,17 @@ const door = (side: number) => (DOORS[side] ??= { frame: built(k => shopDoor(k, 
 /** Shelves and benches you cannot walk through: centre x, z and half sizes. */
 const FITTINGS: Record<Trade, [number, number, number, number][]> = {
   weapons: [[-4.6, 0.6, 0.25, 1.5], [4.6, 0.6, 0.25, 1.5]], clothing: [[-3.3, 0.7, 0.25, 1.45], [3.3, 0.7, 0.25, 1.45], [0, -3.6, 3.2, 0.25]],
-  garage: [[-4, -1, 0.8, 0.5], [4.3, -1.7, 0.35, 1.1], [-1.5, 1.6, 0.8, 0.35], [-3.1, 2.2, 0.35, 0.25]], hospital: [[-4.45, 0.8, 0.3, 0.95], [4.45, 0.8, 0.3, 0.95], [-3.4, -2.3, 0.4, 1]], dealership: [[-3.7, 0.4, 0.6, 0.35], [0, 1.2, 1, 2.1]],
+  garage: [[-4, -1, 0.8, 0.5], [4.3, -1.7, 0.35, 1.1], [-1.5, 1.6, 0.8, 0.35], [-3.1, 2.2, 0.35, 0.25]], hospital: [[-4.45, 0.8, 0.3, 0.95], [4.45, 0.8, 0.3, 0.95], [-3.4, -2.3, 0.4, 1]], dealership: [[-3.7, 0.4, 0.6, 0.35], [0, 1.2, 1, 2.1]], food: [[-4.55, 0.2, 0.3, 2.1], [4.5, -0.9, 0.36, 0.8], [4.4, 1.5, 0.42, 0.9], [0, -3.62, 3.6, 0.24]],
 };
 
 function keeperLook(site: ShopSite): Appearance { const r = (k: number) => Math.floor(((site.keeper.seed * 9301 + k * 49297) % 233280) / 233280 * 6); return { ...DEFAULT_APPEARANCE, body: site.keeper.body, skin: 1 + (r(1) % 4), hair: r(2) % 6, hairColor: r(3) % 3, top: r(4) % 5, bottom: r(5) % 6, shoes: r(6) % 4, accessory: 0 }; }
 
 function Shop({ site, index }: { site: ShopSite; index: number }) {
-  const g = useMemo(() => ({ shell: built(k => shopShell(k, site, index)), glass: site.type === "garage" ? null : built(k => shopGlass(k, site)), inside: built(k => shopInside(k, site)) }), [site, index]); fanShape ??= built(shopFan);
-  useEffect(() => () => { g.shell.dispose(); g.glass?.dispose(); g.inside.dispose(); }, [g]);
+  const g = useMemo(() => shopParts(site, index), [site, index]); fanShape ??= built(shopFan);
   const lamp = useLamp(() => { const [x, z] = shopLocalToWorld(site, 0, 0.4); return { x, y: H - 0.7, z, color: "#fff0d8", power: 0, reach: 12 }; }, [site]);
   const doorL = useRef<THREE.Group>(null), doorR = useRef<THREE.Group>(null), keeper = useRef<THREE.Group>(null), inside = useRef<THREE.Group>(null), panes = useRef<THREE.Group>(null), fans = useRef<THREE.Group>(null), open = useRef(0), garage = site.type === "garage", half = (W - DOOR) / 2;
   useFrame((_, dt) => {
-    const dx = playerPos.x - site.p[0], dz = playerPos.z - site.p[1], far = Math.hypot(dx, dz), seen = far < 34; lamp.power = far < 30 ? 62 - nightFactor() * 36 : 0; if (inside.current && inside.current.visible !== seen) inside.current.visible = seen; if (panes.current) panes.current.visible = far < 90; if (!seen) return;
+    const dx = playerPos.x - site.p[0], dz = playerPos.z - site.p[1], far = Math.hypot(dx, dz), seen = far < 34; lamp.power = far < 30 ? 32 - nightFactor() * 18 : 0; if (inside.current && inside.current.visible !== seen) inside.current.visible = seen; if (panes.current) panes.current.visible = far < 90; if (!seen) return;
     const c = Math.cos(site.yaw), n = Math.sin(site.yaw), lx = dx * c - dz * n, lz = dx * n + dz * c, near = Math.abs(lx) < W / 2 + 2 && lz > -D / 2 && lz < D / 2 + 4.5; // player in the shop's own frame
     open.current += ((near ? 1 : 0) - open.current) * (1 - Math.exp(-dt * 6)); if (doorL.current) doorL.current.position.x = -DOOR / 4 - (open.current * DOOR) / 2; if (doorR.current) doorR.current.position.x = DOOR / 4 + (open.current * DOOR) / 2;
     if (keeper.current) { const want = Math.abs(lx) < W / 2 && lz > -D / 2 && lz < D / 2 + 3 ? Math.atan2(lx, lz + 2.4) : 0; keeper.current.rotation.y += (want - keeper.current.rotation.y) * (1 - Math.exp(-dt * 4)); } if (fans.current) for (const f of fans.current.children) f.rotation.y -= dt * 7;

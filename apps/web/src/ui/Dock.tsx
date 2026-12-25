@@ -10,6 +10,10 @@ import { camYaw } from "../game/input";
 import { playerPos, playerYaw } from "../game/refs";
 import { runtime } from "../game/playerStatus";
 import { enemies } from "../game/combatRuntime";
+import { law } from "../game/law";
+import { SEARCH } from "../game/wanted";
+import { RACES } from "../game/jobRules";
+import { BUSINESSES } from "../game/business";
 import { fuelTelemetry } from "../game/fuelRuntime";
 import { drawPlan, drawPoi, drawRoute, minimapRotation, planReach, usePois } from "./MapUI";
 import { weaponIcon } from "./modelIcon";
@@ -25,10 +29,13 @@ export function Radar() {
       raf = requestAnimationFrame(draw); if (now - last < 24) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; const s = useStore.getState(), S = c.width, H = S / 2, wide = s.inVehicle ? 165 : 88; zoom += (wide - zoom) * Math.min(1, dt * 2.5); const k = (H - 9) / zoom;
       const px = playerPos.x, pz = playerPos.z, turn = minimapRotation(camYaw.v + Math.PI), v = drawPlan.version(); if (!at || at.v !== v || Math.hypot(px - at.x, pz - at.z) > 90) { at = { x: px, z: pz, v }; drawPlan(plan, px, pz); }
       x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, S, S); x.save(); x.beginPath(); x.arc(H, H, H - 7, 0, TAU); x.clip(); x.fillStyle = "rgba(20,24,23,.82)"; x.fillRect(0, 0, S, S); x.translate(H, H); x.rotate(turn); const f = (k * planReach * 2) / plan.width; x.save(); x.translate((at.x - px) * k, (at.z - pz) * k); x.scale(f, f); x.drawImage(plan, -plan.width / 2, -plan.height / 2); x.restore();
-      x.save(); x.translate(-px * k, -pz * k); if (s.route) drawRoute(x, s.route.pts, k, 7); x.restore();
+      x.save(); x.translate(-px * k, -pz * k); if (s.route) drawRoute(x, s.route.pts, k, 7);
+      if (law.w.stars && !law.w.seen) { const r = SEARCH[law.w.stars] * k, a = 0.16 + 0.08 * Math.sin(now / 220); x.fillStyle = `rgba(70,120,255,${a})`; x.strokeStyle = "rgba(120,165,255,.75)"; x.lineWidth = 2; x.beginPath(); x.arc(law.w.x * k, law.w.z * k, r, 0, TAU); x.fill(); x.stroke(); } x.restore();
       const rim = zoom * 0.9, dot = (p: { x: number; z: number }, f2: (X: number, Y: number) => void, hold: boolean) => { let dx = p.x - px, dz = p.z - pz; const d = Math.hypot(dx, dz); if (d > rim) { if (!hold) return; dx *= rim / d; dz *= rim / d; } x.save(); x.translate(dx * k, dz * k); x.rotate(-turn); f2(0, 0); x.restore(); };
       for (const p of list.current) if (p.kind !== "locked" && p.kind !== "done" && p.kind !== "landmark") dot({ x: p.p[0], z: p.p[1] }, () => drawPoi(x, p.kind, 0, 0, p.kind === "objective" ? 13 : 10), p.kind === "objective" || p.kind === "main" || Math.hypot(p.p[0] - px, p.p[1] - pz) < zoom * 1.6);
-      if (s.waypoint) dot({ x: s.waypoint.p[0], z: s.waypoint.p[1] }, () => drawPoi(x, "objective", 0, 0, 12), true); for (const e of enemies.values()) if (!e.knockedAt) dot(e.pos, () => { x.fillStyle = "#e23a2e"; x.strokeStyle = "rgba(0,0,0,.6)"; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 7, 0, TAU); x.fill(); x.stroke(); }, true); x.restore();
+      if (s.waypoint) dot({ x: s.waypoint.p[0], z: s.waypoint.p[1] }, () => drawPoi(x, "objective", 0, 0, 12), true); for (const e of enemies.values()) if (!e.knockedAt) dot(e.pos, () => { x.fillStyle = "#e23a2e"; x.strokeStyle = "rgba(0,0,0,.6)"; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 7, 0, TAU); x.fill(); x.stroke(); }, true);
+      if (law.w.stars) { const red = Math.floor(now / 230) % 2 === 0; for (const e of law.eyes.values()) if (!e.down) dot(e, () => { x.fillStyle = red ? "#ff3b2e" : "#3f7bff"; x.strokeStyle = "rgba(0,0,0,.7)"; x.lineWidth = 2; x.beginPath(); if (e.air) { x.moveTo(-9, 0); x.lineTo(9, 0); x.moveTo(0, -9); x.lineTo(0, 9); x.strokeStyle = x.fillStyle as string; x.lineWidth = 3.4; x.stroke(); } else { x.arc(0, 0, 6.5, 0, TAU); x.fill(); x.stroke(); } }, true); }
+      if (!s.mission) { for (const r of RACES) dot({ x: r.start[0], z: r.start[1] }, () => { x.fillStyle = "#fff"; x.fillRect(-7, -7, 14, 14); x.fillStyle = "#111"; x.fillRect(-7, -7, 7, 7); x.fillRect(0, 0, 7, 7); }, false); for (const b of BUSINESSES) dot({ x: b.p[0], z: b.p[1] }, () => { x.fillStyle = b.id in s.game.biz ? "#7fdc8f" : "#e8c15a"; x.strokeStyle = "rgba(0,0,0,.7)"; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 7.5, 0, TAU); x.fill(); x.stroke(); x.fillStyle = "#1a1204"; x.font = "800 11px system-ui,sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("₹", 0, 0.5); }, false); } x.restore();
       // herself, and the ground the camera sees
       x.save(); x.translate(H, H); const cone = x.createRadialGradient(0, 0, 4, 0, 0, 62); cone.addColorStop(0, "rgba(255,244,214,.34)"); cone.addColorStop(1, "rgba(255,244,214,0)"); x.fillStyle = cone; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 62, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55); x.fill(); x.rotate(turn + Math.PI - playerYaw.v); x.fillStyle = "#fff8e6"; x.strokeStyle = "rgba(0,0,0,.75)"; x.lineWidth = 3; x.beginPath(); x.moveTo(0, -14); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.stroke(); x.fill(); x.restore();
       // rim: a dark band with a brass edge, ticks, and the four winds
@@ -61,7 +68,7 @@ function Cores() {
 }
 /** The weapon in hand, drawn from its own model, with rounds left and rounds carried. */
 export function InHand({ onOpen }: { onOpen?: () => void }) {
-  const id = useStore(s => s.game.equipped), clip = useStore(s => (id ? s.game.clip[id] : undefined)), items = useStore(s => s.game.items), driving = useStore(s => !!s.inVehicle), en = useStore(s => s.settings.lang === "english"); if (driving) return null; const it = id ? item(id) : undefined, ammo = it?.weapon?.ammo;
+  const id = useStore(s => s.game.equipped), clip = useStore(s => (id ? s.game.clip[id] : undefined)), items = useStore(s => s.game.items), driving = useStore(s => !!s.inVehicle), en = useStore(s => s.settings.lang === "english"); const it = id ? item(id) : undefined, ammo = it?.weapon?.ammo; if (driving && !it?.weapon?.drive) return null;
   return <button type="button" className="h-hand" onClick={onOpen} tabIndex={-1} aria-label={it ? (en ? it.name : it.nameHi) : en ? "Unarmed" : "खाली हाथ"}>{it && id ? <Pic src={weaponIcon(id)} /> : <svg viewBox="0 0 48 40" aria-hidden><path d="M13 15q0-5 4-5 3 0 3.500 3 .5-5 4.500-5 4 0 4.500 5 1-3 4-3 4 0 4 5v3q3-1 4 2 0 9-6 14-4 3-10 3-9 0-13-8-2-4-1-9 0-3 1.500-5Z" fill="#f6ecd5" fillOpacity=".85" /><path d="M20.500 14v7M29.500 14v7M37 17v4" stroke="#1a1e1d" strokeWidth="1.600" /></svg>}{it?.weapon?.clip ? <span><b>{clip ?? 0}</b><small>{ammo ? items[ammo] ?? 0 : 0}</small></span> : null}</button>;
 }
 const clock = (t: number) => { const h = Math.floor(t * 24), m = Math.floor((t * 24 - h) * 60); return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`; };

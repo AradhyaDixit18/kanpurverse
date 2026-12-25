@@ -10,7 +10,7 @@ import { halfClips, humanClips } from "./motionClips";
 import { bandGeometry, bottomGeometry, cloth, shoeGeometry, topGeometry } from "./proceduralClothes";
 import { haste } from "./engineLoader";
 import { rehearsePerson } from "./HumanAvatar";
-import { COMPANY, npcLook, passers, stallLook, stranger, STRANGERS } from "./cast";
+import { COMPANY, elder, npcLook, passers, POLICE, SQUAD, stallLook, stranger, STRANGERS } from "./cast";
 import { graphicsNow } from "../state/store";
 import { RIDER_DETAIL } from "./riders";
 import { carGeometry, DESIGNS } from "./carBody";
@@ -18,7 +18,13 @@ import { kitGeometry, wheelLayout, wheelMesh } from "./vehicleKit";
 import { plainly } from "./vehicleModels";
 import { YARD } from "./yardModels";
 import { yardGrades } from "./Yards";
-import { NPCS, VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
+import { fanGeometry } from "./vehicleKit";
+import { WEAPON_IDS, weaponGeometry } from "./weaponModels";
+import { RECIPES, sound } from "../audio/bank";
+import { shopKinds, shopParts } from "./Shops";
+import { homeFan, homeModel } from "./Homes";
+import { plainOf } from "./Standing";
+import { HOMES, NPCS, VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
 
 /** Bodies, hair and clothes at one fineness, for the many who wear them. */
 const folk = (d: number) => [
@@ -39,10 +45,12 @@ export const stepsFor = ({ herself, figures }: { herself: number; figures: numbe
   // every vehicle, near and far
   ...(Object.keys(VEHICLE_SPECS) as VehicleKind[]).flatMap(k => [() => (DESIGNS[k] ? kitGeometry(k) : plainly(kitGeometry(k))), () => { for (const w of wheelLayout(k)) plainly(wheelMesh(VEHICLE_SPECS[k].wheelR, w.width, w.style)); }, ...(DESIGNS[k] ? [() => carGeometry(k), () => carGeometry(k, 0.1)] : [])]),
   ...(["plain", "check", "stripe", "print", "denim", "silk", "leather", "knit"] as const).map(w => () => cloth(0xffffff, w)),
-  ...Object.keys(YARD).map(n => () => yardGrades(n)),
+  ...Object.keys(YARD).map(n => () => yardGrades(n)), () => fanGeometry(), ...WEAPON_IDS.map(w => () => weaponGeometry(w)), ...Object.keys(RECIPES).map(n => () => sound(n)),
+  // shops and houses, near and far
+  ...shopKinds.map(([s, i]) => () => plainOf(shopParts(s, i).shell)), ...[0, 1, 2, 3].flatMap(i => [() => plainOf(homeModel("shell", i)), () => homeModel("inside", i), () => homeModel("door", i)]), () => homeFan(),
 ];
 /** Everyone who can turn up in the street, dressed in advance. */
-const cast = () => [...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...STRANGERS.map(stranger), ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit));
+const cast = () => [...HOMES.flatMap(h => (h.host ? [elder(h.host.seed, h.host.body === "f")] : [])), ...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...STRANGERS.map(stranger), ...POLICE, ...SQUAD, ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit));
 let ready: Promise<void> | null = null;
 /** Run every step once, reporting 0..1. Later calls share the same promise. */
 export function prepareWorld(report: (fraction: number) => void = () => undefined): Promise<void> {

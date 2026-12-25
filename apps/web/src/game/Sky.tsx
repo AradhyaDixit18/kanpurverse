@@ -12,6 +12,9 @@ import { stepWeather, applyWetness } from "./weather";
 import { playerPos } from "./refs";
 import { exposureFor, HAZE, LiveAir, skyAt, skyLight, sunAt, SKY_GLSL } from "./atmosphere";
 import { film, liveSky, SkyCapture, sunNow } from "./skyTexture";
+import { WideOnly } from "./sunShadow";
+import { city } from "./tileYard";
+import { indoors } from "./homeLife";
 
 const vertex = "varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = gl_Position.w * 0.999999; }";
 const fragment = `varying vec3 vWorld; uniform vec3 uSunColour, uMoonDir; uniform vec2 uCloud; uniform float uCover, uDark, uOver; ${SKY_GLSL}
@@ -36,7 +39,7 @@ const fragment = `varying vec3 vWorld; uniform vec3 uSunColour, uMoonDir; unifor
 const smooth = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
 export function Sky() {
-  const sun = useRef<THREE.DirectionalLight>(null), hemi = useRef<THREE.HemisphereLight>(null), fog = useRef<THREE.Fog>(null), dome = useRef<THREE.Mesh>(null), g = useGraphics(), gl = useThree(s => s.gl), scene = useThree(s => s.scene);
+  const sun = useRef<THREE.DirectionalLight>(null), wide = useRef<THREE.DirectionalLight>(null), wideAim = useMemo(() => new THREE.Object3D(), []), last = useRef({ x: 1e9, z: 0, dir: new THREE.Vector3(), version: -1, at: 0, due: 0 }), roof = useRef(0), hemi = useRef<THREE.HemisphereLight>(null), fog = useRef<THREE.Fog>(null), dome = useRef<THREE.Mesh>(null), g = useGraphics(), gl = useThree(s => s.gl), scene = useThree(s => s.scene);
   const aim = useMemo(() => new THREE.Object3D(), []), live = useMemo(() => new LiveAir(), []), look = useMemo(() => new THREE.Vector3(), []), dir = useMemo(() => new THREE.Vector3(), []), centre = useMemo(() => new THREE.Vector3(), []);
   const uniforms = useMemo(() => ({ ...liveSky.uniforms, uSunColour: sunNow, uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uCloud: { value: new THREE.Vector2(3.1, 7.7) }, uCover: { value: 0.5 }, uDark: { value: 0 }, uOver: { value: 0 } }), []);
   const shot = useMemo(() => (g.ibl ? new SkyCapture(gl, liveSky) : null), [gl, g.ibl]), taken = useRef({ sun: new THREE.Vector3(9, 9, 9), grey: -1, night: -1 });
@@ -48,8 +51,12 @@ export function Sky() {
     // the sun, or after it has gone the moon, casts the shadows
     const bright = Math.max(c[0], c[1], c[2]) * w.sun, moonlight = 0.27 * night * smooth(0, 0.25, moon[1]) * (1 - w.cloud * 0.75), byMoon = moonlight > bright, L = sun.current; dir.set(...(byMoon ? moon : s)); if (byMoon) dir.y = Math.max(dir.y, 0.4); dir.y = Math.max(dir.y, 0.035); dir.normalize(); camera.getWorldDirection(look); const flat = Math.hypot(look.x, look.z) || 1, ahead = g.shadowExtent * 0.42;
     if (L) { centre.set(playerPos.x + (look.x / flat) * ahead, 0, playerPos.z + (look.z / flat) * ahead); const p = snapToShadowTexels(centre, dir, (2 * g.shadowExtent) / Math.max(512, g.shadowMap)); L.position.set(p.x + dir.x * 200, p.y + dir.y * 200, p.z + dir.z * 200); aim.position.copy(p); L.target = aim; if (byMoon) { L.intensity = moonlight; L.color.setRGB(0.62, 0.74, 1); } else { L.intensity = bright; const m = Math.max(1e-4, c[0], c[1], c[2]); L.color.setRGB(c[0] / m, c[1] / m, c[2] / m); } }
+    // the far map: drawn again when she has moved on, the sun has, or more of the city has gone up
+    const F = wide.current; if (F && g.farShadow) { const q = last.current, now = performance.now(), v = city.yard?.version ?? 0; if (!(F.shadow as unknown as { _frustum: unknown })._frustum || !((F.shadow as unknown as { _frustum: unknown })._frustum instanceof WideOnly)) { (F.shadow as unknown as { _frustum: THREE.Frustum })._frustum = new WideOnly(); F.shadow.autoUpdate = false; q.at = 0; } if (v !== q.version) { q.version = v; q.due = now + 700; } const x = playerPos.x + (look.x / flat) * g.farShadow * 0.34, z = playerPos.z + (look.z / flat) * g.farShadow * 0.34; if (now - q.at > 850 && (Math.hypot(x - q.x, z - q.z) > g.farShadow * 0.2 || q.dir.distanceTo(dir) > 0.012 || (q.due && now > q.due))) { Object.assign(q, { x, z, at: now, due: 0 }); q.dir.copy(dir); centre.set(x, 0, z); const p = snapToShadowTexels(centre, dir, (2 * g.farShadow) / g.farMap); F.position.set(p.x + dir.x * 420, p.y + dir.y * 420, p.z + dir.z * 420); wideAim.position.copy(p); wideAim.updateMatrixWorld(); F.target = wideAim; F.shadow.needsUpdate = true; } }
+    // under a roof less of the sky gets in
+    roof.current += ((indoors.home || indoors.shop ? 1 : 0) - roof.current) * Math.min(1, dt * 2.4);
     const glow = night * 0.03 + moonlight * 0.6, want = exposureFor(air, glow) * (1 + 0.5 * w.grey * (1 - night)); film.exposure.value += (want - film.exposure.value) * Math.min(1, dt * 1.6); film.range.value = g.viewDistance * w.fogFar; gl.toneMappingExposure = film.exposure.value;
-    if (shot && fresh) { const k = taken.current; if (k.sun.distanceTo(u.uSunDir.value) > 0.035 || Math.abs(k.grey - w.grey) > 0.1 || Math.abs(k.night - night) > 0.08) { k.sun.copy(u.uSunDir.value); k.grey = w.grey; k.night = night; scene.environment = shot.take(air, night); } } scene.environmentIntensity = 0.88 * w.ambient * (1 + night); // eyes get used to the dark: streets between two lamps stay readable
+    if (shot && fresh) { const k = taken.current; if (k.sun.distanceTo(u.uSunDir.value) > 0.035 || Math.abs(k.grey - w.grey) > 0.1 || Math.abs(k.night - night) > 0.08) { k.sun.copy(u.uSunDir.value); k.grey = w.grey; k.night = night; scene.environment = shot.take(air, night); } } scene.environmentIntensity = 0.88 * w.ambient * (1 + night) * (1 - 0.5 * roof.current); // eyes get used to the dark: streets between two lamps stay readable
     if (hemi.current) { const e = skyLight(air), h = hemi.current, lit = Math.max(0, s[1]); h.intensity = shot ? 0 : 1; if (!shot) { h.color.setRGB(e[0] + 0.03 * night, e[1] + 0.03 * night, e[2] + 0.045 * night); h.groundColor.setRGB(0.24 * (e[0] + c[0] * lit) + 0.012, 0.21 * (e[1] + c[1] * lit) + 0.011, 0.17 * (e[2] + c[2] * lit) + 0.01); } }
     if (fog.current) { const q = skyAt(air, [look.x / flat, 0.03, look.z / flat]); fog.current.color.setRGB(q[0] + 0.025 * night, q[1] + 0.019 * night, q[2] + 0.017 * night); fog.current.near = g.fogNear * w.fogNear; fog.current.far = g.viewDistance * w.fogFar; }
     if (dome.current) dome.current.position.copy(camera.position);
@@ -59,8 +66,9 @@ export function Sky() {
     {!g.post && <fog ref={fog} attach="fog" args={["#b6c8ca", g.fogNear, g.viewDistance]} />}
     <mesh ref={dome} frustumCulled={false}><sphereGeometry args={[100, 48, 24]} /><shaderMaterial uniforms={uniforms} vertexShader={vertex} fragmentShader={fragment} side={THREE.BackSide} depthWrite={false} fog={false} /></mesh>
     <hemisphereLight ref={hemi} args={["#bcd8ff", "#7a6a4a", 0]} />
-    <directionalLight ref={sun} key={`sun:${g.shadowMap}:${g.shadowExtent}`} castShadow={g.shadows !== "off"} intensity={2} shadow-mapSize={[Math.max(512, g.shadowMap), Math.max(512, g.shadowMap)]} shadow-camera-left={-g.shadowExtent} shadow-camera-right={g.shadowExtent} shadow-camera-top={g.shadowExtent} shadow-camera-bottom={-g.shadowExtent} shadow-radius={2.4} shadow-camera-far={460} shadow-bias={-0.0003} shadow-normalBias={0.045} />
-    <primitive object={aim} />
+    <directionalLight ref={sun} key={`sun:${g.shadowMap}:${g.shadowExtent}`} castShadow={g.shadows !== "off"} intensity={2} shadow-mapSize={[Math.max(512, g.shadowMap), Math.max(512, g.shadowMap)]} shadow-camera-left={-g.shadowExtent} shadow-camera-right={g.shadowExtent} shadow-camera-top={g.shadowExtent} shadow-camera-bottom={-g.shadowExtent} shadow-radius={(2 * g.shadowExtent) / Math.max(512, g.shadowMap)} shadow-camera-far={460} shadow-bias={-0.0003} shadow-normalBias={0.045} />
+    {g.farShadow > 0 && <directionalLight ref={wide} key={`wide:${g.farMap}:${g.farShadow}`} castShadow color="#000000" intensity={0} shadow-mapSize={[g.farMap, g.farMap]} shadow-camera-left={-g.farShadow} shadow-camera-right={g.farShadow} shadow-camera-top={g.farShadow} shadow-camera-bottom={-g.farShadow} shadow-camera-far={1000} shadow-bias={-0.0006} shadow-normalBias={0.32} />}
+    <primitive object={aim} /><primitive object={wideAim} />
   </>;
 }
 

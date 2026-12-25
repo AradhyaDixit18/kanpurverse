@@ -6,6 +6,8 @@ import { net } from "../net/client";
 import { leaveToMenu } from "../state/restart";
 import { readSoloSave } from "../state/soloSave";
 import { unlockAudio, sfx } from "../audio/sfx";
+import { faders } from "../audio/bus";
+import { conduct } from "../audio/radio";
 import { SettingsPanel } from "./Settings";
 import { ControlsGuide } from "./Controls";
 import dynamic from "next/dynamic";
@@ -16,8 +18,9 @@ import { LoadingTrain } from "./LoadingTrain";
 import { CREDITS, STORY_CHAPTERS, VEHICLE_SPECS, VEHICLE_INFO, VEHICLE_PRICES, type VehicleKind } from "@kanpurverse/shared";
 import { loadGeo } from "../game/roads";
 import { WorldMap } from "./MapUI";
+import { savedFacts, SavesPanel, StatsPanel, TrophyPanel } from "./Extras";
 const MenuScene = dynamic(() => import("./MenuScene"), { ssr: false, loading: () => null });
-type View = "main" | "settings" | "character" | "howto" | "story" | "vehicles" | "credits" | "map";
+type View = "main" | "saves" | "trophies" | "settings" | "character" | "howto" | "story" | "vehicles" | "credits" | "map";
 function StoryList() { const lang = useStore(s => s.settings.lang); const done = readSoloSave()?.profile.missionsCompleted ?? []; const en = lang === "english";
   return <ol className="story-list">{STORY_CHAPTERS.map(c => { const ok = done.includes(c.missionId); const next = !ok && (c.n === 1 || done.includes(STORY_CHAPTERS[c.n - 2].missionId)); return <li key={c.n} className={ok ? "done" : next ? "next" : "locked"}><b>{c.n}. {en ? c.title : c.titleHi}</b><small>{ok ? (en ? "complete" : "पूरा") : next ? (en ? "next up" : "अगला") : (en ? "locked" : "बंद")}</small></li>; })}</ol>; }
 function VehicleList() { const en = useStore(s => s.settings.lang === "english");
@@ -52,11 +55,14 @@ function MenuPages({ view, setView }: { view: View; setView: (v: View) => void }
   const play = () => { preloadGameEngine(); unlockAudio(); sfx.ui(); if (!s.name) return setView("character"); withStill(() => { s.set({ screen: "loading", errorText: undefined, loadStage: "engine" }); net.connect(); }); };
   const list: Entry[] = [
     { k: "play", label: t(saved ? "Continue" : "Start the story", saved ? "कहानी जारी रखो" : "कहानी शुरू करो"), hint: t(saved ? "from where you stopped, saved on this device" : "Kanupriya comes home to Kanpur", saved ? "जहाँ छोड़ा था वहीं से, इसी डिवाइस पर सेव" : "कनुप्रिया कानपुर लौट रही है") },
-    ...(saved ? [{ k: "new" as const, label: t("New game", "नई शुरुआत"), hint: t("your last save is kept as a backup", "पिछला सेव बैकअप में रहेगा") }] : []),
+    ...(saved ? [{ k: "new" as const, label: t("New game", "नई शुरुआत"), hint: t("your last save is kept as a backup", "पिछला सेव बैकअप में रहेगा") }] : []), { k: "saves", label: t("Saved games", "सेव गेम"), hint: t("three places to keep a story, in this browser", "इसी ब्राउज़र में तीन कहानियाँ रखो") }, { k: "trophies", label: t("Achievements", "उपलब्धियाँ"), hint: t("what you have done in the city so far", "शहर में अब तक क्या-क्या किया") },
     { k: "story", label: t("Story", "कहानी"), hint: t("eight chapters and your progress", "आठ अध्याय और आपकी प्रगति") }, { k: "map", label: t("Map", "नक्शा"), hint: t("the whole city, its shops and missions", "पूरा शहर, दुकानें और मिशन") },
     { k: "vehicles", label: t("Vehicles", "गाड़ियाँ"), hint: t(`${Object.keys(VEHICLE_SPECS).length} to drive, ride and row`, `${Object.keys(VEHICLE_SPECS).length} तरह की, नाव समेत`) }, { k: "character", label: t("Character", "किरदार"), hint: t("who you play, looks and clothes", "कौन खेलोगे, रूप और कपड़े") },
     { k: "settings", label: t("Settings", "सेटिंग्स"), hint: t("language, sound, graphics", "भाषा, आवाज़, ग्राफ़िक्स") }, { k: "howto", label: t("Controls", "कंट्रोल"), hint: t("keyboard, mouse and touch", "कीबोर्ड, माउस और टच") }, { k: "credits", label: t("Credits", "क्रेडिट्स"), hint: t("who made it, and the maps it stands on", "किसने बनाया, और नक्शे कहाँ से हैं") },
   ];
+  useEffect(() => { // an evening raga while the menu is up, from the first click on
+    const wake = () => unlockAudio(), on = setInterval(() => { faders(); conduct({ menu: true, riding: false, stars: 0, near: 99, quiet: false }); }, 350); window.addEventListener("pointerdown", wake, { once: true }); window.addEventListener("keydown", wake, { once: true }); return () => { clearInterval(on); window.removeEventListener("pointerdown", wake); window.removeEventListener("keydown", wake); };
+  }, []);
   const go = (k: Entry["k"]) => { sfx.ui(); if (k === "play") play(); else if (k === "new") { preloadGameEngine(); withStill(() => net.newGame()); } else setView(k); };
   useEffect(() => { // arrow keys walk the list, Escape comes back to it
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && view !== "main") { sfx.back(); setView("main"); return; } if (view !== "main" || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return; e.preventDefault(); const b = nav.current?.querySelectorAll("button"); if (!b?.length) return; const n = (sel + (e.key === "ArrowDown" ? 1 : b.length - 1)) % b.length; setSel(n); b[n].focus(); };
@@ -68,6 +74,8 @@ function MenuPages({ view, setView }: { view: View; setView: (v: View) => void }
     <div className="m3-side"><Title />
       {view === "main" && <nav className="m3-nav" ref={nav}>{list.map((e, i) => <button key={e.k} className={"m3-item" + (i === sel ? " sel" : "")} onPointerEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => go(e.k)}><span>{e.label}</span><small>{e.hint}</small></button>)}</nav>}
       {view === "story" && <div className="m3-panel"><h2>{t("Story", "कहानी")}</h2><StoryList />{back}</div>}
+      {view === "saves" && <div className="m3-panel"><SavesPanel onPlay={(_, fresh) => { preloadGameEngine(); unlockAudio(); sfx.ui(); if (fresh) withStill(() => { s.set({ screen: "loading", errorText: undefined, loadStage: "engine" }); net.newGame(); }); else play(); }} />{back}</div>}
+      {view === "trophies" && <div className="m3-panel wide"><div className="x-two"><TrophyPanel facts={savedFacts()} /><StatsPanel facts={savedFacts()} /></div>{back}</div>}
       {view === "vehicles" && <div className="m3-panel"><h2>{t("Vehicles", "गाड़ियाँ")}</h2><VehicleList />{back}</div>}
       {view === "credits" && <div className="m3-panel"><h2>{t("Credits", "क्रेडिट्स")}</h2>{CREDITS.map(([a, b]) => <p key={a}><small className="muted">{a}</small><br /><b>{b}</b></p>)}
         <p>{t("Kanpur Chronicles is made by Velto Studios, a digital product studio from Kanpur.", "कानपुर क्रॉनिकल्स को कानपुर के डिजिटल प्रोडक्ट स्टूडियो, वेल्टो स्टूडियोज़ ने बनाया है।")}</p><p className="muted small">{t("Streets, rails and building outlines come from open maps. The landmarks are drawn from them in code; the shops, boards and people are invented. Nothing here costs real money and nothing is tracked.", "सड़कें, रेल और इमारतों की रूपरेखा खुले नक्शों से हैं। मशहूर जगहें उन्हीं पर कोड से बनी हैं; दुकानें, बोर्ड और लोग काल्पनिक हैं। यहाँ असली पैसा नहीं लगता और कोई ट्रैकिंग नहीं।")}</p><p className="muted small">three.js · React Three Fiber · Rapier · Next.js · @velto_studios</p>{back}</div>}

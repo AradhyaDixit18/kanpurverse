@@ -3,17 +3,20 @@
  * Navigation UI: points of interest from real world coordinates, the rotating minimap with the GPS route, turn-by-turn
  * guidance, and a full-screen map with pan, zoom, selection and "set route".
  */
+import { BUSINESSES } from "../game/business";
+import { RACES } from "../game/jobRules";
+import { CIVIC } from "../game/civicSites";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SETS, LANDMARKS, MISSIONS, SHOPS, chapterFor, storyUnlocked, sideMissionsOpen, type MissionDef } from "@kanpurverse/shared";
+import { HOMES, SETS, LANDMARKS, MISSIONS, SHOPS, chapterFor, storyUnlocked, sideMissionsOpen, type MissionDef } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { getRoads, roadsNear, getGeo, drawableWater, roadsVersion, type Seg } from "../game/roads";
 import { playerPos, playerYaw } from "../game/refs";
 import { guidance } from "../game/gps";
 
-export type PoiKind = "main" | "side" | "locked" | "done" | "weapons" | "clothing" | "garage" | "hospital" | "dealership" | "landmark" | "ghat" | "vehicle" | "safe" | "objective";
+export type PoiKind = "main" | "side" | "locked" | "done" | "weapons" | "clothing" | "food" | "home" | "biz" | "race" | "school" | "ward" | "police" | "worship" | "garage" | "hospital" | "dealership" | "landmark" | "ghat" | "vehicle" | "safe" | "objective";
 export interface Poi { id: string; kind: PoiKind; p: [number, number]; hi: string; en: string; descHi?: string; desc?: string; mission?: MissionDef }
-const COLOR: Record<PoiKind, string> = { main: "#ffc83d", side: "#4fa3ff", locked: "#6b6f78", done: "#5fc27a", weapons: "#e5483a", clothing: "#c46bff", garage: "#ff9a3c", hospital: "#ffffff", dealership: "#3dd6c4", landmark: "#d9c9a8", ghat: "#6fc3ff", vehicle: "#9ad0ff", safe: "#8be38b", objective: "#ffc83d" };
-const GLYPH: Partial<Record<PoiKind, string>> = { main: "★", side: "◆", locked: "🔒", done: "✓", weapons: "⚔", clothing: "👗", garage: "🔧", hospital: "✚", dealership: "🚗", ghat: "≈", vehicle: "▣", safe: "⌂", objective: "◎" };
+const COLOR: Record<PoiKind, string> = { main: "#ffc83d", side: "#4fa3ff", locked: "#6b6f78", done: "#5fc27a", weapons: "#e5483a", clothing: "#c46bff", food: "#ffb347", home: "#8be38b", biz: "#ffd23f", race: "#ffffff", school: "#e0a24a", ward: "#dfe8ea", police: "#5a86ff", worship: "#ff9a5a", garage: "#ff9a3c", hospital: "#ffffff", dealership: "#3dd6c4", landmark: "#d9c9a8", ghat: "#6fc3ff", vehicle: "#9ad0ff", safe: "#8be38b", objective: "#ffc83d" };
+const GLYPH: Partial<Record<PoiKind, string>> = { main: "★", side: "◆", locked: "🔒", done: "✓", weapons: "⚔", clothing: "👗", food: "☕", home: "⌂", biz: "₹", race: "⚑", school: "✎", ward: "✚", police: "★", worship: "ॐ", garage: "🔧", hospital: "✚", dealership: "🚗", ghat: "≈", vehicle: "▣", safe: "⌂", objective: "◎" };
 
 export function usePois(): Poi[] {
   const done = useStore(s => s.profile?.missionsCompleted); const vehicles = useStore(s => s.vehicles); const mission = useStore(s => s.mission); const bought = useStore(s => s.game.boughtVehicles);
@@ -21,8 +24,12 @@ export function usePois(): Poi[] {
     const d = done ?? []; const out: Poi[] = [];
     for (const m of MISSIONS) { const ch = chapterFor(m.id); const open = ch ? storyUnlocked(m.id, d) : sideMissionsOpen(d); const kind: PoiKind = d.includes(m.id) ? "done" : !open ? "locked" : ch ? "main" : "side";
       out.push({ id: "m:" + m.id, kind, p: m.start, hi: m.nameHi, en: m.name, descHi: m.descHi, desc: m.desc, mission: m }); }
-    for (const s of SHOPS) out.push({ id: "s:" + s.id, kind: s.type === "hospital" ? "hospital" : s.type === "garage" ? "garage" : s.type === "dealership" ? "dealership" : s.type === "clothing" ? "clothing" : "weapons", p: s.p, hi: s.nameHi, en: s.name });
+    for (const s of SHOPS) out.push({ id: "s:" + s.id, kind: s.type === "hospital" ? "hospital" : s.type === "garage" ? "garage" : s.type === "dealership" ? "dealership" : s.type === "clothing" ? "clothing" : s.type === "food" ? "food" : "weapons", p: s.p, hi: s.nameHi, en: s.name });
     for (const l of LANDMARKS) if (l.kind !== "cafe" && l.kind !== "viewpoint") out.push({ id: "l:" + l.id, kind: l.kind === "ghat" ? "ghat" : "landmark", p: l.p, hi: l.nameHi, en: l.name, descHi: l.blurbHi, desc: l.blurb });
+    for (const c of CIVIC) out.push({ id: "c:" + c.id, kind: c.kind === "hospital" || c.kind === "clinic" ? "ward" : c.kind === "thana" ? "police" : c.kind === "school" || c.kind === "college" ? "school" : c.kind === "cinema" || c.kind === "bus" ? "landmark" : "worship", p: c.p, hi: c.name[0], en: c.name[1] });
+    for (const h of HOMES) out.push({ id: "h:" + h.id, kind: "home", p: h.p, hi: h.nameHi, en: h.name, descHi: "अंदर जाओ: सोओ, खाओ, छुपो, सेव करो।", desc: "Go in to sleep, eat, hide and save." });
+    for (const b of BUSINESSES) out.push({ id: "b:" + b.id, kind: "biz", p: b.p, hi: b.name[0], en: b.name[1], descHi: b.line[0], desc: b.line[1] });
+    for (const r of RACES) out.push({ id: "r:" + r.id, kind: "race", p: r.start, hi: r.name[0], en: r.name[1] });
     out.push({ id: "safe", kind: "safe", p: [SETS.rest.x, SETS.rest.z], hi: "सेफ़ हाउस (सेव + आराम)", en: "Safe house (save & heal)" });
     for (const k of bought) { const v = vehicles[`own_${k}`]; if (v) out.push({ id: "v:" + v.id, kind: "vehicle", p: [v.p[0], v.p[2]], hi: "आपकी गाड़ी", en: "Your vehicle" }); }
     if (mission) { const cp = mission.def.checkpoints[mission.index]; if (cp) out.push({ id: "obj", kind: "objective", p: cp, hi: "मिशन का लक्ष्य", en: "Mission objective" }); }
@@ -87,7 +94,7 @@ export function WorldMap({ close }: { close: () => void }) {
   const pick = (e: React.MouseEvent) => { const w = toWorld(e); const k = ref.current!.width / view.span; let best: Poi | null = null, bd = 14 / k; for (const p of pois) { if (filter[p.kind] === false) continue; const d = Math.hypot(p.p[0] - w[0], p.p[1] - w[1]); if (d < bd) { bd = d; best = p; } } setSel(best ?? { id: "custom", p: w }); };
   const setRoute = () => { if (!sel) return; const label = "kind" in sel ? (en ? sel.en : sel.hi) : t("Map marker", "नक्शे का निशान"); s.set({ waypoint: { p: sel.p, label }, route: undefined }); close(); };
   const zoom = (f: number) => setView(v => ({ ...v, span: Math.max(260, Math.min(12000, v.span * f)) }));
-  const kinds: PoiKind[] = ["main", "side", "weapons", "clothing", "garage", "hospital", "dealership", "ghat", "vehicle", "done", "locked"];
+  const kinds: PoiKind[] = ["main", "side", "home", "clothing", "food", "weapons", "garage", "hospital", "dealership", "biz", "race", "school", "police", "worship", "ghat", "vehicle", "done", "locked"];
   return <div className="worldmap">
     <div className="wm-canvas" ref={box}><canvas ref={ref} width={size.w} height={size.h} className="bigmap" onWheel={e => zoom(e.deltaY > 0 ? 1.15 : 0.87)}
       onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch.current = 0; drag.current = fingers.current.size > 1 ? null : { x: e.clientX, y: e.clientY, cx: view.cx, cz: view.cz }; }}
@@ -107,4 +114,4 @@ export function WorldMap({ close }: { close: () => void }) {
     </aside>
   </div>;
 }
-function labelKind(k: PoiKind, en: boolean) { const L: Record<PoiKind, [string, string]> = { main: ["Story chapter", "कहानी का अध्याय"], side: ["Side mission", "साइड मिशन"], locked: ["Locked", "बंद"], done: ["Completed", "पूरा"], weapons: ["Weapon store", "हथियार की दुकान"], clothing: ["Clothing store", "कपड़ों की दुकान"], garage: ["Garage", "गैराज"], hospital: ["Hospital", "अस्पताल"], dealership: ["Vehicle showroom", "गाड़ी शोरूम"], landmark: ["Landmark", "मशहूर जगह"], ghat: ["Ganga ghat", "गंगा घाट"], vehicle: ["Your vehicle", "आपकी गाड़ी"], safe: ["Safe house", "सेफ़ हाउस"], objective: ["Objective", "लक्ष्य"] }; return en ? L[k][0] : L[k][1]; }
+function labelKind(k: PoiKind, en: boolean) { const L: Record<PoiKind, [string, string]> = { main: ["Story chapter", "कहानी का अध्याय"], side: ["Side mission", "साइड मिशन"], locked: ["Locked", "बंद"], done: ["Completed", "पूरा"], weapons: ["Weapon store", "हथियार की दुकान"], clothing: ["Clothing store", "कपड़ों की दुकान"], food: ["Food and general store", "खाना और किराना"], home: ["House: sleep, hide, save", "घर: सोओ, छुपो, सेव"], biz: ["Business for sale", "बिकाऊ धंधा"], race: ["Race", "रेस"], school: ["School or college", "स्कूल, कॉलेज"], ward: ["Hospital on the map", "अस्पताल"], police: ["Police station", "थाना"], worship: ["Place of worship", "पूजा-इबादत की जगह"], garage: ["Garage", "गैराज"], hospital: ["Hospital", "अस्पताल"], dealership: ["Vehicle showroom", "गाड़ी शोरूम"], landmark: ["Landmark", "मशहूर जगह"], ghat: ["Ganga ghat", "गंगा घाट"], vehicle: ["Your vehicle", "आपकी गाड़ी"], safe: ["Safe house", "सेफ़ हाउस"], objective: ["Objective", "लक्ष्य"] }; return en ? L[k][0] : L[k][1]; }
