@@ -2,7 +2,13 @@
 import { Mesher, archOutline } from "./mesher";
 
 type P = [number, number];
-export const STONE = 0xc9ad86, CREAM = 0xeadfc0, WHITE = 0xf0ece2, MAROON = 0x7c2320, GOLD = 0xc9962e, IRON = 0x2c3136, BRICK = 0x8a3a26;
+export const STONE = 0xc0a988;
+export const CREAM = 0xe6dcc0;
+export const WHITE = 0xf0ece2;
+export const MAROON = 0x6e2c27;
+export const GOLD = 0xc9962e;
+export const IRON = 0x2c3136;
+export const BRICK = 0x7b402e;
 
 /** Swelling dome with vertical ribs, a lotus collar and a gilded finial. */
 export function dome(k: Mesher, x: number, y: number, z: number, r: number, col: number = WHITE, ribs = 16, tall = 1.15) {
