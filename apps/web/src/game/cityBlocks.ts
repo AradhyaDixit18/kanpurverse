@@ -56,7 +56,7 @@ export class Parts {
   }
   get count() { return this.m.length / 16; }
 }
-export interface TileBlocks { walls: Soup; openings: Soup; roofs: Soup; signs: Soup; boxes: Parts; rails: Parts; tanks: Parts; hull: number[]; plots: number }
+export interface TileBlocks { walls: Soup; openings: Soup; roofs: Soup; signs: Soup; boxes: Parts; rails: Parts; tanks: Parts; hull: number[]; plots: number; /** The ground lines of the shopfronts: `ax, az, bx, bz`, a to b running left to right seen from the street. */ fronts: number[]; /** Every shop that is open: `x, z` at the middle of its counter, which way it looks (`nx, nz`), its width, and how far its step comes out. */ units: number[] }
 
 interface V { x: number; z: number; cut: boolean } // cut: the edge leaving this corner is a party wall made by slicing
 function clip(poly: V[], nx: number, nz: number, d: number): V[] {
@@ -95,7 +95,8 @@ const C = { trim: new THREE.Color(0xd9d0bd), slab: new THREE.Color(0xa9a294), st
 interface Plot { id: number; floors: number; ground: number; storey: number; top: number; paint: THREE.Color; accent: THREE.Color; frame: THREE.Color; wall: number; side: number; style: "house" | "shops" | "office" | "mill" | "plain"; balcony: number; window: number }
 
 /** Windows, doors, shops, balconies and fittings on one outside wall. (tx, tz) runs left to right seen from the street. */
-function dress(o: TileBlocks, p: Plot, ax: number, az: number, tx: number, tz: number, len: number, street: boolean, edge: number) {
+function dress(o: TileBlocks, p: Plot, ax: number, az: number, tx: number, tz: number, len: number, street: boolean, edge: number, room = 9) {
+  const deep = Math.max(0.24, Math.min(0.84, room - 0.95)); // how far a step may come out: people have to get past on the footpath
   const nx = -tz, nz = tx, at = (u: number, out: number): P2 => [ax + tx * u + nx * out, az + tz * u + nz * out], R = (k: number, j = 0) => rnd(p.id, edge * 131 + j, k);
   const open = (u: number, y: number, w: number, h: number, kind: number, col: THREE.Color, stock = 0) => { const a = at(u, 0), b = at(u + w, 0); o.openings.quad(a[0], a[1], b[0], b[1], y, y + h, [0, 0, w, h], kind, stock + 0.02 + 0.95 * rnd(p.id * 7 + Math.round(u * 53), Math.round(y * 91), edge), w, h, col, 0.012); };
   const box = (u: number, y: number, out: number, sx: number, sy: number, sz: number, col: THREE.Color, tilt = 0) => { const c = at(u, out); o.boxes.add(c[0], y, c[1], tx, tz, sx, sy, sz, col, tilt); };
@@ -104,17 +105,17 @@ function dress(o: TileBlocks, p: Plot, ax: number, az: number, tx: number, tz: n
   const n = Math.max(1, Math.round(len / (p.style === "office" ? 3.6 : 2.9 + 0.9 * rnd(p.id, 5)))), bay = len / n;
   if (street && p.style === "shops") { // -------------------------------------------------- ground floor: a run of shops with one stair door between them
     const units = Math.max(1, Math.round(len / 3.2)), uw = len / units, stairs = units > 1 && len > 6 ? Math.floor(R(3) * units) : -1;
-    box(len / 2, 0.11, 0.42, len - 0.1, 0.22, 0.84, C.stone);
+    box(len / 2, 0.11, deep / 2, len - 0.1, 0.22, deep, C.stone);
     for (let j = 0; j < units; j++) { const u = j * uw, r = R(11, j);
       if (j === stairs) { open(u + uw * 0.18, 0.2, 1.05, 2.15, OPENING.door, new THREE.Color(pick(DOORS, r))); if (uw > 2.9) open(u + uw * 0.18 + 1.35, 1.0, uw - 1.35 - uw * 0.3, 1.1, OPENING.casement, p.frame); continue; }
-      const stock = Math.floor(R(12, j) * 6), w = uw - 0.34, h = Math.min(2.62, p.ground - 0.78), closed = r > 0.8; open(u + 0.17, 0.2, w, h, closed ? OPENING.shutter : OPENING.shop, new THREE.Color(pick(SHUTTERS, R(13, j))), stock);
+      const stock = Math.floor(R(12, j) * 6), w = uw - 0.34, h = Math.min(2.62, p.ground - 0.78), closed = r > 0.8; open(u + 0.17, 0.2, w, h, closed ? OPENING.shutter : OPENING.shop, new THREE.Color(pick(SHUTTERS, R(13, j))), stock); if (!closed) { const c = at(u + uw / 2, 0); o.units.push(c[0], c[1], nx, nz, uw, deep); }
       const sh = 0.62 + 0.24 * R(14, j), sy = 0.2 + h + 0.1, head = Math.min(sy + sh, p.ground + (p.balcony > 0.28 ? -0.08 : 0.35)), cell = signCell(stock, R(15, j)), a = at(u + 0.08, 0), b = at(u + uw - 0.08, 0);
       o.signs.quad(a[0], a[1], b[0], b[1], sy, head, cell, 0, 0, 0, 0, C.white, 0.2); box(u + uw / 2, (sy + head) / 2, 0.095, uw - 0.16, head - sy + 0.05, 0.19, C.steel);
       if (R(16, j) < 0.42) { const col = new THREE.Color(pick(AWNINGS, R(17, j))), d = 1.1 + 0.7 * R(18, j); box(u + uw / 2, sy - 0.14 - d * 0.1, 0.2 + d / 2, uw - 0.1, 0.035, d, col, 0.24); }
-      if (!closed && R(19, j) < 0.5) { const m = 2 + Math.floor(R(20, j) * 3); for (let q = 0; q < m; q++) { const s = 0.28 + 0.2 * R(21, j * 9 + q); box(u + 0.4 + q * 0.55, 0.22 + s / 2, 0.6, 0.45, s, 0.4, new THREE.Color(pick(AWNINGS, R(22, j * 9 + q))).multiplyScalar(0.8)); } } // crates and sacks out front
+      if (!closed && R(19, j) < 0.5) { const m = 2 + Math.floor(R(20, j) * 3); for (let q = 0; q < m; q++) { const s = 0.28 + 0.2 * R(21, j * 9 + q); box(u + 0.4 + q * 0.55, 0.22 + s / 2, Math.max(0.21, deep - 0.24), 0.45, s, 0.4, new THREE.Color(pick(AWNINGS, R(22, j * 9 + q))).multiplyScalar(0.8)); } } // crates and sacks out front
     }
   } else if (street) { // ------------------------------------------------------------------ ground floor of a home: gate or door, then barred windows
-    const gate = len > 6.5 && R(4) < 0.4, dw = gate ? 2.5 : 1.1, du = R(5) < 0.5 ? 0.5 : Math.max(0.4, len - dw - 0.5); if (len > 1.8) { open(du, 0.32, Math.min(dw, len - 0.6), 2.1, gate ? OPENING.gate : OPENING.door, new THREE.Color(pick(DOORS, R(6)))); box(du + dw / 2, 0.1, 0.4, dw + 0.7, 0.2, 0.8, C.stone); box(du + dw / 2, 0.24, 0.22, dw + 0.3, 0.16, 0.44, C.stone); box(du + dw / 2, 2.62, 0.38, dw + 0.7, 0.09, 0.8, C.slab); }
+    const gate = len > 6.5 && R(4) < 0.4, dw = gate ? 2.5 : 1.1, du = R(5) < 0.5 ? 0.5 : Math.max(0.4, len - dw - 0.5); if (len > 1.8) { open(du, 0.32, Math.min(dw, len - 0.6), 2.1, gate ? OPENING.gate : OPENING.door, new THREE.Color(pick(DOORS, R(6)))); box(du + dw / 2, 0.1, deep * 0.48, dw + 0.7, 0.2, deep * 0.96, C.stone); box(du + dw / 2, 0.24, deep * 0.26, dw + 0.3, 0.16, deep * 0.52, C.stone); box(du + dw / 2, 2.62, 0.38, dw + 0.7, 0.09, 0.8, C.slab); }
     for (let j = 0; j < n; j++) { const w = Math.min(1.35, bay * 0.5), u = j * bay + (bay - w) / 2; if (u + w > du - 0.35 && u < du + dw + 0.35) continue; if (R(7, j) < 0.82) { open(u, 1.0, w, 1.25, p.window, p.frame); box(u + w / 2, 2.4, 0.24, w + 0.35, 0.07, 0.48, C.slab); box(u + w / 2, 0.95, 0.05, w + 0.2, 0.07, 0.16, C.trim); } }
   } else if (p.style !== "plain") for (let j = 0; j < n; j++) if (R(8, j) < 0.35) { const w = Math.min(1, bay * 0.42), u = j * bay + (bay - w) / 2; open(u, 1.1, w, 1.05, p.window, p.frame); }
   const gallery = street && p.balcony > 0.55 && len > 3.4, deck = 0.95 + 0.35 * rnd(p.id, 31);
@@ -150,10 +151,15 @@ function reachEdge(x: number, z: number, p: V[]) { let d = Infinity; for (let i 
 function coping(o: TileBlocks, ax: number, az: number, bx: number, bz: number, ix: number, iz: number, y: number, col: THREE.Color) {
   const n = o.roofs.pos.length / 3; o.roofs.pos.push(ax, y, az, bx, y, bz, ax + ix, y, az + iz, bx + ix, y, bz + iz); for (let q = 0; q < 4; q++) { o.roofs.nor.push(0, 1, 0); o.roofs.uv.push(0, 0); o.roofs.face.push(0, 0, 0, 0); o.roofs.tint.push(col.r * 0.8, col.g * 0.8, col.b * 0.8); } o.roofs.idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
 }
+/** Is this spot by the street within `reach` metres of a shopfront that looks out over it? */
+export function shopBehind(fronts: number[], reach = 13) {
+  const cells = new Map<string, number[]>(), side = 14; for (let i = 0; i < fronts.length; i += 4) { const [ax, az, bx, bz] = fronts.slice(i, i + 4); for (let x = Math.floor((Math.min(ax, bx) - reach) / side); x <= Math.floor((Math.max(ax, bx) + reach) / side); x++) for (let z = Math.floor((Math.min(az, bz) - reach) / side); z <= Math.floor((Math.max(az, bz) + reach) / side); z++) { const k = x + "," + z, l = cells.get(k); if (l) l.push(i); else cells.set(k, [i]); } }
+  return (x: number, z: number) => (cells.get(Math.floor(x / side) + "," + Math.floor(z / side)) ?? []).some(i => { const ax = fronts[i], az = fronts[i + 1], l = Math.hypot(fronts[i + 2] - ax, fronts[i + 3] - az) || 1, tx = (fronts[i + 2] - ax) / l, tz = (fronts[i + 3] - az) / l, u = (x - ax) * tx + (z - az) * tz, out = -(x - ax) * tz + (z - az) * tx; return u > -2.2 && u < l + 2.2 && out > -0.2 && out < reach; });
+}
 /**
  * Compound walls. Much of Kanpur is not street-front buildings but yards, schools, bungalows and offices behind a wall, so wherever a
  * street has open land beside its footpath this puts up a wall with pillars, a coping and a gate. `free` says whether a wall may
- * stand on a spot.
+ * stand on a spot. Nobody walls off a row of shops, so there is none where a shopfront looks on to the street.
  */
 export function* enclose(o: TileBlocks, roads: BlockRoad[], x0: number, z0: number, size: number, free: (x: number, z: number, road: BlockRoad) => boolean): Generator<void, void> {
   const STEP = 3;
@@ -178,9 +184,9 @@ export function* enclose(o: TileBlocks, roads: BlockRoad[], x0: number, z0: numb
 }
 
 const SOLID = /temple|church|mall|train_station|stadium/;
-/** Build every outline of a tile. Yields after each one; the return value is the finished tile. */
-export function* buildBlocks(outlines: Outline[], streets: StreetIndex, clear: ClearSpot[]): Generator<void, TileBlocks> {
-  const o: TileBlocks = { walls: new Soup(), openings: new Soup(), roofs: new Soup(), signs: new Soup(), boxes: new Parts(), rails: new Parts(), tanks: new Parts(), hull: [], plots: 0 };
+/** Build every outline of a tile. Yields after each one; the return value is the finished tile. With `only`, no more than where the shopfronts are. */
+export function* buildBlocks(outlines: Outline[], streets: StreetIndex, clear: ClearSpot[], only = false): Generator<void, TileBlocks> {
+  const o: TileBlocks = { walls: new Soup(), openings: new Soup(), roofs: new Soup(), signs: new Soup(), boxes: new Parts(), rails: new Parts(), tanks: new Parts(), hull: [], plots: 0, fronts: [], units: [] };
   for (const b of outlines) {
     let ring: V[] = b.pts.map(p => ({ x: p[0], z: p[1], cut: false })); const e = ring[ring.length - 1]; if (ring.length > 3 && Math.hypot(e.x - ring[0].x, e.z - ring[0].z) < 0.05) ring.pop(); if (ring.length < 3) continue; if (signedArea(ring) > 0) ring = ring.reverse();
     const area = -signedArea(ring); if (area < 8) continue; let cx = 0, cz = 0; for (const v of ring) { cx += v.x / ring.length; cz += v.z / ring.length; }
@@ -195,12 +201,12 @@ export function* buildBlocks(outlines: Outline[], streets: StreetIndex, clear: C
       for (let j = 0; j < nd && strip.length > 2; j++) { let cell = strip; const c0 = cutAt(j, nd, n0, n1, 19), c1 = cutAt(j + 1, nd, n0, n1, 19); if (c0 > -Infinity) cell = clip(cell, dir.tz, -dir.tx, -c0); if (c1 < Infinity) cell = clip(cell, -dir.tz, dir.tx, c1); if (cell.length < 3) continue; const ca = -signedArea(cell); if (ca < 7) continue; if (clear.some(s => reach(s.x, s.z, cell) < s.r)) continue;
         const id = (b.id * 31 + i * 7 + j * 101) | 0, r = (k: number) => rnd(id, 7, k), edges = cell.map((v, k) => { const q = cell[(k + 1) % cell.length], l = Math.hypot(q.x - v.x, q.z - v.z), tx = (q.x - v.x) / (l || 1), tz = (q.z - v.z) / (l || 1); const s = v.cut || l < 1.5 ? null : streets.nearest((v.x + q.x) / 2 - tz, (v.z + q.z) / 2 + tx, -tz, tx); return { v, q, l, tx, tz, s: s && s.d < 13 ? s : null }; });
         const face = edges.reduce<(typeof edges)[number] | null>((m, x) => x.s && (!m || (x.s.main ? 100 : 0) + x.l > (m.s!.main ? 100 : 0) + m.l) ? x : m, null), onMain = !!face?.s?.main, shops = !!face && !mill && !(b.kind && /school|hospital|university|apartments/.test(b.kind)) && r(1) < (market ? 0.86 : onMain ? 0.7 : 0.13);
-        const office = !mill && ca > 260 && r(2) < (onMain ? 0.3 : 0.08), tall = r(3); let floors = b.levels > 0 ? b.levels : mill ? 2 : ca < 24 ? 1 : 1 + Math.floor((onMain || market ? 1.5 : 0.75) + tall * 2.3); if (!b.levels && /apartments/.test(b.kind ?? "")) floors = 4 + Math.floor(tall * 3); if (!b.levels && ca > 130 && tall > 0.955) floors += 2;
+        const office = !mill && ca > 260 && r(2) < (onMain ? 0.3 : 0.08), tall = r(3); if (shops && !office) for (const g of edges) if (g.s) o.fronts.push(g.v.x, g.v.z, g.q.x, g.q.z); if (only) continue; let floors = b.levels > 0 ? b.levels : mill ? 2 : ca < 24 ? 1 : 1 + Math.floor((onMain || market ? 1.5 : 0.75) + tall * 2.3); if (!b.levels && /apartments/.test(b.kind ?? "")) floors = 4 + Math.floor(tall * 3); if (!b.levels && ca > 130 && tall > 0.955) floors += 2;
         const ground = shops ? 3.55 : mill ? 4.6 : 3.15, storey = mill ? 4.4 : 3.05 + 0.25 * r(4), top = ground + (floors - 1) * storey, paint = new THREE.Color(pick(PAINTS, r(5))), rough = r(6), p: Plot = { id, floors, ground, storey, top, paint, accent: new THREE.Color(pick(PAINTS, r(7))).lerp(paint, 0.35), frame: new THREE.Color(pick(FRAMES, r(8))), wall: mill ? WALL.redbrick : rough < 0.1 ? WALL.brick : rough < 0.2 ? WALL.cement : WALL.painted, side: mill ? WALL.redbrick : r(9) < 0.38 ? WALL.brick : r(9) < 0.68 ? WALL.cement : WALL.painted, style: mill ? "mill" : office ? "office" : shops ? "shops" : ca < 24 ? "plain" : "house", balcony: r(10), window: r(11) < 0.42 ? OPENING.casement : r(11) < 0.72 ? OPENING.sliding : OPENING.louvred };
         o.plots++; const par = top < 5 && r(12) < 0.4 ? 0.35 : 0.85 + 0.25 * r(13), seed = r(14);
         edges.forEach((g, k) => { if (g.l < 0.08) return; const mat = g.v.cut ? (p.side === WALL.painted ? WALL.cement : p.side) : g.s ? p.wall : p.side; o.walls.quad(g.v.x, g.v.z, g.q.x, g.q.z, 0, top + par, [0, 0, g.l, top + par], mat, seed + k * 0.07, top + par, p.storey, paint);
           if (g.l > 0.5) { const ix = g.tz * 0.13, iz = -g.tx * 0.13; coping(o, g.v.x, g.v.z, g.q.x, g.q.z, ix, iz, top + par, paint); o.walls.quad(g.q.x + ix, g.q.z + iz, g.v.x + ix, g.v.z + iz, top, top + par, [0, 6, g.l, 6 + par], WALL.cement, seed, 6 + par, p.storey, paint); }
-          if (!g.v.cut && g.l > 1.5) dress(o, p, g.v.x, g.v.z, g.tx, g.tz, g.l, !!g.s, k); });
+          if (!g.v.cut && g.l > 1.5) dress(o, p, g.v.x, g.v.z, g.tx, g.tz, g.l, !!g.s, k, g.s?.d); });
         o.roofs.cap(cell, top, new THREE.Color(pick(ROOF_TINTS, r(15))), seed); furnish(o, p, cell, ca);
         for (const g of edges) if (!g.v.cut && g.l > 0.3) o.hull.push(g.v.x, 0, g.v.z, g.q.x, 0, g.q.z, g.v.x, top + par, g.v.z, g.q.x, 0, g.q.z, g.q.x, top + par, g.q.z, g.v.x, top + par, g.v.z);
       }

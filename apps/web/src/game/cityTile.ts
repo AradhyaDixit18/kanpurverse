@@ -4,8 +4,9 @@
  */
 import * as THREE from "three";
 import { clearZones, treeSites, SPECIES_LIST, type TreeSite } from "@kanpurverse/shared";
-import { buildBlocks, enclose, StreetIndex, type ClearSpot, type Outline, type Parts, type Soup } from "./cityBlocks";
+import { buildBlocks, enclose, shopBehind, StreetIndex, type ClearSpot, type Outline, type Parts, type Soup, type TileBlocks } from "./cityBlocks";
 import { buildBank, buildPlatform, isDeck, StreetNetwork, tileOf, type Paint, type StreetRoad } from "./cityStreets";
+import { frontage } from "./frontage";
 import { paintMask, TILE } from "./groundMask";
 import { MODELLED, RESERVED } from "./landmarkSites";
 import { civicZones } from "./civicSites";
@@ -25,6 +26,7 @@ export type Slot = "walls" | "openings" | "roofs" | "signs" | "marks" | "kerbs" 
 export interface TileData {
   key: string; x0: number; z0: number; mask: { data: Uint8Array; size: number };
   parts: [Slot, Packed][]; lakes: Packed[]; trees: Float32Array; /** `x, z, bearing of the road` for every lamp post in a planted divider. */ posts: Float32Array;
+  /** `x, z, yaw, seed` for every two-wheeler parked outside a shop, and for everyone buying something in one (frontage.ts). */ bikes: Float32Array; buyers: Float32Array;
   /** Triangles people and vehicles stand on or hit, in 62.5 m squares so each piece is quick to add. */ hull: { x: number; z: number; tris: Float32Array }[];
   /** Only for tiles close by: sills, sunshades, railings, tanks, in the same squares, so those out of sight can be left undrawn. */ detail: { squares: DetailSquare[]; sleepers: Packed | null } | null;
 }
@@ -83,12 +85,14 @@ export function buildTile(world: CityWorld, key: string, close: boolean, size: n
   if (lines) { add("marks", paint(lines.marks)); add("kerbs", paint(lines.kerbs)); add("ballast", paint(lines.ballast)); add("steel", paint(lines.steel)); for (const v of lines.solid) solid.push(v); }
   const lakes: Packed[] = []; for (const p of src.lakes) { const flat = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], -q[1])), []), pos = p.flatMap(q => [q[0], -0.5, q[1]]), nor = p.flatMap(() => [0, 1, 0]), idx = flat.flatMap(([a, b, c]) => { const up = (p[b][0] - p[a][0]) * (p[c][1] - p[a][1]) - (p[b][1] - p[a][1]) * (p[c][0] - p[a][0]); return up > 0 ? [a, c, b] : [a, b, c]; }), sheet = pack(pos, nor, idx); if (sheet) lakes.push(sheet); const b = buildBank(p, 1.1, (x, z) => RESERVED.some(r => Math.hypot(r.x - x, r.z - z) < r.r + 6)); add("bank", paint(b.paint)); for (const v of b.solid) solid.push(v); }
   for (const p of src.platforms) { const s = buildPlatform(p); add("platforms", paint(s.paint)); for (const v of s.solid) solid.push(v); }
-  const work = buildBlocks(src.outlines, world.streets, world.clear); let r = work.next(); while (!r.done) r = work.next(); const blocks = r.value;
-  const spots = world.clear.filter(c => c.x > x0 - 80 && c.x < x0 + TILE + 80 && c.z > z0 - 80 && c.z < z0 + TILE + 80); for (const _ of enclose(blocks, roads, x0, z0, TILE, (x, z, road) => !insideBuilding(x, z, 0.9) && !world.net.footed(x, z, road as StreetRoad) && !spots.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 5) && !src.water.some(w => crosses(x, z, w)) && !src.rails.some(p => nearLine(x, z, p, 5)))) void _;
+  const build = (list: Outline[], only = false): TileBlocks => { const work = buildBlocks(list, world.streets, world.clear, only); let r = work.next(); while (!r.done) r = work.next(); return r.value; }, blocks = build(src.outlines);
+  const [ka, kb] = key.split(",").map(Number), next = [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(j => (i || j ? world.get(ka + i + "," + (kb + j)).outlines : []))).filter(b => { const e = boxOf(b.pts); return e.x1 > x0 - 14 && e.x0 < x0 + TILE + 14 && e.z1 > z0 - 14 && e.z0 < z0 + TILE + 14; });
+  const shopped = shopBehind([...blocks.fronts, ...build(next, true).fronts]);
+  const spots = world.clear.filter(c => c.x > x0 - 80 && c.x < x0 + TILE + 80 && c.z > z0 - 80 && c.z < z0 + TILE + 80); for (const _ of enclose(blocks, roads, x0, z0, TILE, (x, z, road) => !shopped(x, z) && !insideBuilding(x, z, 0.9) && !world.net.footed(x, z, road as StreetRoad) && !spots.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 5) && !src.water.some(w => crosses(x, z, w)) && !src.rails.some(p => nearLine(x, z, p, 5)))) void _;
   add("walls", soup(blocks.walls)); add("openings", soup(blocks.openings)); add("roofs", roof(blocks.roofs)); add("signs", sign(blocks.signs));
   const wood = world.trees.get(key) ?? [], trees = new Float32Array(wood.length * TREE_STRIDE); wood.forEach((s, i) => trees.set([s.x, s.z, s.scale, (s.seed % 9973) / 9973, SPECIES_LIST.indexOf(s.species)], i * TREE_STRIDE));
-  const posts = Float32Array.from((world.posts.get(key) ?? []).flatMap(p => [p.x, p.z, p.yaw]));
-  return { key, x0, z0, posts, mask: { data: paintMask(size, x0, z0, world.around(key), src.parks, src.water, src.outlines, src.rails), size }, parts: out, lakes, trees, hull: squares([...blocks.hull, ...solid], x0, z0), detail: close ? { squares: partSquares(blocks, x0, z0), sleepers: lines ? paint(lines.sleepers) : null } : null };
+  const posts = Float32Array.from((world.posts.get(key) ?? []).flatMap(p => [p.x, p.z, p.yaw])), front = frontage(blocks.units, { x: x0, z: z0, size: TILE }, [...wood.map(t => ({ x: t.x, z: t.z, r: t.species === "hedge" ? 0.6 : 0.45 })), ...spots.map(c => ({ x: c.x, z: c.z, r: c.r }))]);
+  return { key, x0, z0, posts, bikes: Float32Array.from(front.bikes), buyers: Float32Array.from(front.buyers), mask: { data: paintMask(size, x0, z0, world.around(key), src.parks, src.water, src.outlines, src.rails), size }, parts: out, lakes, trees, hull: squares([...blocks.hull, ...solid], x0, z0), detail: close ? { squares: partSquares(blocks, x0, z0), sleepers: lines ? paint(lines.sleepers) : null } : null };
 }
 /** What can be handed over to the page without copying. */
-export const cargoOf = (t: TileData): ArrayBuffer[] => [t.mask.data.buffer as ArrayBuffer, t.trees.buffer as ArrayBuffer, t.posts.buffer as ArrayBuffer, ...t.parts.flatMap(p => buffersOf(p[1])), ...t.lakes.flatMap(p => buffersOf(p)), ...t.hull.map(h => h.tris.buffer as ArrayBuffer), ...(t.detail ? [...t.detail.squares.flatMap(q => [q.boxes, q.rails, q.tanks]).flatMap(p => (p ? [p.matrix.buffer as ArrayBuffer, p.colour.buffer as ArrayBuffer] : [])), ...buffersOf(t.detail.sleepers)] : [])];
+export const cargoOf = (t: TileData): ArrayBuffer[] => [t.mask.data.buffer as ArrayBuffer, t.trees.buffer as ArrayBuffer, t.posts.buffer as ArrayBuffer, t.bikes.buffer as ArrayBuffer, t.buyers.buffer as ArrayBuffer, ...t.parts.flatMap(p => buffersOf(p[1])), ...t.lakes.flatMap(p => buffersOf(p)), ...t.hull.map(h => h.tris.buffer as ArrayBuffer), ...(t.detail ? [...t.detail.squares.flatMap(q => [q.boxes, q.rails, q.tanks]).flatMap(p => (p ? [p.matrix.buffer as ArrayBuffer, p.colour.buffer as ArrayBuffer] : [])), ...buffersOf(t.detail.sleepers)] : [])];

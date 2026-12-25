@@ -9,7 +9,8 @@ import { faceArt } from "./faceArt";
 import { halfClips, humanClips } from "./motionClips";
 import { bandGeometry, bottomGeometry, cloth, shoeGeometry, topGeometry } from "./proceduralClothes";
 import { haste } from "./engineLoader";
-import { rehearsePerson } from "./HumanAvatar";
+import { farPerson, rehearsePerson } from "./HumanAvatar";
+import { movesTexture } from "./crowdMoves";
 import { COMPANY, elder, npcLook, passers, POLICE, SQUAD, stallLook, stranger, STRANGERS } from "./cast";
 import { graphicsNow } from "../state/store";
 import { RIDER_DETAIL } from "./riders";
@@ -19,13 +20,19 @@ import { plainly } from "./vehicleModels";
 import { YARD } from "./yardModels";
 import { yardGrades } from "./Yards";
 import { fanGeometry } from "./vehicleKit";
+import { PARKED, parkedModels } from "./ParkedBikes";
+import { farCrew, farModels } from "./FarTraffic";
+import { FLEET } from "./Traffic";
 import { WEAPON_IDS, weaponGeometry } from "./weaponModels";
 import { RECIPES, sound } from "../audio/bank";
 import { shopKinds, shopParts } from "./Shops";
 import { homeFan, homeModel } from "./Homes";
 import { plainOf } from "./Standing";
+import { playerPos } from "./refs";
 import { HOMES, NPCS, VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
 
+/** A phone gets ready only what stands near where she starts; the rest is made as she comes to it. */
+const within = (p: [number, number]) => graphicsNow().near >= 0.5 || Math.hypot(p[0] - playerPos.x, p[1] - playerPos.z) < 700;
 /** Bodies, hair and clothes at one fineness, for the many who wear them. */
 const folk = (d: number) => [
   () => humanBody(true, d), () => humanBody(false, d), ...Object.keys(HAIR_STYLES).map(n => () => humanHair(n, d)),
@@ -44,18 +51,21 @@ export const stepsFor = ({ herself, figures }: { herself: number; figures: numbe
   ...[...new Set([figures, ...RIDER_DETAIL])].flatMap(folk),
   // every vehicle, near and far
   ...(Object.keys(VEHICLE_SPECS) as VehicleKind[]).flatMap(k => [() => (DESIGNS[k] ? kitGeometry(k) : plainly(kitGeometry(k))), () => { for (const w of wheelLayout(k)) plainly(wheelMesh(VEHICLE_SPECS[k].wheelR, w.width, w.style)); }, ...(DESIGNS[k] ? [() => carGeometry(k), () => carGeometry(k, 0.1)] : [])]),
+  ...PARKED.map(k => () => parkedModels(k)),
   ...(["plain", "check", "stripe", "print", "denim", "silk", "leather", "knit"] as const).map(w => () => cloth(0xffffff, w)),
   ...Object.keys(YARD).map(n => () => yardGrades(n)), () => fanGeometry(), ...WEAPON_IDS.map(w => () => weaponGeometry(w)), ...Object.keys(RECIPES).map(n => () => sound(n)),
   // shops and houses, near and far
-  ...shopKinds.map(([s, i]) => () => plainOf(shopParts(s, i).shell)), ...[0, 1, 2, 3].flatMap(i => [() => plainOf(homeModel("shell", i)), () => homeModel("inside", i), () => homeModel("door", i)]), () => homeFan(),
+  ...shopKinds.filter(([s]) => within(s.p)).map(([s, i]) => () => plainOf(shopParts(s, i).shell)), ...[...new Set(HOMES.filter(h => within(h.p)).map(h => h.style))].flatMap(i => [() => plainOf(homeModel("shell", i)), () => homeModel("inside", i), () => homeModel("door", i)]), () => homeFan(),
 ];
 /** Everyone who can turn up in the street, dressed in advance. */
-const cast = () => [...HOMES.flatMap(h => (h.host ? [elder(h.host.seed, h.host.body === "f")] : [])), ...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...STRANGERS.map(stranger), ...POLICE, ...SQUAD, ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit));
+const cast = () => [...HOMES.flatMap(h => (h.host ? [elder(h.host.seed, h.host.body === "f")] : [])), ...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...STRANGERS.map(stranger), ...POLICE, ...SQUAD, ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit)).concat(() => { movesTexture(); }, ...passers(graphicsNow().crowd).map(l => () => { farPerson(l.app, l.kit); }));
+/** Every kind of vehicle in the traffic with everybody who rides it, as seen from far off. */
+const fleet = () => [...new Map(FLEET.slice(0, graphicsNow().traffic).map((k, i) => [k + farCrew(k, i), [k, farCrew(k, i)] as const])).values()].map(([k, c]) => () => { farModels(k, c); });
 let ready: Promise<void> | null = null;
 /** Run every step once, reporting 0..1. Later calls share the same promise. */
 export function prepareWorld(report: (fraction: number) => void = () => undefined): Promise<void> {
   return (ready ??= (async () => {
-    let last = performance.now(); const things = stepsFor(graphicsNow()), steps = [...things, ...cast()], rest = (ms: number) => new Promise(r => setTimeout(r, ms));
+    let last = performance.now(); const things = stepsFor(graphicsNow()), steps = [...things, ...cast(), ...fleet()], rest = (ms: number) => new Promise(r => setTimeout(r, ms));
     for (let i = 0; i < steps.length; i++) {
       while (haste.gentle && i >= things.length) { await rest(80); last = performance.now(); } // dressing people is the heavy part: it waits for Play
       steps[i]();

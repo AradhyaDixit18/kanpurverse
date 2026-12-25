@@ -9,11 +9,12 @@ import { buildCharacter } from "./HumanAvatar";
 import { humanClips } from "./motionClips";
 import { kitFor, type PersonKit } from "./peopleKit";
 import { Mesher } from "./mesher";
+import { coarsen } from "./coarsen";
 import { slim } from "./packing";
 import { bakePerson, Sitter } from "./seating";
 
-/** One mesh for each distance, finest first. */
-export interface Rider { levels: THREE.BufferGeometry[]; p: [number, number, number]; turn: number }
+/** One mesh for each distance, finest first; and the plainest, to be built into a vehicle seen from far away (FarTraffic.tsx). */
+export interface Rider { levels: THREE.BufferGeometry[]; far: THREE.BufferGeometry; p: [number, number, number]; turn: number }
 /** Mesh detail at a few paces, along the street, and further off. */
 export const RIDER_DETAIL = [0.5, 0.34, 0.18];
 /** Where the second and third take over (m). */
@@ -30,6 +31,9 @@ export function crew(kind: VehicleKind, seed: number): { place: SeatPlace; seed:
   const pick = (n: number, of: number) => Math.floor(r(n) * of), out = [{ place: seats.driver, seed: pick(1, 4), female: !hired && r(2) < (kind === "scooter" ? 0.45 : 0.12), role: kind === "auto" ? "auto" as const : "pedestrian" as const, helmet: two && r(3) < 0.62 }];
   const carry = two ? (r(4) < 0.45 ? 1 : 0) : hired && kind !== "taxi" ? pick(4, seats.rest.length + 1) : pick(4, 3); for (let i = 0; i < carry; i++) { const female = r(10 + i) < 0.5, aside = two && female && r(20) < 0.6, place = seats.rest[i]; out.push({ place: aside ? { ...place, seat: [0.03, place.seat[1], place.seat[2]], lean: 0, turn: Math.PI / 2, foot: [0.07, 0.44, 0.34] } : place, seed: 4 + pick(30 + i, 3), female, role: "pedestrian", helmet: false }); } return out;
 }
+/** The same few crews turn up on each kind of vehicle all over the city, so that those far away can be drawn together. */
+export const CREWS = 4;
+export const crewOf = (kind: VehicleKind, index: number) => crew(kind, (index % CREWS) * 3 + 1);
 /** What somebody on the road looks like, seated or put out on the street. */
 export function riderLook(kind: VehicleKind, who: ReturnType<typeof crew>[number]): { app: Appearance; kit: PersonKit } {
   const s = who.seed, f = who.female, police = who.role === "police", app: Appearance = { body: f ? "f" : "m", skin: 1 + (s % 4), hair: police ? 0 : f ? [5, 3, 4][s % 3] : [0, 1, 5, 1][s % 4], hairColor: 0, top: 0, bottom: 0, shoes: 0, accessory: 0 }, kit = { ...kitFor(s * 13 + (f ? 7 : 3) + kind.length, who.role, f), bag: "none" as const, height: 1, build: 1 }; if (f && who.place.turn !== Math.PI / 2 && kit.legs === "saree" && VEHICLE_SPECS[kind].cls === "two") { kit.legs = "leggings"; kit.cut = "kurti"; } return { app, kit };
@@ -41,8 +45,8 @@ export function rider(kind: VehicleKind, who: ReturnType<typeof crew>[number]): 
   if (!hit) {
     const s = who.seed, { app, kit } = riderLook(kind, who);
     const clip = humanClips().find(c => c.name === (steer ? (VEHICLE_SPECS[kind].cls === "two" ? "Riding_Loop" : "Driving_Loop") : "Sitting_Idle_Loop"))!, hat = who.helmet ? helmet(HELMETS[s % HELMETS.length]) : null;
-    const make = (detail: number) => { const body = buildCharacter(app, false, undefined, kit, detail), mixer = new THREE.AnimationMixer(body.root); mixer.clipAction(clip).play(); mixer.update(0.4 + s * 0.3); body.root.scale.setScalar(size); if (hat) { const head = body.root.getObjectByName("Head")!, skin = body.root.getObjectByName("Body") as THREE.SkinnedMesh, i = skin.skeleton.bones.indexOf(head as THREE.Bone), shell = new THREE.Mesh(hat, HAT); shell.applyMatrix4(skin.skeleton.boneInverses[i]); head.add(shell); } new Sitter(body.root).apply(hold); const g = slim(bakePerson(body.root, m => detail < 0.3 && /Eyes|Eyebrows/.test(m.name))); mixer.stopAllAction(); body.dispose(); return g; };
-    hit = { levels: RIDER_DETAIL.map(make), p, turn }; people.set(key, hit);
+    const make = (detail: number) => { const body = buildCharacter(app, false, undefined, kit, detail), mixer = new THREE.AnimationMixer(body.root); mixer.clipAction(clip).play(); mixer.update(0.4 + s * 0.3); body.root.scale.setScalar(size); if (hat) { const head = body.root.getObjectByName("Head")!, skin = body.root.getObjectByName("Body") as THREE.SkinnedMesh, i = skin.skeleton.bones.indexOf(head as THREE.Bone), shell = new THREE.Mesh(hat, HAT); shell.applyMatrix4(skin.skeleton.boneInverses[i]); head.add(shell); } new Sitter(body.root).apply(hold); const g = bakePerson(body.root, m => detail < 0.3 && /Eyes|Eyebrows/.test(m.name)); mixer.stopAllAction(); body.dispose(); return g; };
+    const levels = RIDER_DETAIL.map(make), far = coarsen(levels[levels.length - 1], 0.085, true); hit = { levels: levels.map(g => slim(g)), far, p, turn }; people.set(key, hit);
   }
   return { ...hit, p, turn };
 }

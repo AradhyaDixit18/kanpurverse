@@ -1,8 +1,9 @@
 "use client";
 /**
- * People going about their day on the pavements near the player. The same faces keep moving on: whoever is left far behind turns up again
- * further along the street, out of sight. They walk, stop to talk or look at a shop, glance at passers-by, make way, and jump clear of
- * cars. They follow the footpath and never need the physics to find their way, so a full street costs little.
+ * People going about their day on the pavements close to the player. Everyone further off is only a place and a pose (streetFolk.ts); as one of
+ * them comes near, the person here with the same face takes over from him, and hands him back when she has gone by. They walk, stop to
+ * talk or look at a shop, glance at passers-by, make way, and jump clear of cars. They follow the footpath and never need the physics to
+ * find their way, so a full street costs little.
  *
  * They can be hurt. A blow makes most of them run and some of them hit back; a shot or a body on the road empties the pavement; whoever
  * sees a crime takes out a phone. Somebody with no health left falls where he stands and stays there until nobody is looking.
@@ -14,9 +15,8 @@ import * as THREE from "three";
 import type { AnimState, Appearance } from "@kanpurverse/shared";
 import { drivenCar, relation, roadDamage, slowCar, throwDir, PEOPLE_GROUP, type CarPose } from "./vehicleHits";
 import { CHARACTER } from "./characterPhysics";
-import { footLine } from "./kerb";
-import { roadsNear, segPoint, insideBuilding, roadsVersion, onRoadsChange, type Seg } from "./roads";
-import { clearOfReserved, kerbDistance } from "./propPlacement";
+import { segPoint, roadsVersion, onRoadsChange } from "./roads";
+import { about, nearestWay, offOf, onward, type Extra, type Way } from "./streetFolk";
 import { Avatar } from "./Avatar";
 import { playerPos } from "./refs";
 import { enemies, hurtPlayer, mark, wound, type EnemyState } from "./combatRuntime";
@@ -35,18 +35,6 @@ let lastStruck = 0;
 /** The player's vehicle hit someone: a thud, the car loses some speed, and at most every few seconds a warning. */
 export function personStruck(gentle = true) { sfx.crash(gentle ? 0.3 : 0.55); slowCar(gentle ? 0.82 : 0.72); const now = performance.now(); if (now - lastStruck > 5000) { lastStruck = now; const s = useStore.getState(); s.toast(s.settings.lang === "english" ? "Watch out! You hit someone." : "अरे भइया, देख के चलाओ! किसी को टक्कर लग गई।", "error"); } }
 export interface Passer { app: Appearance; kit: PersonKit; pace: number }
-interface Way { seg: Seg; side: number; d: number; dir: 1 | -1 }
-const offOf = (w: Way) => (w.seg.w / 2 + footLine(w.seg)) * w.side;
-/** A footpath spot between two distances from the player, out of the camera's sight if possible. */
-function spot(from: number, to: number, look: [number, number], hide: boolean): Way | null {
-  const pool = roadsNear(playerPos.x, playerPos.z, to + 30).filter(s => s.len > 14 && s.cls !== "service"); if (!pool.length) return null;
-  for (let i = 0; i < 26; i++) { const seg = pool[Math.floor(Math.random() * pool.length)], w: Way = { seg, side: Math.random() < 0.5 ? 1 : -1, d: 3 + Math.random() * (seg.len - 6), dir: Math.random() < 0.5 ? 1 : -1 }, [x, z] = segPoint(seg, w.d, offOf(w)), dx = x - playerPos.x, dz = z - playerPos.z, r = Math.hypot(dx, dz); if (r < from || r > to || insideBuilding(x, z, 0.5) || !clearOfReserved(x, z, 0.5)) continue; if (hide && r < 70 && (dx * look[0] + dz * look[1]) / r > 0.35) continue; if (roadsNear(x, z, 26).some(s => s !== seg && kerbDistance(x, z, [s]) < 0.3)) continue; return w; } return null;
-}
-/** Where the footpath goes on from the end of a street: the nearest beginning of another one. */
-function onward(w: Way): Way { const e = w.dir > 0 ? w.seg.len : 0, [x, z] = segPoint(w.seg, e, offOf(w)); let best: Way | null = null, bd = 13; for (const seg of roadsNear(x, z, 26)) { if (seg === w.seg || seg.len < 8 || seg.cls === "service") continue; for (const side of [1, -1]) for (const end of [0, 1]) { const n: Way = { seg, side, d: end ? seg.len - 0.5 : 0.5, dir: end ? -1 : 1 }, [a, b] = segPoint(seg, n.d, offOf(n)), q = Math.hypot(a - x, b - z) * (0.7 + Math.random() * 0.6); if (q < bd) { bd = q; best = n; } } } return best ?? { ...w, dir: w.dir > 0 ? -1 : 1, d: w.dir > 0 ? w.seg.len - 0.5 : 0.5 }; }
-/** The nearest stretch of footpath, for somebody who has been thrown off his way. */
-function nearestWay(x: number, z: number): Way | null { let best: Way | null = null, bd = 40; for (const seg of roadsNear(x, z, 45)) { if (seg.len < 10 || seg.cls === "service") continue; for (const side of [1, -1]) { const n: Way = { seg, side, d: Math.max(0.5, Math.min(seg.len - 0.5, (x - seg.a[0]) * seg.dx + (z - seg.a[1]) * seg.dz)), dir: 1 }, [a, b] = segPoint(seg, n.d, offOf(n)), q = Math.hypot(a - x, b - z); if (q < bd) { bd = q; best = n; } } } return best; }
-
 const IDLE: AnimState[] = ["idle", "talk", "idle", "idle"];
 export const FOLK = { health: 42, /** Metres to which somebody is solid and can be hit. */ near: 60, /** Seconds a body stays. */ lie: 26 };
 type Mood = "calm" | "flee" | "cower" | "fight" | "surrender" | "phone" | "down" | "rise" | "dead";
@@ -57,8 +45,8 @@ let acts = 400000;
 export function Walking({ who, index, id, born, onGone }: { who: Passer; index: number; id: string; born?: Born; onGone?: () => void }) {
   const { world } = useRapier(), camera = useThree(s => s.camera), body = useRef<RapierRigidBody>(null), vis = useRef<THREE.Group>(null), [anim, setAnim] = useState<AnimState>("idle"), cues = useMemo<BodyCues>(() => ({ speed: 0 }), []), female = who.app.body === "f";
   const me = useMemo<EnemyState>(() => ({ id, mission: "", pos: new THREE.Vector3(0, 0, -9000), health: FOLK.health, stunUntil: 0, knockedAt: 0, hitAt: 0, attackAt: 0, yaw: 0, blows: 0, side: "folk", tall: who.kit.height }), [id, who]);
-  const m = useRef({ way: null as Way | null, w: newWalker(), x: 0, z: -9000, from: new THREE.Vector3(0, 0, -9000), to: new THREE.Vector3(0, 0, -9000), yaw0: 0, yaw1: 0, debt: 0, stop: 0, t: Math.random() * 9, wait: index * 0.13, glance: 0, mood: "calm" as Mood, moodFor: 0, seen: 0, dodged: 0, strike: 0, struck: false, brave: false, cry: 0, carAt: -9, first: true });
-  useEffect(() => () => { folk.delete(id); }, [id]);
+  const m = useRef({ way: null as Way | null, /** Whom in the crowd he is, and how he stood there. */ extra: null as Extra | null, face: null as number | null, says: false, w: newWalker(), x: 0, z: -9000, from: new THREE.Vector3(0, 0, -9000), to: new THREE.Vector3(0, 0, -9000), yaw0: 0, yaw1: 0, debt: 0, stop: 0, t: Math.random() * 9, glance: 0, mood: "calm" as Mood, moodFor: 0, seen: 0, dodged: 0, strike: 0, struck: false, brave: false, cry: 0, carAt: -9, first: true });
+  useEffect(() => { const q = m.current; cues.off = !born; return () => { folk.delete(id); if (q.extra) about.now?.drop(q.extra); q.extra = null; }; }, [id, cues, born]);
   const act = (clip: string | null, rate = 1, hold = false, full = true, blend = 0.1) => { cues.act = clip ? { id: ++acts, clip, rate, hold, full, blend } : null; };
   /** Limp, with whatever threw him behind him. */
   const limp = (x: number, y: number, z: number, tumble: number, at = 1.2, hit = 0) => { act(null); cues.guard = undefined; const push = { x, y, z, tumble, at, hit }; if (cues.rag && !cues.rag.rising) cues.rag.kick(push); else cues.rag = new Ragdoll(push); cues.speed = 0; };
@@ -67,12 +55,15 @@ export function Walking({ who, index, id, born, onGone }: { who: Passer; index: 
   useBeforePhysicsStep(() => {
     const dt = world.timestep, q = m.current, rb = body.current; q.debt -= dt; q.t += dt; if (!rb) return; const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, look: [number, number] = [-e[8] / l, -e[10] / l], dx = q.x - playerPos.x, dz = q.z - playerPos.z, d = Math.hypot(dx, dz), s = useStore.getState(), now = performance.now(), hidden = (dx * look[0] + dz * look[1]) / (d || 1) < -0.1;
     const place = (x: number, z: number, yaw: number) => { q.x = x; q.z = z; q.w = newWalker(yaw); q.from.set(x, 0, z); q.to.set(x, 0, z); q.yaw0 = q.yaw1 = yaw; rb.setTranslation({ x, y: CHARACTER.feetOffset, z }, false); me.pos.set(x, 0, z); };
-    if (born && q.first) { q.first = false; place(born.x, born.z, born.yaw); me.health = FOLK.health - born.hurt; folk.set(id, me); q.way = nearestWay(born.x, born.z) ?? spot(4, 90, look, false); if (!born.push.x && !born.push.z) { run(playerPos.x, playerPos.z); return; } limp(born.push.x, born.push.y, born.push.z, 1.5, 1.3, 0.6); q.brave = !female && Math.random() < 0.3; feel("down", 1.5 + Math.random() * 0.8); q.seen = me.blows ?? 0; if (Math.random() < 0.8) sfx.shout(born.x, born.z); return; }
-    const gone = q.mood === "dead" ? q.moodFor <= 0 && (d > 34 && hidden || d > 95) : d > 135 || (d > 75 && (dx * look[0] + dz * look[1]) / d < -0.3); if (q.mood === "dead") q.moodFor -= dt;
-    if (!q.way || gone) {
-      if (born && gone) { folk.delete(id); onGone?.(); return; } if (born) return; q.wait -= dt; if (q.wait > 0) return; q.wait = 0.25 + Math.random() * 0.3; const first = !q.way, way = spot(first ? 8 : 45, first ? 95 : 118, look, !first); if (!way || s.wanted >= 5) return; q.way = way; const [x, z] = segPoint(way.seg, way.d, offOf(way)); place(x, z, Math.atan2(way.seg.dx * way.dir, way.seg.dz * way.dir)); q.stop = Math.random() < 0.3 ? 4 + Math.random() * 14 : 0;
-      cues.rag = null; cues.gone = false; act(null); feel("calm", 0); Object.assign(me, { health: FOLK.health, knockedAt: 0, stunUntil: 0, purse: 20 + Math.floor(Math.random() * 240), shove: 0 }); q.seen = me.blows ?? 0; q.brave = !female && Math.random() < 0.28; folk.delete(id); return;
-    }
+    if (born && q.first) { q.first = false; place(born.x, born.z, born.yaw); me.health = FOLK.health - born.hurt; folk.set(id, me); q.way = nearestWay(born.x, born.z) ?? nearestWay(born.x, born.z, 400); if (!born.push.x && !born.push.z) { run(playerPos.x, playerPos.z); return; } limp(born.push.x, born.push.y, born.push.z, 1.5, 1.3, 0.6); q.brave = !female && Math.random() < 0.3; feel("down", 1.5 + Math.random() * 0.8); q.seen = me.blows ?? 0; if (Math.random() < 0.8) sfx.shout(born.x, born.z); return; }
+    const streets = about.now, ring = streets?.ring ?? 34, gone = q.mood === "dead" ? q.moodFor <= 0 && (d > 34 && hidden || d > 95) : born ? d > 135 || (d > 75 && (dx * look[0] + dz * look[1]) / d < -0.3) : d > ring + 9 && (q.mood === "calm" || d > ring + 60); if (q.mood === "dead") q.moodFor -= dt;
+    if (born) { if (gone) { folk.delete(id); onGone?.(); } if (gone || !q.way) return; }
+    else if (!q.extra) { // nobody just now: is anyone with this face coming near?
+      const e = streets?.claim(index); if (!e) return; q.extra = e; q.way = { ...e.way }; place(e.x, e.z, e.yaw); q.stop = e.stop; q.face = e.stop > 0 ? e.yaw : null; q.says = e.move === "talk"; if (!e.stop) { const v = e.flee ? 4.5 : who.pace; q.w.x = Math.sin(e.yaw) * v; q.w.z = Math.cos(e.yaw) * v; } cues.start = e.phase; cues.off = false;
+      cues.rag = null; cues.gone = false; act(null); feel(e.flee ? "flee" : "calm", e.flee); Object.assign(me, { health: FOLK.health, knockedAt: 0, stunUntil: 0, purse: 20 + Math.floor(Math.random() * 240), shove: 0 }); q.seen = me.blows ?? 0; q.brave = !female && Math.random() < 0.28; folk.delete(id); return;
+    } else if (gone || !q.way) { // she has gone by, or he has lain there long enough
+      if (q.mood === "dead" || !q.way) streets?.drop(q.extra); else streets?.giveBack(q.extra, q.x, q.z, q.w.yaw, q.way, cues.phase ?? 0, q.stop); q.extra = null; q.way = null; cues.off = true; cues.rag = null; folk.delete(id); rb.collider(0).setEnabled(false); return;
+    } else { q.extra.x = q.x; q.extra.z = q.z; }
     const near = d < FOLK.near, car = near ? drivenCar() : null, W: Walker = q.w; if (near !== folk.has(id)) { if (near) folk.set(id, me); else folk.delete(id); } let goal: { x: number; z: number; speed: number; face?: number } = { x: 0, z: 0, speed: 0 }, next: AnimState = "idle"; cues.guard = undefined;
     // what has just been done to him
     if (car && q.mood !== "dead") { const rel = relation(q.x, q.z, car); if (rel.hit && q.t - q.carAt > 0.6) { q.carAt = q.t; byCar(car, rel); } }
@@ -100,8 +91,8 @@ export function Walking({ who, index, id, born, onGone }: { who: Passer; index: 
       const threat = car ? relation(q.x, q.z, car) : null; if (threat?.threat && q.dodged < 3) { const rx = Math.cos(car!.yaw), rz = -Math.sin(car!.yaw); goal = { x: rx * threat.side, z: rz * threat.side, speed: 3.6 }; q.dodged += dt * 3.4; }
       else {
         if (!threat?.threat) q.dodged = Math.max(0, q.dodged - dt * 0.5);
-        if (q.stop > 0 && !fleeing) { q.stop -= dt; next = IDLE[(index * 7 + Math.floor(q.t / 13)) % IDLE.length]; const shop = w.side > 0 ? 1 : -1, facing = (index + Math.floor(q.t / 21)) % 3 === 0 ? Math.atan2(w.seg.nx * shop, w.seg.nz * shop) : W.yaw; goal = { x: 0, z: 0, speed: 0, face: facing }; }
-        else { const ahead = Math.min(w.seg.len, Math.max(0, w.d + w.dir * 2.2)), [tx, tz] = segPoint(w.seg, ahead, offOf(w)); let vx = tx - q.x, vz = tz - q.z; const L = Math.hypot(vx, vz) || 1; vx /= L; vz /= L; if (near && d < 1.7 && playerPos.y < 1) { const side = Math.sign(dx * vz - dz * vx) || 1; vx += vz * side * (1.7 - d) * 1.2; vz -= vx * side * (1.7 - d) * 1.2; } goal = { x: vx, z: vz, speed: fleeing ? 4.7 + (index % 5) * 0.22 : who.pace }; const g = Math.hypot(goal.x, goal.z) || 1; goal.x /= g; goal.z /= g; w.d += w.dir * dt * goal.speed * 0.98; const [hx, hz] = segPoint(w.seg, Math.min(w.seg.len, Math.max(0, w.d)), offOf(w)); if (Math.hypot(hx - q.x, hz - q.z) > 3.5) w.d -= w.dir * dt * goal.speed; if (w.d < 0 || w.d > w.seg.len) q.way = onward(w); if (Math.random() < dt * 0.012) q.stop = 5 + Math.random() * 16; }
+        if (q.stop > 0 && !fleeing) { q.stop -= dt; next = q.face !== null ? (q.says ? "talk" : "idle") : IDLE[(index * 7 + Math.floor(q.t / 13)) % IDLE.length]; const shop = w.side > 0 ? 1 : -1, facing = q.face ?? ((index + Math.floor(q.t / 21)) % 3 === 0 ? Math.atan2(w.seg.nx * shop, w.seg.nz * shop) : W.yaw); goal = { x: 0, z: 0, speed: 0, face: facing }; }
+        else { q.face = null; const ahead = Math.min(w.seg.len, Math.max(0, w.d + w.dir * 2.2)), [tx, tz] = segPoint(w.seg, ahead, offOf(w)); let vx = tx - q.x, vz = tz - q.z; const L = Math.hypot(vx, vz) || 1; vx /= L; vz /= L; if (near && d < 1.7 && playerPos.y < 1) { const side = Math.sign(dx * vz - dz * vx) || 1; vx += vz * side * (1.7 - d) * 1.2; vz -= vx * side * (1.7 - d) * 1.2; } goal = { x: vx, z: vz, speed: fleeing ? 4.7 + (index % 5) * 0.22 : who.pace }; const g = Math.hypot(goal.x, goal.z) || 1; goal.x /= g; goal.z /= g; w.d += w.dir * dt * goal.speed * 0.98; const [hx, hz] = segPoint(w.seg, Math.min(w.seg.len, Math.max(0, w.d)), offOf(w)); if (Math.hypot(hx - q.x, hz - q.z) > 3.5) w.d -= w.dir * dt * goal.speed; if (w.d < 0 || w.d > w.seg.len) q.way = onward(w); if (Math.random() < dt * 0.012) q.stop = 5 + Math.random() * 16; }
       }
     }
     const idle = q.mood === "dead" || q.mood === "down" || q.mood === "rise"; if (idle) { q.w = { ...newWalker(q.w.yaw) }; } else { q.w = stepWalker(W, goal, true, dt); const push = me.shove ?? 0; if (push > 0.05) { q.w.x = q.w.x * 0.4 + (me.from?.[0] ?? 0) * push; q.w.z = q.w.z * 0.4 + (me.from?.[1] ?? 0) * push; me.shove = push * Math.exp(-dt * 7); } q.x += q.w.x * dt; q.z += q.w.z * dt; }
@@ -119,7 +110,7 @@ export function Walking({ who, index, id, born, onGone }: { who: Passer; index: 
     function die(hx: number, hz: number) { const how = me.how ?? {}, v = Math.min(12, me.thrown ?? 2.5), shot = how.kind === "shot"; limp(hx * v * (shot ? 0.55 : 0.75), how.lift ?? (how.kind === "car" ? 2.4 + v * 0.22 : 0.4), hz * v * (shot ? 0.55 : 0.75), how.kind === "car" || how.kind === "blast" ? 2 + v * 0.5 : 0.8, how.head ? 1.6 : 1.25, shot ? 1.8 : 0.5); cues.gone = true; feel("dead", FOLK.lie); if (Math.random() < 0.7) sfx.scream(q.x, q.z, female); }
     function byCar(c: CarPose, rel: ReturnType<typeof relation>) { const [tx, tz] = throwDir(rel, c), v = Math.abs(c.speed), hurt = roadDamage(v); personStruck(v < 8); wound(me, hurt, 0, tx, tz, Math.max(3, v * 0.85), { kind: "car", lift: 1.6 + v * 0.2 }); q.seen = me.blows ?? 0; if (me.knockedAt) die(tx, tz); else { limp(tx * Math.max(3, v * 0.7), 1.4 + v * 0.16, tz * Math.max(3, v * 0.7), 1.5 + v * 0.3); feel("down", 1.9 + Math.random() * 0.8); } }
   });
-  useFrame((_, raw) => { const q = m.current, v = vis.current, step = world.timestep; if (!v) return; q.debt = Math.min(step, q.debt + Math.min(raw, 0.1)); const k = THREE.MathUtils.clamp(q.debt / step, 0, 1); v.visible = !!q.way; v.position.lerpVectors(q.from, q.to, k); v.rotation.set(0, q.yaw0 + wrap(q.yaw1 - q.yaw0) * k, 0, "YXZ"); });
+  useFrame((_, raw) => { const q = m.current, v = vis.current, step = world.timestep; if (!v) return; q.debt = Math.min(step, q.debt + Math.min(raw, 0.1)); const k = THREE.MathUtils.clamp(q.debt / step, 0, 1); v.visible = !!q.way; if (cues.off) { v.position.set(playerPos.x, 0, playerPos.z); return; } v.position.lerpVectors(q.from, q.to, k); v.rotation.set(0, q.yaw0 + wrap(q.yaw1 - q.yaw0) * k, 0, "YXZ"); });
   return <><RigidBody ref={body} type="kinematicPosition" colliders={false} position={[index * 2, CHARACTER.feetOffset, -9000]}><CapsuleCollider args={[CHARACTER.halfHeight, CHARACTER.radius * 0.85]} collisionGroups={GROUPS} /></RigidBody><group ref={vis} visible={false}><Avatar appearance={who.app} anim={anim} kit={who.kit} motion={cues} /></group></>;
 }
 const _v = new THREE.Vector3();

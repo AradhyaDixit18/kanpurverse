@@ -19,7 +19,8 @@ import { stepStamina, runtime, fallDamage, FALL } from "./playerStatus";
 import { blowsTaken, hostile, hurtPlayer, cycleWeapon, defence, enemies, tally } from "./combatRuntime";
 import { folk } from "./folk";
 import { Ragdoll } from "./ragdoll";
-import { begin, haulOut, keep, takeable, takeLabel, type Jack } from "./carjack";
+import { begin, haulOut, keep, rideOff, takeable, takeLabel, type Jack } from "./carjack";
+import { parking } from "./parking";
 import { business, tillNear } from "./business";
 import { jobAt, startJob } from "./jobRules";
 import { net, correction } from "../net/client";
@@ -214,6 +215,7 @@ export function Player() {
     if (!danger) for (const n of NPCS) { const q = npcPositions.get(n.id) ?? { x: n.path[0][0], z: n.path[0][1] }, d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = { kind: "npc", id: n.id, label: en ? `Talk to ${n.name}` : `${n.nameHi} से बात करो` }; } }
     for (const v of Object.values(s.vehicles)) { const live = vehicleRuntime.get(v.id), d = Math.hypot((live?.x ?? v.p[0]) - p.x, (live?.z ?? v.p[2]) - p.z); if (Math.abs((live?.y ?? v.p[1]) - playerPos.y) > 3.6) continue; const boat = VEHICLE_SPECS[v.kind].cls === "boat"; if (d < (boat ? 5.9 : Math.max(bd, 4.5)) && !best) { bd = d; best = { kind: "vehicle", id: v.id, label: v.driver ? (en ? "Ride along" : "सवारी बनो") : en ? `${boat ? "Take out" : "Drive"} the ${VEHICLE_INFO[v.kind].name} (${VEHICLE_INFO[v.kind].cls})` : `${VEHICLE_INFO[v.kind].nameHi} चलाओ (${VEHICLE_INFO[v.kind].clsHi})` }; } }
     const cab = takeable(p.x, p.z); if (cab && (!best || (best.kind === "npc" && (s.wanted || cab.d < 0.7)) || (best.kind === "vehicle" && cab.d < bd - 2))) { const t = takeLabel(cab.i); best = { kind: "traffic", id: String(cab.i), label: en ? t[1] : t[0] }; }
+    const stood = parking.near(p.x, p.z); if (stood && (!best || (best.kind === "vehicle" && stood.d < bd - 1.6))) { const v = VEHICLE_INFO[stood.b.kind]; best = { kind: "traffic", id: stood.b.id, label: en ? `Take the ${v.name}` : `${v.nameHi} ले लो` }; }
     const m = s.mission; if (m && !STEPS[m.def.id] && (m.def.kind === "photo" || m.def.kind === "social")) { const cp = m.def.checkpoints[m.index]; if (cp && Math.hypot(cp[0] - p.x, cp[1] - p.z) < m.def.radius) best = { kind: "checkpoint", id: m.def.id, label: m.def.id === "laddoo_chakkar" ? (en ? "Story action" : "कहानी आगे बढ़ाओ") : m.def.kind === "photo" ? (en ? "Take photo" : "फ़ोटो लो") : en ? "Sit together" : "साथ बैठो" }; }
     if (!best) for (const l of LANDMARKS) if (l.kind !== "park" && l.kind !== "ghat" && Math.hypot(l.p[0] - p.x, l.p[1] - p.z) < Math.min(l.r, 12) + 2) { best = { kind: "landmark", id: l.id, label: en ? l.name : l.nameHi }; break; }
     for (const sh of SHOPS) { const [cx, cz] = shopCounterPoint(sh); if (Math.hypot(cx - p.x, cz - p.z) < 2.2) best = { kind: "shop", id: sh.id, label: en ? `Talk to ${sh.keeper.name}` : `${sh.keeper.nameHi} से बात करो` }; }
@@ -228,6 +230,7 @@ export function Player() {
   function interact(s: ReturnType<typeof useStore.getState>) {
     const n = s.nearby, free = () => { if (document.pointerLockElement) document.exitPointerLock(); }; if (!n) return; if (n.id === "stage") { const o = inReach(playerPos.x, playerPos.z); if (o && o.secs === 0) { sfx.ui(); o.done(); } return; }
     if (n.id === "safehouse") { s.set({ health: 100 }); if (net.save()) s.toast("सुरक्षित · Game saved", "reward"); return; }
+    if (n.id.startsWith("park:")) { if (s.vehicleTransition) return; const id = rideOff(n.id); if (!id) return; sfx.doorOpen(); net.place([playerPos.x, playerPos.y, playerPos.z]); useStore.getState().set({ vehicleTransition: "entering", nearby: undefined }); net.send({ t: "vehicle.enter", id, seat: "driver" }); return; }
     if (n.kind === "traffic") { const j = begin(Number(n.id), playerPos.x, playerPos.z); if (j) { jack.current = j; s.set({ nearby: undefined }); } return; } if (n.kind === "train") { const d = doorNear(playerPos.x, playerPos.z); if (d) { fight.current.cancel(playerMotion); board(d); const q = perch(); if (q) camYaw.v = Math.atan2(Math.sin(q.yaw) * 0.75 - Math.sin(q.dir) * 0.8, Math.cos(q.yaw) * 0.75 - Math.cos(q.dir) * 0.8); sfx.tread("wood", 1.4); s.set({ nearby: undefined }); } return; } if (n.kind === "biz") { business.use(n.id); return; } if (n.kind === "home") { atHome(n.id); if (n.id.startsWith("clothes")) free(); return; } if (n.kind === "job") { startJob(n.id); return; }
     if (n.kind === "metro") { s.set({ metro: n.id }); sfx.ui(); free(); } else if (n.kind === "shop") { s.set({ shop: n.id }); free(); } else if (n.kind === "npc") { s.set({ dialogue: { npc: n.id, lineId: "" } }); free(); }
     else if (n.kind === "vehicle") { if (s.vehicleTransition) return; s.set({ vehicleTransition: "entering" }); const v = s.vehicles[n.id]; net.send({ t: "vehicle.enter", id: n.id, seat: v?.driver ? "passenger" : "driver" }); sfx.doorOpen(); }

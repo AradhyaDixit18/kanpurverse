@@ -12,6 +12,7 @@ import { coarsen } from "./coarsen";
 import { modelMaterial } from "./mesher";
 import { YARD } from "./yardModels";
 import { yardIn, YARD_CELL, type Yard } from "./yardPlacement";
+import { parking } from "./parking";
 import { streetPoles, streetStalls } from "./propPlacement";
 import { city } from "./tileYard";
 import { TILE } from "./groundMask";
@@ -33,7 +34,7 @@ class Field {
     const n = Math.ceil(reach / YARD_CELL), a = Math.floor(x / YARD_CELL), b = Math.floor(z / YARD_CELL), list: { y: Yard; d: number }[] = []; let budget = useStore.getState().worldReady ? 14 : 400; this.done = true;
     for (let i = a - n; i <= a + n; i++) for (let j = b - n; j <= b + n; j++) { const d = Math.hypot((i + 0.5) * YARD_CELL - x, (j + 0.5) * YARD_CELL - z); if (d > reach) continue; const k = i + "," + j; let y = this.known.get(k); if (y === undefined) { if (budget-- <= 0) { this.done = false; continue; } y = yardIn(i, j); this.known.set(k, y); } if (y) list.push({ y, d }); }
     // a trunk, a pole or a stall that is there already stays, and this goes
-    const woods = new Map((city.yard?.trees() ?? []).map(t => [t.key, t.list])), clash = (y: Yard) => { const r = y.name.startsWith("washing") ? 2.2 : 1; if (streetStalls.list.some(s => Math.hypot(s.p[0] - y.x, s.p[1] - y.z) < 1.5 + r) || streetPoles.list.some(s => Math.hypot(s.p[0] - y.x, s.p[1] - y.z) < r)) return true; const t = woods.get(Math.floor(y.x / TILE) + "," + Math.floor(y.z / TILE)); if (t) for (let i = 0; i < t.length; i += TREE_STRIDE) if (Math.abs(t[i] - y.x) < r && Math.abs(t[i + 1] - y.z) < r) return true; return false; };
+    const woods = new Map((city.yard?.trees() ?? []).map(t => [t.key, t.list])), rides = parking.list.filter(b => Math.abs(b.x - x) < reach + 3 && Math.abs(b.z - z) < reach + 3), clash = (y: Yard) => { const r = y.name.startsWith("washing") ? 2.2 : 1; if (rides.some(b => Math.hypot(b.x - y.x, b.z - y.z) < 1 + r)) return true; if (streetStalls.list.some(s => Math.hypot(s.p[0] - y.x, s.p[1] - y.z) < 1.5 + r) || streetPoles.list.some(s => Math.hypot(s.p[0] - y.x, s.p[1] - y.z) < r)) return true; const t = woods.get(Math.floor(y.x / TILE) + "," + Math.floor(y.z / TILE)); if (t) for (let i = 0; i < t.length; i += TREE_STRIDE) if (Math.abs(t[i] - y.x) < r && Math.abs(t[i + 1] - y.z) < r) return true; return false; };
     for (let i = list.length - 1; i >= 0; i--) if (clash(list[i].y)) list.splice(i, 1);
     this.at = { x, z }; if (this.known.size > 6000) this.known.clear(); const count = new Map<THREE.InstancedMesh, number>();
     for (const { y, d } of list) { const m = this.meshes(y.name)[d < GRADES[0] * near ? 0 : d < GRADES[1] * near ? 1 : 2], c = count.get(m) ?? 0; if (c >= MOST) continue; this.o.position.set(y.x, 0, y.z); this.o.rotation.y = y.yaw; this.o.updateMatrix(); m.setMatrixAt(c, this.o.matrix); count.set(m, c + 1); }

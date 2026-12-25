@@ -210,11 +210,13 @@ export function toGeometry(p: Patch, paint: Paint, weights: Weights = weigh, uvO
 
 // ---- body, eyes, brows ----
 const inFace = (x: number, y: number, z: number, grow: number) => z > 0.034 - grow && y > 1.584 - grow && y < 1.716 + grow && Math.abs(x) < 0.064 + grow;
+/** With big cells the surface can fall in the outermost layer of the box, which has no faces: there the box is a little larger. */
+const roomy = (f: Sdf, min: V3, max: V3, cell: number, keep?: (x: number, y: number, z: number) => boolean) => { const p = cell > 0.009 ? cell * 1.3 : 0; return polygonise(f, [min[0] - p, min[1] - p, min[2] - p], [max[0] + p, max[1] + p, max[2] + p], cell, keep); };
 /** The whole body as overlapping patches: coarse where clothes cover it, fine on the hands, finest on the face. */
 export function bodyPatch(f: boolean, detail = 1): Patch {
   const d = bodyField(f), isHand = (x: number, y: number) => { const ax = Math.abs(x); return armT(ax, y) > 0.525 && armU(ax, y) > -0.09; };
   const trunk = polygonise(d, [-0.6, -0.02, -0.2], [0.6, 1.6, 0.21], 0.0172 / detail, (x, y) => y < 1.552 && !isHand(x, y));
-  const head = polygonise(d, [-0.1, 1.5, -0.125], [0.1, 1.82, 0.13], 0.0064 / detail, (x, y, z) => y >= 1.528 && !inFace(x, y, z, -0.006));
+  const head = roomy(d, [-0.1, 1.5, -0.125], [0.1, 1.82, 0.13], 0.0064 / detail, (x, y, z) => y >= 1.528 && !inFace(x, y, z, -0.006));
   const face = polygonise(d, [-0.012, 1.565, 0.02], [0.08, 1.735, 0.125], (detail >= 1 ? 0.0023 : 0.0028) / detail, (x, y, z) => x > -0.002 && inFace(x, y, z, 0));
   const hand = polygonise(d, [0.49, 0.88, -0.065], [0.71, 1.13, 0.075], 0.0056 / detail, (x, y) => armT(x, y) > 0.505);
   return join([trunk, head, face, mirror(face), hand, mirror(hand)]);
@@ -266,6 +268,8 @@ function browsGeometry(f: boolean, detail: number) {
 const hairline = (z: number) => 1.618 + 0.078 * ease(-0.085, -0.035, z) + 0.05 * ease(0.004, 0.05, z);
 /** How far (m) a point on the head lies above the edge of the hair. The painted roots on the forehead (faceArt.ts) follow the same line. */
 export const rootAbove = (ax: number, y: number, z: number, f: boolean) => y - hairline(z) + (f ? 0.003 - 0.012 * (1 - ease(0, 0.05, ax)) * ease(0.03, 0.055, z) : -0.007 * ease(0.004, 0.03, ax) * ease(0.03, 0.055, z));
+/** How much of the skin at a point on a standing body is covered by hair, 0..1: drawn plainly the hair is a coarse shell, and the scalp would show through it. */
+export const scalp = (x: number, y: number, z: number, f: boolean) => (y < 1.6 || y > 1.9 ? 0 : ease(-0.004, 0.008, rootAbove(Math.abs(x), y, z, f)));
 /** Thickness of hair: under the skin below the hairline, thin at it, full a few centimetres above, so there is no helmet edge. */
 const grown = (x: number, y: number, z: number, full: number, f = false) => { const a = rootAbove(Math.abs(x), y, z, f); return full * ease(0, 0.05, a) - 0.005 * (1 - ease(-0.004, 0.012, a)); };
 /** The valley of a parting; the line of scalp in it is drawn by the shader, finer than any mesh. */
@@ -336,7 +340,7 @@ export const humanBody = (f: boolean, detail = 1) => once(["body", f, detail].jo
 ], f ? FEMALE_SCALE : 1, f ? SHOULDERS_IN : 0));
 export const humanHair = (name: string, detail = 1) => once(["hair", name, detail].join(), () => {
   const h = HAIR_STYLES[name] ?? HAIR_STYLES.Hair_SimpleParted, uv = (x: number, y: number, z: number): [number, number] => [Math.abs(Math.atan2(x, z + 0.012)) * 0.9, y * 3];
-  const geo = toGeometry(polygonise(h.field, h.min, h.max, (h.cell ?? (detail >= 1 ? 0.0048 : 0.0068)) / detail, h.keep), (_x, _y, _z, o) => { o.setRGB(1, 1, 1); }, hairWeights, uv);
+  const geo = toGeometry(roomy(h.field, h.min, h.max, (h.cell ?? (detail >= 1 ? 0.0048 : 0.0068)) / detail, h.keep), (_x, _y, _z, o) => { o.setRGB(1, 1, 1); }, hairWeights, uv);
   const P = geo.getAttribute("position"), at = PARTING[name], part = new Float32Array(P.count); for (let i = 0; i < P.count; i++) part[i] = at === undefined ? 9 : P.getX(i) - at;
   if (name === "Hair_Plait") { const U = geo.getAttribute("uv"); for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i); if (y > PLAIT.top || y < PLAIT.tie + 0.004 || P.getZ(i) > -0.07) continue; const n = Math.round((PLAIT.top - y) / PLAIT.step); let best = lobe(Math.max(0, n - 1), x, y); for (const j of [n, n + 1]) { const q = lobe(j, x, y); if (Math.hypot(q.u / 2.2, q.v) < Math.hypot(best.u / 2.2, best.v)) best = q; } U.setXY(i, best.v * 11 + best.side, best.u * 3); part[i] = best.side; } } // strands lie along each lobe
   geo.setAttribute("part", new THREE.BufferAttribute(part, 1));

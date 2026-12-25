@@ -12,5 +12,5 @@ export interface BodyCues {
   /** The body has gone limp: the clips stand aside until it is handed back. */ rag?: Ragdoll | null; /** Eyes closed for good. */ gone?: boolean;
   act?: Act | null; /** Time stands nearly still for a blink when a blow lands. */ freeze?: number;
   carry?: { along: [number, number, number]; fingers?: [number, number, number]; weight: number } | null; /** How far along a stick the hand sits (m from the butt). */ grip?: number;
-  ground?: ((x: number, z: number) => number) | null; /** Set by the body: strides 0..1, for footsteps and the camera. */ phase?: number;
+  ground?: ((x: number, z: number) => number) | null; /** Set by the body: strides 0..1, for footsteps and the camera. */ phase?: number; /** Where in the stride to begin walking. */ start?: number; /** Nobody is him just now: nothing need be worked out. */ off?: boolean;
 }

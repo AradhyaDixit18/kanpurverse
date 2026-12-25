@@ -73,6 +73,13 @@ export function stallAt(r: Seg, d: number): Stall | null {
   const back = segPoint(r, d, side * (r.w / 2 + off + (along ? 0 : 1))); if (insideBuilding(back[0], back[1], 0.3)) return null; return { p, rot: along ? facing + Math.PI / 2 : facing, kind, seed, turn: along ? 0 : stallCollision(kind, seed).yaw };
 }
 
+/** Where a bin, a letter box, a hand pump or a milestone may stand `d` metres along a street. */
+export function bitAt(r: Seg, d: number): { p: [number, number]; seed: number; side: number } | null {
+  const seed = Math.round(r.a[0] * 11 + r.a[1] * 5 + d), side = chance(seed, 4) < 0.5 ? 1 : -1, p = segPoint(r, d, side * (r.w / 2 + kerbRoom(r) - 0.8)); if ((r.pw ?? 2.2) < 1.5 || chance(seed, 5) > 0.6 || !propSpotClear(p[0], p[1], 0.7, roadsNear(p[0], p[1], 40)) || insideBuilding(p[0], p[1], 0.7)) return null; return { p, seed, side };
+}
+/** Where a hoarding may stand on one side of a wide road. */
+export function boardAt(r: Seg, d: number, side: number): [number, number] | null { const p = segPoint(r, d, side * (r.w / 2 + (r.pw ?? 2.2) + 2.2)); return r.w < 10 || insideBuilding(p[0], p[1], 3) || !propSpotClear(p[0], p[1], 3.6, roadsNear(p[0], p[1], 60)) ? null : p; }
+
 /** The roadside stalls Props.tsx actually built, published the same way so their vendors and customers (NPCs.tsx) stand at real stalls. */
 export const streetStalls: { list: Stall[]; version: number } = { list: [], version: 0 };
 /** Who stands at a stall, in world space. A stall faces the road along its local +z: the vendor is behind the counter, a customer in front. */

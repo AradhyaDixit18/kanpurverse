@@ -17,9 +17,9 @@ import { item, type Appearance, type AnimState, type Hold, type Outfit } from "@
 import { HAIR_COLORS, TOPS, BOTTOMS, SHOES } from "./avatarPalette";
 import { graphicsNow, useGraphics } from "../state/store";
 import type { PersonKit } from "./peopleKit";
-import { onePiece, rehearse } from "./peopleMerge";
+import { distant, onePiece, rehearse } from "./peopleMerge";
 import { inView } from "./inView";
-import { humanBody, humanHair } from "./proceduralHuman";
+import { FEMALE_SCALE, humanBody, humanHair } from "./proceduralHuman";
 import { GAITS, halfClips, SNEAK } from "./motionClips";
 import { Sitter } from "./seating";
 import { BodyLayer } from "./bodyLayer";
@@ -89,6 +89,9 @@ const wantUp = new Map<string, number>(); // scratch, reused by every person eac
 const lookKey = (appearance: Appearance, protagonist?: boolean, outfit?: Outfit, kit?: PersonKit) => JSON.stringify([appearance, protagonist ? outfit ?? {} : null, kit ?? null]);
 /** Dresses someone while the loading screen is up, so that meeting them later costs nothing. */
 export function rehearsePerson(appearance: Appearance, kit?: PersonKit) { buildCharacter(appearance, false, undefined, kit, graphicsNow().figures).dispose(); const key = lookKey(appearance, false, undefined, kit); WHOLE.forEach((detail, i) => rehearse(key + i, () => buildCharacter(appearance, false, undefined, kit, detail).root)); }
+/** The same person for the crowd in the distance (Throng.tsx), and how large he is drawn. */
+export const farPerson = (appearance: Appearance, kit?: PersonKit) => distant(lookKey(appearance, false, undefined, kit) + 1, () => buildCharacter(appearance, false, undefined, kit, WHOLE[1]).root);
+export function farSize(appearance: Appearance, kit?: PersonKit): [number, number] { const s = appearance.body === "f" ? FEMALE_SCALE : 1, h = kit?.height ?? 1; return [(kit?.build ?? 1) * h * s, h * s]; }
 export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weapon, kit, motion, ride, hold }: HumanProps) {
   const key = lookKey(appearance, protagonist, outfit, kit), g = useGraphics(), fine = protagonist ? g.herself : g.figures;
   const built = useMemo(() => {
@@ -106,14 +109,14 @@ export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weap
 
   useFrame((state, raw) => {
     // people out of sight or far away cost next to nothing; what they missed is made up in one step
-    const g = box.current; if (!g) return; g.getWorldPosition(_at); const away = _at.distanceTo(state.camera.position), seen = protagonist || away < 4 || !!motion?.rag?.busy || inView(state.camera, state.clock.elapsedTime, _at.x, _at.y + 0.9, _at.z, 2.6); if (!g.parent?.visible && !protagonist) return; owed.current += raw; if (g.visible !== seen) g.visible = seen; const skip = protagonist ? 0 : !seen ? 9 : away > 55 ? 0.066 : away > 26 ? 0.032 : 0; if (skip && owed.current < skip) return; const dt = owed.current; owed.current = 0; if (!seen) return;
+    const g = box.current; if (!g || motion?.off) return; g.getWorldPosition(_at); const away = _at.distanceTo(state.camera.position), seen = protagonist || away < 4 || !!motion?.rag?.busy || inView(state.camera, state.clock.elapsedTime, _at.x, _at.y + 0.9, _at.z, 2.6); if (!g.parent?.visible && !protagonist) return; owed.current += raw; if (g.visible !== seen) g.visible = seen; const skip = protagonist ? 0 : !seen ? 9 : away > 55 ? 0.066 : away > 26 ? 0.032 : 0; if (skip && owed.current < skip) return; const dt = owed.current; owed.current = 0; if (!seen) return;
     if (built.levels.length) { const now = level.current, far = away / graphicsNow().near, next = far < DRESS[0] * (now > 0 ? 1 : 1.12) ? 0 : far < DRESS[1] * (now > 1 ? 1 : 1.12) ? 1 : 2; if (next !== now) { level.current = next; built.levels.forEach((l, i) => { for (const o of l) o.visible = i === next; }); } }
     const rag = motion?.rag ?? null; if (limp.current && limp.current !== rag) limp.current.restore(); limp.current = rag; if (rag && !rag.rising) { if (!rag.live) { layer?.undo(); rag.start(built.root); } if (!rag.asleep) { rag.step(dt); rag.apply(); } if (!built.levels.length || level.current === 0) built.eyes.visible = !motion!.gone; return; } rag?.undo(); if (motion && !motion.gone && !built.levels.length && blink.current > 0.1) built.eyes.visible = true;
     const frozen = motion?.freeze && motion.freeze > 0; if (frozen) motion!.freeze! -= dt; const step = Math.min(dt, 0.1) * (frozen ? 0.06 : 1), moving = MOVING[anim], live = playing.current, clip = clipFor(anim, ride), halves = halfClips(); wantUp.clear(); layer?.undo();
     // legs and body: the two gaits either side of her real speed, in step
     const v = motion ? motion.speed : speed ?? moving ?? 0, low = motion?.low ?? 0;
     if (moving !== undefined || (motion && v > 0.35 && anim === "idle")) {
-      const g = locomotion(Math.max(0.3, motion ? v : speed ?? moving ?? 1)); if (!was.current) phase.current = 0.29; was.current = true; phase.current = (phase.current + (motion?.back ? -1 : 1) * (low > 0.5 ? v / (SNEAK.speed * SNEAK.time) : g.cadence) * step + 1) % 1; if (low < 1) { wantUp.set(g.a, (1 - g.mix) * (1 - low)); wantUp.set(g.b, (g.a === g.b ? 1 : g.mix) * (1 - low)); } if (low > 0) wantUp.set("Sneak_Loop", low);
+      const g = locomotion(Math.max(0.3, motion ? v : speed ?? moving ?? 1)); if (!was.current) phase.current = motion?.start ?? 0.29; was.current = true; phase.current = (phase.current + (motion?.back ? -1 : 1) * (low > 0.5 ? v / (SNEAK.speed * SNEAK.time) : g.cadence) * step + 1) % 1; if (low < 1) { wantUp.set(g.a, (1 - g.mix) * (1 - low)); wantUp.set(g.b, (g.a === g.b ? 1 : g.mix) * (1 - low)); } if (low > 0) wantUp.set("Sneak_Loop", low);
     } else { was.current = false; const spin = Math.abs(motion?.turning ?? 0) > 1.4 && anim === "idle"; wantUp.set(anim !== "idle" ? clip.clip : spin ? "Turn_Loop" : low > 0.5 ? "Sneak_Idle_Loop" : motion?.guard ?? motion?.idle ?? clip.clip, 1); }
     if (motion) motion.phase = phase.current;
     const blend = live.size === 0 ? 1 : 1 - Math.exp(-step * (anim === "jump" || anim === "fall" ? 14 : 9.5));
@@ -169,7 +172,7 @@ const lenses = () => shape("lenses", () => { const lens = (x: number) => { const
 export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: Outfit, kit?: PersonKit, /** How finely: the crowd is drawn a little coarser than Kanupriya (graphics.ts). */ detail = 1) {
   const f = app.body === "f", root = cloneSkinned(humanBody(f, detail).scene) as THREE.Group;
   const body = root.getObjectByName("Body") as THREE.SkinnedMesh, eyes = root.getObjectByName("Eyes") as THREE.SkinnedMesh, brows = root.getObjectByName("Eyebrows") as THREE.SkinnedMesh, figure = body.parent!, skeleton = body.skeleton;
-  const hairColour = HAIR_COLORS[app.hairColor] ?? 0x1a1a1a, skin = tinted("skin" + app.skin + f + (detail >= 0.5) + hairColour, body.material as THREE.Material, c => c.setScalar(SKIN_SCALE[app.skin] ?? 1)); skin.userData.roots ??= hairTint(hairColour, new THREE.Color()).multiplyScalar(0.42);
+  const hairColour = HAIR_COLORS[app.hairColor] ?? 0x1a1a1a, skin = tinted("skin" + app.skin + f + (detail >= 0.5) + hairColour, body.material as THREE.Material, c => c.setScalar(SKIN_SCALE[app.skin] ?? 1)); skin.userData.roots ??= hairTint(hairColour, new THREE.Color()).multiplyScalar(0.42); skin.userData.female = f;
   body.material = skin; body.castShadow = true; body.receiveShadow = true;
   for (const m of [eyes, brows]) m.bind(skeleton, body.bindMatrix); // one skeleton to update, not three
   const wear = (geo: THREE.BufferGeometry, mat: THREE.Material, cast = protagonist) => { const m = new THREE.SkinnedMesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; figure.add(m); m.bind(skeleton, body.bindMatrix); };

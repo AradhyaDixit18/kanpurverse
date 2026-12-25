@@ -108,14 +108,14 @@ const BODY = `
 `;
 export interface CarSkin { near: THREE.MeshPhysicalMaterial; glass: THREE.MeshPhysicalMaterial; far: THREE.MeshPhysicalMaterial; lamp: THREE.Vector4; dispose: () => void }
 const sheets = new Map<VehicleKind, THREE.Vector4[]>();
-/** Paint and glass for one car. `lamp` is (headlights, tail lights, left indicator, right indicator) and may be changed every frame. */
-export function carSkin(kind: VehicleKind, color: number, lamp = new THREE.Vector4()): CarSkin {
+/** Paint and glass for one car. `lamp` is (headlights, tail lights, left indicator, right indicator) and may be changed every frame. With `many` the paint comes with each instance, as `aBody`. */
+export function carSkin(kind: VehicleKind, color: number, lamp = new THREE.Vector4(), many = false): CarSkin {
   let q = sheets.get(kind); if (!q) sheets.set(kind, (q = sheet(kind))); const paint = new THREE.Color(color), quads = q;
   const make = (pass: number) => { const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: pass === 1 ? 1.6 : 1.15, transparent: pass === 1, depthWrite: pass !== 1 });
     m.onBeforeCompile = s => {
       s.uniforms.uQ = { value: quads }; s.uniforms.uPaint = { value: paint }; s.uniforms.uLamp = { value: lamp }; s.uniforms.uPass = { value: pass }; s.uniforms.uNight = facadeUniforms.uNight; s.uniforms.uWet = facadeUniforms.uWet;
-      s.vertexShader = "attribute vec3 aRaw; varying vec3 vRaw; varying vec3 vRn;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vRaw = aRaw; vRn = normal;");
-      s.fragmentShader = COMMON + s.fragmentShader.replace("#include <map_fragment>", BODY).replace("#include <roughnessmap_fragment>", "float roughnessFactor = cRough;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = cMetal;").replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += cGlow;").replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= cCoat;");
-    }; m.customProgramCacheKey = () => "kanpur-car"; return m; };
+      s.vertexShader = (many ? "attribute vec4 aBody; varying vec3 uPaint;\n" : "") + "attribute vec3 aRaw; varying vec3 vRaw; varying vec3 vRn;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vRaw = aRaw; vRn = normal;" + (many ? " uPaint = aBody.rgb;" : ""));
+      s.fragmentShader = (many ? COMMON.replace("uniform vec3 uPaint;", "varying vec3 uPaint;") : COMMON) + s.fragmentShader.replace("#include <map_fragment>", BODY).replace("#include <roughnessmap_fragment>", "float roughnessFactor = cRough;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = cMetal;").replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += cGlow;").replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= cCoat;");
+    }; m.customProgramCacheKey = () => "kanpur-car" + many; return m; };
   const near = make(0), glass = make(1), far = make(2); return { near, glass, far, lamp, dispose: () => { near.dispose(); glass.dispose(); far.dispose(); } };
 }

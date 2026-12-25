@@ -26,7 +26,7 @@ describe("central graphics configuration", () => {
     expect(resolveGraphics("ultra", { post: false }).post).toBe(false);
   });
   it("effects level drives particles, crowd and traffic", () => {
-    const lo = resolveGraphics("ultra", { effects: "low" }); expect(lo.dustScale).toBe(0); expect(lo.traffic).toBe(12); expect(lo.crowd).toBe(8);
+    const lo = resolveGraphics("ultra", { effects: "low" }); expect(lo.dustScale).toBe(0); expect(lo.traffic).toBe(20); expect(lo.crowd).toBe(12); expect(lo.throng).toBe(42);
     expect(Object.keys(PRESETS)).toEqual(["low", "medium", "high", "ultra"]);
   });
 });

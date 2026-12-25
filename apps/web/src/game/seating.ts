@@ -5,6 +5,7 @@
  */
 import * as THREE from "three";
 import type { Hold } from "@kanpurverse/shared";
+import { scalp } from "./proceduralHuman";
 
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(), w = new THREE.Vector3(), joint = new THREE.Vector3(), goal = new THREE.Vector3(), pole = new THREE.Vector3(), q = new THREE.Quaternion(), pq = new THREE.Quaternion(), oq = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
 /** Turn a bone, in the world, by the smallest rotation that takes one direction to another. */
@@ -36,13 +37,13 @@ export class Sitter {
 export function bakePerson(root: THREE.Object3D, skip: (m: THREE.Mesh) => boolean = () => false): THREE.BufferGeometry {
   root.updateMatrixWorld(true); const pos: number[] = [], nor: number[] = [], col: number[] = [], pbr: number[] = [], idx: number[] = [], cache = new Map<THREE.Skeleton, Float32Array[]>(), n3 = new THREE.Matrix3(), v = new THREE.Vector3(), m4 = new THREE.Matrix4();
   root.traverse(o => {
-    const m = o as THREE.SkinnedMesh; if (!m.isMesh || !m.visible || skip(m)) return; const g = m.geometry, P = g.getAttribute("position"), N = g.getAttribute("normal"), C = g.getAttribute("color"), I = g.getIndex(), mat = m.material as THREE.MeshStandardMaterial, base = pos.length / 3, tint = mat.color, dim = mat.map ? 0.9 : 1, map = new Int32Array(P.count).fill(-1); let used = 0;
+    const m = o as THREE.SkinnedMesh; if (!m.isMesh || !m.visible || skip(m)) return; const g = m.geometry, P = g.getAttribute("position"), N = g.getAttribute("normal"), C = g.getAttribute("color"), I = g.getIndex(), mat = m.material as THREE.MeshStandardMaterial, base = pos.length / 3, tint = mat.color, dim = mat.map ? 0.9 : 1, roots = m.name === "Body" ? (mat.userData.roots as THREE.Color | undefined) : undefined, map = new Int32Array(P.count).fill(-1); let used = 0;
     let bones: Float32Array[] | null = null; if (m.isSkinnedMesh) { bones = cache.get(m.skeleton) ?? null; if (!bones) { bones = m.skeleton.bones.map((bone, i) => new Float32Array(m4.multiplyMatrices(bone.matrixWorld, m.skeleton.boneInverses[i]).elements)); cache.set(m.skeleton, bones); } } else n3.getNormalMatrix(m.matrixWorld);
     const J = g.getAttribute("skinIndex"), W = g.getAttribute("skinWeight"), e = new Float64Array(12);
     const put = (i: number) => { if (map[i] >= 0) return map[i]; map[i] = base + used++;
       if (bones) { e.fill(0); for (let k = 0; k < 4; k++) { const s = W.getComponent(i, k); if (s === 0) continue; const B = bones[J.getComponent(i, k)]; for (let r = 0; r < 3; r++) { e[r] += B[r] * s; e[r + 3] += B[r + 4] * s; e[r + 6] += B[r + 8] * s; e[r + 9] += B[r + 12] * s; } } const x = P.getX(i), y = P.getY(i), z = P.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i); pos.push(e[0] * x + e[3] * y + e[6] * z + e[9], e[1] * x + e[4] * y + e[7] * z + e[10], e[2] * x + e[5] * y + e[8] * z + e[11]); v.set(e[0] * nx + e[3] * ny + e[6] * nz, e[1] * nx + e[4] * ny + e[7] * nz, e[2] * nx + e[5] * ny + e[8] * nz).normalize(); nor.push(v.x, v.y, v.z); }
       else { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(n3).normalize(); nor.push(v.x, v.y, v.z); }
-      const has = C && mat.vertexColors; col.push(tint.r * dim * (has ? C.getX(i) : 1), tint.g * dim * (has ? C.getY(i) : 1), tint.b * dim * (has ? C.getZ(i) : 1)); pbr.push(mat.roughness, mat.metalness, 0); return map[i]; };
+      const has = C && mat.vertexColors; col.push(tint.r * dim * (has ? C.getX(i) : 1), tint.g * dim * (has ? C.getY(i) : 1), tint.b * dim * (has ? C.getZ(i) : 1)); if (roots) { const h = scalp(P.getX(i), P.getY(i), P.getZ(i), !!mat.userData.female), q = col.length - 3; if (h > 0) for (const [c, v] of [roots.r, roots.g, roots.b].entries()) col[q + c] = col[q + c] * (1 - h) + Math.min(1, v * 1.6) * h; } pbr.push(mat.roughness, mat.metalness, 0); return map[i]; };
     for (let i = 0, n = I ? I.count : P.count; i < n; i++) idx.push(put(I ? I.getX(i) : i));
   });
   const g = new THREE.BufferGeometry(), at = (name: string, list: number[]) => g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(list), 3)); at("position", pos); at("normal", nor); at("color", col); at("aPbr", pbr); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1)); g.computeBoundingSphere(); return g;

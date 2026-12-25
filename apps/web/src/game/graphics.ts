@@ -31,7 +31,7 @@ export interface ResolvedGraphics {
   shadows: ShadowQuality; shadowMap: number; shadowExtent: number; softShadows: boolean; /** Reach (m) and size of the second shadow map, of buildings only; 0 is none. */ farShadow: number; farMap: number; /** Corners and the feet of things are a little darker, as light has less room to get there. */ contact: boolean;
   aa: AAMode; ao: AOMode; post: boolean; ibl: boolean;
   viewDistance: number; fogNear: number; cameraFar: number;
-  effects: Level; traffic: number; crowd: number; dustScale: number;
+  effects: Level; traffic: number; /** How many different passers-by there are, and how many people are about in a busy street at most. */ crowd: number; throng: number; dustScale: number;
   /** Sharpness: least and most device pixels per CSS pixel, and the millions of pixels a frame may have. */ dpr: [number, number]; pixels: number; resScale: number; adaptive: boolean;
   /** 250 m map tiles kept standing in each direction, and the size of each one's ground mask in pixels. */
   tiles: number; groundMask: number;
@@ -78,7 +78,7 @@ export function resolveGraphics(quality: Quality, overrides: GraphicsOverrides =
     shadows: o.shadows, shadowMap: SHADOW_MAP[o.shadows], shadowExtent: SHADOW_EXTENT[o.shadows], softShadows: o.shadows !== "low", farShadow: { off: 0, low: 0, medium: 190, high: 250, ultra: 330 }[o.shadows], farMap: { off: 0, low: 0, medium: 1024, high: 2048, ultra: 4096 }[o.shadows], contact: o.post && o.ao === "off",
     aa: o.aa, ao: o.post ? o.ao : "off", post: o.post, ibl: o.ibl,
     viewDistance, fogNear: Math.round(viewDistance * 0.3), cameraFar: Math.round(viewDistance * 1.9),
-    effects: o.effects, traffic: o.effects === "low" ? 12 : o.effects === "medium" ? 24 : 36, crowd: o.effects === "low" ? 8 : o.effects === "medium" ? 18 : 28,
+    effects: o.effects, traffic: o.effects === "low" ? 20 : o.effects === "medium" ? 42 : quality === "ultra" ? 92 : 74, crowd: o.effects === "low" ? 12 : o.effects === "medium" ? 20 : 28, throng: o.effects === "low" ? 42 : o.effects === "medium" ? 95 : quality === "ultra" ? 230 : 170,
     dustScale: o.effects === "low" ? 0 : o.effects === "medium" ? 0.6 : 1,
     dpr: [Math.min(0.75 * resScale, cap), cap], pixels: PIXELS[quality], resScale, adaptive: o.adaptive, ...LAND[quality],
   };

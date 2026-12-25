@@ -161,13 +161,13 @@ export function wheelLayout(kind: VehicleKind): { x: number; z: number; front: b
 /** The clock every blue light beats to, moved on once a frame. */
 export const beat = { value: 0 };
 export interface KitSkin { mat: THREE.MeshPhysicalMaterial; lamp: THREE.Vector4; /** 1 while the police lights are going. */ siren: { value: number } }
-/** One material per vehicle: reads the paint colour and the four lamp levels (head, tail, left, right). */
-export function kitSkin(color: number, lamp = new THREE.Vector4()): KitSkin {
+/** One material per vehicle: reads the paint colour and the four lamp levels (head, tail, left, right). With `many` the paint comes with each instance, as `aBody`. */
+export function kitSkin(color: number, lamp = new THREE.Vector4(), many = false): KitSkin {
   const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.08 }), paintColor = new THREE.Color(color), siren = { value: 0 };
   m.onBeforeCompile = s => {
     s.uniforms.uBody = { value: paintColor }; s.uniforms.uSiren = siren; s.uniforms.uBeat = beat; s.uniforms.uLamp = { value: lamp }; s.uniforms.uNight = facadeUniforms.uNight; s.uniforms.uWet = facadeUniforms.uWet;
-    s.vertexShader = "attribute vec3 aPbr; varying vec3 vPbr; varying vec3 vKp; varying float vKu;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vPbr = aPbr; vKp = position; vKu = normal.y;");
-    s.fragmentShader = `uniform vec3 uBody; uniform vec4 uLamp; uniform float uNight, uWet, uSiren, uBeat; varying vec3 vPbr; varying vec3 vKp; varying float vKu; vec3 kGlow; float kR, kM, kC;
+    s.vertexShader = (many ? "attribute vec4 aBody; varying vec3 uBody;\n" : "") + "attribute vec3 aPbr; varying vec3 vPbr; varying vec3 vKp; varying float vKu;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vPbr = aPbr; vKp = position; vKu = normal.y;" + (many ? " uBody = aBody.rgb;" : ""));
+    s.fragmentShader = `${many ? "varying" : "uniform"} vec3 uBody; uniform vec4 uLamp; uniform float uNight, uWet, uSiren, uBeat; varying vec3 vPbr; varying vec3 vKp; varying float vKu; vec3 kGlow; float kR, kM, kC;
       float kh(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float kn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(kh(i), kh(i + vec3(1, 0, 0)), f.x), mix(kh(i + vec3(0, 1, 0)), kh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(kh(i + vec3(0, 0, 1)), kh(i + vec3(1, 0, 1)), f.x), mix(kh(i + vec3(0, 1, 1)), kh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
     ` + s.fragmentShader.replace("#include <color_fragment>", `
@@ -176,5 +176,5 @@ export function kitSkin(color: number, lamp = new THREE.Vector4()): KitSkin {
         else kGlow = c * (code < 0.0 ? -code : code * uNight);
         float n = kn(vKp * 5.0) * 0.6 + kn(vKp * 21.0) * 0.4, film = clamp((0.1 + 0.28 * n) * smoothstep(0.35, -0.75, vKp.y) + 0.1 * n * clamp(vKu, 0.0, 1.0), 0.0, 0.6) * dirt * (1.0 - 0.6 * uWet); c *= 1.0 + (n - 0.5) * 0.12 * kR; diffuseColor.rgb = mix(c, vec3(0.33, 0.275, 0.21), film); kR = mix(kR, 0.85, film); kC *= 1.0 - film * 1.2; }`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = kR;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = kM;").replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kGlow;").replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= kC;");
-  }; m.customProgramCacheKey = () => "kanpur-kit"; return { mat: m, lamp, siren };
+  }; m.customProgramCacheKey = () => "kanpur-kit" + many; return { mat: m, lamp, siren };
 }

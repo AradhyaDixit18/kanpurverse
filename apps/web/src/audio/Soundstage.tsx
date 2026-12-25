@@ -13,6 +13,7 @@ import { street } from "../game/carjack";
 import { sirens } from "../game/Police";
 import { chopper } from "../game/Chopper";
 import { folk } from "../game/folk";
+import { about } from "../game/streetFolk";
 import { law } from "../game/law";
 import { once } from "../game/input";
 import { playerPos, vehicleTelemetry } from "../game/refs";
@@ -33,7 +34,7 @@ export function Soundstage() {
     conduct({ menu: false, riding: !!s.inVehicle && vehicleTelemetry.kind !== "cyclerickshaw" && vehicleTelemetry.kind !== "rowboat", stars: s.wanted, near: law.near, quiet: quiet || !!s.dialogue || !!s.cutscene });
     // the hum of the streets round about, thinner at night and from high up
     k.roads -= step; if (k.roads <= 0) { k.roads = 1; k.busy = Math.min(1, roadsNear(x, z, 110).reduce((a, r) => a + r.len * r.w, 0) / 6500); } k.hum.set("rumble", (0.1 + 0.3 * k.busy) * (1 - 0.45 * dark) * (1 - 0.5 * up)); k.wind.set("gale", Math.min(0.5, 0.04 + weatherNow.wind * 0.12 + 0.4 * up + (s.inVehicle ? Math.min(0.3, Math.abs(vehicleTelemetry.speed) * 0.0085) : 0)), 0.9 + Math.min(0.7, Math.abs(vehicleTelemetry.speed) * 0.01 * (s.inVehicle ? 1 : 0))); k.rain.set("rain", weatherNow.rain * 0.42);
-    let people = 0; for (const e of folk.values()) if (e.side === "folk" && !e.knockedAt) { const d = Math.hypot(e.pos.x - x, e.pos.z - z); if (d < 38) people += 1 - d / 38; } k.talk.set("walla", s.wanted ? 0 : Math.min(0.2, people * 0.028) * (1 - 0.4 * dark), 1, 0, 3400); k.birds.set("sparrows", (1 - dark) * 0.055 * (1 - up) * (weatherNow.rain > 0.2 ? 0 : 1)); k.night.set("crickets", dark * 0.075 * (1 - 0.6 * k.busy) * (1 - up)); const bank = Math.max(0, 1 - Math.max(0, z + 1780) / 260); k.water.set("river", bank * 0.16);
+    let people = 0; for (const e of folk.values()) if (e.side === "folk" && !e.knockedAt) { const d = Math.hypot(e.pos.x - x, e.pos.z - z); if (d < 38) people += 1 - d / 38; } for (const e of about.now?.list ?? []) if (!e.real && !e.flee && e.away < 70) people += 0.6 * (1 - e.away / 70); k.talk.set("walla", s.wanted ? 0 : Math.min(0.22, people * 0.02) * (1 - 0.4 * dark), 1, 0, 3400); k.birds.set("sparrows", (1 - dark) * 0.055 * (1 - up) * (weatherNow.rain > 0.2 ? 0 : 1)); k.night.set("crickets", dark * 0.075 * (1 - 0.6 * k.busy) * (1 - up)); const bank = Math.max(0, 1 - Math.max(0, z + 1780) / 260); k.water.set("river", bank * 0.16);
     // now and then something further off
     k.call -= step; if (k.call < 0 && !quiet) { k.call = 7 + Math.random() * 15; const a = Math.random() * 6.28, r = 35 + Math.random() * 60, at = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r }, t = s.worldTime, pick = Math.random(); if (dark > 0.6) play(pick < 0.7 ? "bark" : "cooker", { gain: 0.5, at, reach: 26, vary: 5, echo: 0.4, bus: "city" }); else if (t > 0.22 && t < 0.36 && pick < 0.5) play("bell", { gain: 0.34, at, reach: 34, echo: 0.5, bus: "city" }); else play(pick < 0.34 ? "koel" : pick < 0.62 ? "crow" : pick < 0.8 ? "cooker" : "bark", { gain: 0.36, at, reach: 30, vary: 3, echo: 0.3, bus: "city" }); }
     // the nearest engines, each with a voice until something nearer needs it

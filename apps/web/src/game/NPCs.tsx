@@ -5,6 +5,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { RigidBody, CapsuleCollider, useBeforePhysicsStep, interactionGroups } from "@react-three/rapier";
 import { HitReaction, drivenCar, PEOPLE_GROUP } from "./vehicleHits";
 import { Crowd, personStruck, ThrownOut } from "./Crowd";
+import { Throng } from "./Throng";
 import type { EnemyState } from "./combatRuntime";
 import { folk, frightAt } from "./folk";
 import { Ragdoll } from "./ragdoll";
@@ -29,7 +30,7 @@ import { npcLook, passers, stallLook, type Look } from "./cast";
 import { streetStalls, stallPeople, type StallPerson } from "./propPlacement";
 export { npcPositions };
 
-export function NPCs() { const crowd = useGraphics().crowd, people = useMemo(() => passers(crowd), [crowd]); return <>{NPCS.map(n => <NPC key={n.id} def={n} />)}<Crowd people={people} /><ThrownOut /><StallPeople max={crowd > 20 ? 14 : crowd > 10 ? 9 : 5} /></>; }
+export function NPCs() { const crowd = useGraphics().crowd, people = useMemo(() => passers(crowd), [crowd]); return <>{NPCS.map(n => <NPC key={n.id} def={n} />)}<Throng people={people} /><Crowd people={people} /><ThrownOut /><StallPeople max={crowd > 20 ? 14 : crowd > 12 ? 9 : 5} /></>; }
 
 /** Vendors behind the nearest stalls and the odd customer in front of them: standing people, so each is one fixed capsule. */
 function StallPeople({ max }: { max: number }) {

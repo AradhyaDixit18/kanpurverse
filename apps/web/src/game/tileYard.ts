@@ -43,7 +43,7 @@ const CAST = new Set<Slot>(["walls", "kerbs", "platforms"]);
 function materialOf(slot: Slot): THREE.Material { const K = fabric(); return slot === "walls" ? wallMaterial() : slot === "openings" ? openingMaterial() : slot === "roofs" ? K.roofMat : slot === "signs" ? K.signMat : slot === "marks" ? K.markMat : slot === "ballast" ? K.bedMat : slot === "steel" ? K.steelMat : K.kerbMat; }
 
 export interface TilePlan { /** Tiles out from the player's own that are kept standing, and that get full detail. */ reach: number; close: number; /** Metres to which sills, railings and tanks are drawn. */ near: number; /** Ground mask in pixels. */ mask: number; shadows: boolean; /** Kerbstones throw shadows too. */ small: boolean; /** Pieces put up per frame. */ pace: number; /** Leaves out tiles nobody will see: behind the menu's camera. */ skip?: (tx: number, tz: number) => boolean }
-interface Standing { key: string; x0: number; z0: number; group: THREE.Group; own: { dispose: () => void }[]; detail: THREE.Group | null; squares: { x: number; z: number; group: THREE.Group }[]; hull: TileData["hull"]; trees: Float32Array; posts: Float32Array; mask: THREE.Texture }
+interface Standing { key: string; x0: number; z0: number; group: THREE.Group; own: { dispose: () => void }[]; detail: THREE.Group | null; squares: { x: number; z: number; group: THREE.Group }[]; hull: TileData["hull"]; trees: Float32Array; posts: Float32Array; bikes: Float32Array; buyers: Float32Array; mask: THREE.Texture }
 /** Ground masks of the standing tiles, for the grass. */
 export const groundMasks = new Map<string, { map: THREE.Texture; x0: number; z0: number }>();
 
@@ -64,6 +64,9 @@ export class TileYard {
   trees() { return [...this.tiles.values()].map(t => ({ key: t.key, list: t.trees })); }
   /** Lamp posts in the planted dividers of the standing tiles. */
   posts() { return [...this.tiles.values()].map(t => t.posts); }
+  /** Two-wheelers outside the shops, and the people buying in them (frontage.ts). */
+  bikes() { return [...this.tiles.values()].map(t => ({ key: t.key, list: t.bikes })); }
+  buyers() { return [...this.tiles.values()].map(t => ({ key: t.key, list: t.buyers })); }
 
   update(x: number, z: number, hurry: boolean) {
     for (const m of this.fresh.splice(0)) m.frustumCulled = true; // drawn once unseen, so its data is already on the card when the camera turns
@@ -82,7 +85,7 @@ export class TileYard {
   }
   private show(m: THREE.Mesh, to: THREE.Object3D) { m.matrixAutoUpdate = false; m.receiveShadow = true; m.frustumCulled = false; to.add(m); this.fresh.push(m); }
   private raise(d: TileData) {
-    const group = new THREE.Group(); group.name = "tile:" + d.key; const mask = maskTexture(d.mask.data, d.mask.size), ground = groundMaterial(mask), quad = groundQuad(d.x0, d.z0), t: Standing = { key: d.key, x0: d.x0, z0: d.z0, group, own: [mask, ground, quad], detail: null, squares: [], hull: d.hull, trees: d.trees, posts: d.posts, mask }; this.tiles.set(d.key, t); this.root.add(group);
+    const group = new THREE.Group(); group.name = "tile:" + d.key; const mask = maskTexture(d.mask.data, d.mask.size), ground = groundMaterial(mask), quad = groundQuad(d.x0, d.z0), t: Standing = { key: d.key, x0: d.x0, z0: d.z0, group, own: [mask, ground, quad], detail: null, squares: [], hull: d.hull, trees: d.trees, posts: d.posts, bikes: d.bikes, buyers: d.buyers, mask }; this.tiles.set(d.key, t); this.root.add(group);
     const job = (run: () => void) => this.jobs.push({ key: d.key, run: () => { if (this.tiles.get(d.key) === t) run(); } });
     this.show(new THREE.Mesh(quad, ground), group); groundMasks.set(d.key, { map: mask, x0: d.x0, z0: d.z0 }); this.version++;
     for (const [slot, p] of d.parts) job(() => { const g = unpack(p), m = new THREE.Mesh(g, materialOf(slot)); t.own.push(g); m.name = slot; m.castShadow = this.plan.shadows && CAST.has(slot) && (this.plan.small || slot !== "kerbs"); m.userData.wide = slot === "walls"; this.show(m, group); });

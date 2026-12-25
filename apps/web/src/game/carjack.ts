@@ -4,10 +4,11 @@
  */
 import { TWO_WHEELERS, VEHICLE_HEIGHT, VEHICLE_INFO, VEHICLE_SPECS, vehicleLocalToWorld, vehicleSeats, type VehicleKind, type VehicleSnapshot } from "@kanpurverse/shared";
 import type { Mover, TrafficSim } from "./trafficSim";
-import { crew, riderLook } from "./riders";
+import { crewOf, riderLook } from "./riders";
 import { passers } from "./cast";
 import { throwOut } from "./Crowd";
 import { offence, watched } from "./law";
+import { parking } from "./parking";
 import { alarm } from "./folk";
 import { tally } from "./combatRuntime";
 import { useStore, tl } from "../state/store";
@@ -29,7 +30,7 @@ export function begin(i: number, x: number, z: number): Jack | null {
 }
 /** Out they come: the driver over her shoulder, whoever else was in it on their own feet. */
 export function haulOut(j: Jack) {
-  if (j.out) return; j.out = true; const kind = street.kinds[j.i], m = j.m; if (m.empty) return; const list = crew(kind, j.i * 3 + 1), fx = Math.sin(j.yaw), fz = Math.cos(j.yaw), first = list[0] ? riderLook(kind, list[0]) : passers(12)[(j.i * 2) % 12]; sfx.doorOpen();
+  if (j.out) return; j.out = true; const kind = street.kinds[j.i], m = j.m; if (m.empty) return; const list = crewOf(kind, j.i), fx = Math.sin(j.yaw), fz = Math.cos(j.yaw), first = list[0] ? riderLook(kind, list[0]) : passers(12)[(j.i * 2) % 12]; sfx.doorOpen();
   // past her on her left, on to the road
   const lx = Math.cos(j.yaw), lz = -Math.sin(j.yaw); throwOut({ ...first, pace: 1.2 }, { x: j.x + fx * 0.25 + lx * 0.35, z: j.z + fz * 0.25 + lz * 0.35, yaw: j.yaw + Math.PI, push: { x: -fx * 3.4 + lx * 1.2, y: 1.1, z: -fz * 3.4 + lz * 1.2 }, hurt: 4 });
   list.slice(1, 3).forEach((who, n) => { const [px, , pz] = vehicleLocalToWorld([m.x, 0, m.z], m.yaw, [(n % 2 ? -1 : 1) * (m.body.halfW + 0.6), 0, -0.4 - n * 0.5]); throwOut({ ...riderLook(kind, who), pace: 1.15 }, { x: px, z: pz, yaw: m.yaw + (n % 2 ? -1 : 1) * 1.4, push: { x: 0, y: 0, z: 0 }, hurt: 0 }); });
@@ -37,9 +38,12 @@ export function haulOut(j: Jack) {
 }
 let taken = 0;
 /** The mover leaves the traffic and becomes a vehicle she can drive. Returns its id. */
-export function keep(j: Jack): string {
-  const s = useStore.getState(), kind = street.kinds[j.i], m = j.m, id = `got_${Date.now().toString(36)}_${++taken}`, snap: VehicleSnapshot = { id, kind, p: [m.x, m.y + VEHICLE_HEIGHT[kind] / 2 + 0.05, m.z], q: [0, Math.sin(m.yaw / 2), 0, Math.cos(m.yaw / 2)], v: 0, color: street.paint(j.i), taken: true }, seen = watched(m.x, m.z, 60); street.sim!.remove(m);
+export function keep(j: Jack): string { const m = j.m, id = own(street.kinds[j.i], m.x, m.y, m.z, m.yaw, street.paint(j.i)); street.sim!.remove(m); return id; }
+/** One of those outside the shops (parking.ts), with nobody on it. */
+export function rideOff(id: string): string | null { const b = parking.take(id); return b && own(b.kind, b.x, 0, b.z, b.yaw, b.color); }
+function own(kind: VehicleKind, x: number, y: number, z: number, yaw: number, color: number): string {
+  const s = useStore.getState(), id = `got_${Date.now().toString(36)}_${++taken}`, snap: VehicleSnapshot = { id, kind, p: [x, y + VEHICLE_HEIGHT[kind] / 2 + 0.05, z], q: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], v: 0, color, taken: true }, seen = watched(x, z, 60);
   // only the last few stay where she left them
-  const old = Object.values(s.vehicles).filter(v => v.taken).sort((a, b) => Math.hypot(b.p[0] - m.x, b.p[2] - m.z) - Math.hypot(a.p[0] - m.x, a.p[2] - m.z)), vehicles = { ...s.vehicles }; while (old.length > 4) delete vehicles[old.shift()!.id]; s.set({ vehicles: { ...vehicles, [id]: snap } });
-  tally({ stolen: 1 }); offence(kind === "policejeep" ? "policecar" : "theft", m.x, m.z); if (!seen && kind !== "policejeep") s.toast(tl("गाड़ी अब आपकी। किसी ने फ़ोन किया तो पुलिस आएगी!", "It's yours now. If somebody calls it in, the police will come!")); return id;
+  const old = Object.values(s.vehicles).filter(v => v.taken).sort((a, b) => Math.hypot(b.p[0] - x, b.p[2] - z) - Math.hypot(a.p[0] - x, a.p[2] - z)), vehicles = { ...s.vehicles }; while (old.length > 4) delete vehicles[old.shift()!.id]; s.set({ vehicles: { ...vehicles, [id]: snap } });
+  tally({ stolen: 1 }); offence(kind === "policejeep" ? "policecar" : "theft", x, z); if (!seen && kind !== "policejeep") s.toast(tl("गाड़ी अब आपकी। किसी ने फ़ोन किया तो पुलिस आएगी!", "It's yours now. If somebody calls it in, the police will come!")); return id;
 }

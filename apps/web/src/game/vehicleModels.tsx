@@ -19,7 +19,7 @@ import { coarsen } from "./coarsen";
 import { modelMaterial } from "./mesher";
 import { SignText } from "./SignText";
 
-export interface VehicleVisualState { speed: number; steer: number; brake: boolean; accel?: number; lat?: number; lights?: boolean; indicator?: -1 | 0 | 1 | 2; /** Blue and red lights going. */ siren?: boolean; /** Flames out of the back, 0..1. */ boost?: number }
+export interface VehicleVisualState { speed: number; steer: number; brake: boolean; accel?: number; lat?: number; lights?: boolean; indicator?: -1 | 0 | 1 | 2; /** Blue and red lights going. */ siren?: boolean; /** Flames out of the back, 0..1. */ boost?: number; /** Not drawn just now: nothing need be worked out. */ off?: boolean }
 type V3 = [number, number, number];
 
 /** Registration plate in the Indian layout: state and district code (UP 78 is Kanpur Nagar), series and number. Invented numbers. */
@@ -49,9 +49,15 @@ const LETTERING: Partial<Record<VehicleKind, { t: string; p: V3; size: number; c
 };
 let blob: { geo: THREE.PlaneGeometry; mat: THREE.MeshBasicMaterial } | null = null;
 /** Soft dark patch under a vehicle: grounds it at any sun angle. */
-function contactShadow() {
+export function contactShadow() {
   if (!blob) { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d")!, g = x.createRadialGradient(64, 64, 14, 64, 64, 64); g.addColorStop(0, "rgba(0,0,0,0.62)"); g.addColorStop(0.55, "rgba(0,0,0,0.34)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2); blob = { geo, mat: new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, toneMapped: false, color: 0x000000 }) }; }
   return blob;
+}
+let pool: { geo: THREE.PlaneGeometry; mat: THREE.MeshBasicMaterial } | null = null;
+/** The patch of road a pair of headlamps lights up. */
+export function beam() {
+  if (!pool) { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d")!, g = x.createRadialGradient(64, 104, 4, 64, 60, 62); g.addColorStop(0, "rgba(255,238,200,0.85)"); g.addColorStop(0.45, "rgba(255,226,170,0.3)"); g.addColorStop(1, "rgba(255,220,160,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2); geo.rotateY(Math.PI); pool = { geo, mat: new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7, toneMapped: false }) }; }
+  pool.mat.opacity = graphicsNow().post ? 0.05 : 0.16; return pool; // with post-processing the camera's exposure comes on top
 }
 const plateGeo = { wide: new THREE.PlaneGeometry(0.5, 0.113), tall: new THREE.PlaneGeometry(0.2, 0.13) };
 const _cam = new THREE.Vector3(), _me = new THREE.Vector3(), _wm = new THREE.Matrix4(), _ws = new THREE.Vector3(), IDENTITY = new THREE.Matrix4();
@@ -61,13 +67,13 @@ const plain = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
 /** The same part for the far side of the street. */
 export const plainly = (g: THREE.BufferGeometry, cell = 0.07) => { let l = plain.get(g); if (!l) { l = coarsen(g, cell, true); plain.set(g, l); } return l; };
 
-export function VehicleModel({ kind, color, state, wheelSpin, stoppedRef, lightsRef, poseRef }: { kind: VehicleKind; color: number; state?: RefObject<VehicleVisualState>; wheelSpin?: boolean; stoppedRef?: RefObject<boolean>; lightsRef?: RefObject<boolean>; /** Receives the chassis pose each frame so riders can lean with the frame. */ poseRef?: RefObject<BodyPose> }) {
+export function VehicleModel({ kind, color, state, wheelSpin, stoppedRef, lightsRef, poseRef, shade = true }: { kind: VehicleKind; color: number; /** Throws its own shadow; the traffic has its shadows drawn all together (FarTraffic.tsx). */ shade?: boolean; state?: RefObject<VehicleVisualState>; wheelSpin?: boolean; stoppedRef?: RefObject<boolean>; lightsRef?: RefObject<boolean>; /** Receives the chassis pose each frame so riders can lean with the frame. */ poseRef?: RefObject<BodyPose> }) {
   const s = VEHICLE_SPECS[kind], H = s.size[1], car = !!DESIGNS[kind], layout = useMemo(() => wheelLayout(kind), [kind]);
   const skin = useMemo(() => { const lamp = new THREE.Vector4(); return { lamp, kit: kitSkin(color, lamp), car: car ? carSkin(kind, color, lamp) : null }; }, [kind, color, car]); useEffect(() => () => { skin.kit.mat.dispose(); skin.car?.dispose(); }, [skin]);
   const body = useRef<THREE.Group>(null), road = useRef<THREE.Group>(null), fine = useRef<THREE.Group>(null), cabin = useRef<THREE.Group>(null), far = useRef<THREE.Mesh>(null), frame = useRef<THREE.Mesh>(null), detailed = useRef(true), anchors = useRef<(THREE.Group | null)[]>([]), rims = useRef<(THREE.Group | null)[]>([]), spin = useRef(0), susp = useRef({ pitch: 0, roll: 0, posed: false });
   const rest = useMemo(() => layout.map(w => new THREE.Matrix4().makeTranslation(w.x, s.wheelR - H / 2, w.z)), [layout, s.wheelR, H]), reach = useMemo(() => ({ axle: Math.max(0.6, ...layout.map(w => Math.abs(w.z))), track: Math.max(0.3, ...layout.map(w => Math.abs(w.x))) }), [layout]);
   useFrame(({ camera, clock }, dt) => {
-    const st = state?.current, b = body.current; if (!b) return;
+    const st = state?.current, b = body.current; if (!b || st?.off) return;
     const sp = st?.speed ?? (wheelSpin && !stoppedRef?.current ? 8 : 0); spin.current = (spin.current + (sp * dt) / s.wheelR) % (Math.PI * 2); for (const g of rims.current) if (g) g.rotation.x = spin.current;
     // The chassis pitches and rolls on its springs (two-wheelers lean about the tyre contact line); wheels stay planted. See suspension.ts.
     const cls = s.cls as SuspensionClass, tgt = attitudeTarget(cls, st?.accel ?? 0, st?.lat ?? 0), k = 1 - Math.exp(-Math.min(dt, 0.1) * 6), u = susp.current; u.pitch += (tgt.pitch - u.pitch) * k; u.roll += (tgt.roll - u.roll) * k;
@@ -80,11 +86,11 @@ export function VehicleModel({ kind, color, state, wheelSpin, stoppedRef, lights
     const d = away / g.near, close = d < NEAR.cabin; if (fine.current) fine.current.visible = d < NEAR.letters; if (cabin.current) cabin.current.visible = close; if (far.current) far.current.visible = !close;
     const fineKit = d < NEAR.kit; if (fineKit !== detailed.current) { detailed.current = fineKit; const pick = (m: THREE.Mesh | undefined | null, g: THREE.BufferGeometry) => { if (m) m.geometry = fineKit ? g : plainly(g); }; pick(frame.current, kitGeometry(kind)); layout.forEach((w, i) => pick(rims.current[i]?.children[0] as THREE.Mesh | undefined, wheelMesh(s.wheelR, w.width, w.style))); }
   });
-  const shade = contactShadow(), text = plateText(kind, color), yellow = COMMERCIAL.includes(kind);
+  const patch = contactShadow(), text = plateText(kind, color), yellow = COMMERCIAL.includes(kind);
   return <group ref={road}><group ref={body} name="vehicle">
-    <mesh geometry={shade.geo} material={shade.mat} position={[0, -H / 2 + 0.016, 0]} scale={[s.size[0] * 1.55, 1, s.size[2] * 1.22]} renderOrder={2} />
-    {skin.car ? <><group ref={cabin}><mesh geometry={carGeometry(kind)} material={skin.car.near} castShadow receiveShadow /><mesh geometry={carGeometry(kind)} material={skin.car.glass} renderOrder={3} /><mesh geometry={kitGeometry(kind)} material={skin.kit.mat} /></group><mesh ref={far} geometry={carGeometry(kind, 0.1)} material={skin.car.far} visible={false} /></> : <mesh ref={frame} geometry={kitGeometry(kind)} material={skin.kit.mat} castShadow receiveShadow />}
-    {layout.map((w, i) => <group key={i} ref={g => { anchors.current[i] = g; }} position={[w.x, s.wheelR - H / 2, w.z]}><group ref={g => { rims.current[i] = g; }}><mesh geometry={wheelMesh(s.wheelR, w.width, w.style)} material={modelMaterial(true)} rotation={[0, w.x < 0 ? Math.PI : 0, 0]} castShadow /></group></group>)}
+    <mesh geometry={patch.geo} material={patch.mat} position={[0, -H / 2 + 0.016, 0]} scale={[s.size[0] * 1.55, 1, s.size[2] * 1.22]} renderOrder={2} />
+    {skin.car ? <><group ref={cabin}><mesh geometry={carGeometry(kind)} material={skin.car.near} castShadow={shade} receiveShadow /><mesh geometry={carGeometry(kind)} material={skin.car.glass} renderOrder={3} /><mesh geometry={kitGeometry(kind)} material={skin.kit.mat} /></group><mesh ref={far} geometry={carGeometry(kind, 0.1)} material={skin.car.far} visible={false} /></> : <mesh ref={frame} geometry={kitGeometry(kind)} material={skin.kit.mat} castShadow={shade} receiveShadow />}
+    {layout.map((w, i) => <group key={i} ref={g => { anchors.current[i] = g; }} position={[w.x, s.wheelR - H / 2, w.z]}><group ref={g => { rims.current[i] = g; }}><mesh geometry={wheelMesh(s.wheelR, w.width, w.style)} material={modelMaterial(true)} rotation={[0, w.x < 0 ? Math.PI : 0, 0]} castShadow={shade} /></group></group>)}
     <group ref={fine} position={[0, -H / 2, 0]}>
       {plateSpots(kind).map((q, i) => <mesh key={i} geometry={q.tall ? plateGeo.tall : plateGeo.wide} material={plateMat(text, yellow, q.tall)} position={q.p} rotation={[q.front ? -q.lean : q.lean, q.front ? 0 : Math.PI, 0]} />)}
       {LETTERING[kind]?.map((l, i) => <SignText key={i} position={l.p} rotation={[0, l.turn, 0]} fontSize={l.size} color={l.c}>{l.t}</SignText>)}
