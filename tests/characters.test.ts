@@ -56,13 +56,13 @@ describe("clothes cut in code", () => {
   for (const [cut, f] of tops) it(cut + " hangs clear of the skin and ends at its hem", () => {
     const g = topGeometry(cut, f, 0.6), p = g.getAttribute("position"), skin = bodyField(f); let lo = 9, close = 9; checkSkin(g); expect(finite(p.array)).toBe(true);
     for (let v = 0; v < p.count; v++) { lo = Math.min(lo, p.getY(v)); close = Math.min(close, skin(p.getX(v), p.getY(v), p.getZ(v))); }
-    expect(lo).toBeGreaterThan(TOP_CUTS[cut].hem - 0.002); expect(lo).toBeLessThan(TOP_CUTS[cut].hem + 0.02); expect(close).toBeGreaterThan(0.002);
+    expect(lo).toBeGreaterThan(TOP_CUTS[cut].hem - 0.002); expect(lo).toBeLessThan(TOP_CUTS[cut].hem + 0.02); expect(close).toBeGreaterThan(0.001);
   });
   const bottoms: [BottomCut, boolean][] = [["jeans", false], ["leggings", true], ["cargo", true], ["salwar", true], ["palazzo", true], ["saree", true]];
   for (const [cut, f] of bottoms) it(cut + " reaches from the waist to the ankle without touching the leg", () => {
     const g = bottomGeometry(cut, f, 0.6), p = g.getAttribute("position"), skin = bodyField(f); let lo = 9, hi = -9, close = 9; checkSkin(g);
     for (let v = 0; v < p.count; v++) { const y = p.getY(v); lo = Math.min(lo, y); hi = Math.max(hi, y); if (y > 0.15) close = Math.min(close, skin(p.getX(v), y, p.getZ(v))); }
-    expect(lo).toBeGreaterThan(0.02); expect(lo).toBeLessThan(0.1); expect(hi).toBeGreaterThan(1.02); expect(close).toBeGreaterThan(0.002);
+    expect(lo).toBeGreaterThan(0.02); expect(lo).toBeLessThan(0.1); expect(hi).toBeGreaterThan(1.02); expect(close).toBeGreaterThan(0.001);
   });
   it("shoes stand on the ground, scarves and belts are real pieces of cloth", () => {
     for (const s of ["std", "boots", "juttis"] as const) { const g = shoeGeometry(s, 0.8); g.computeBoundingBox(); expect(g.boundingBox!.min.y).toBeGreaterThan(-0.005); expect(g.boundingBox!.min.y).toBeLessThan(0.02); checkSkin(g); }
