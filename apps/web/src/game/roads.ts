@@ -63,7 +63,8 @@ export function unpackOutlines(raw: { b: number[][] }): NonNullable<GeoData["out
 let loading: Promise<GeoData | null> | null = null;
 export function loadGeo(): Promise<GeoData | null> {
   if (geo) return Promise.resolve(geo); if (loading) return loading;
-  const get = (file: string) => fetch("/geo/" + file, { cache: "force-cache" }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  // Plain caching: the browser asks the server whether its copy is current, so an updated map is never missed.
+  const get = (file: string) => fetch("/geo/" + file).then(r => (r.ok ? r.json() : null)).catch(() => null);
   loading = Promise.all([get("kanpur.json"), get("buildings.json")]).then(([g, b]: [GeoData | null, { b: number[][] } | null]) => { if (!g?.roads?.length) return null; if (b?.b) g.outlines = unpackOutlines(b); setGeo(g); return g; });
   return loading;
 }
