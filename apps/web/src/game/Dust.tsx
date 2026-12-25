@@ -7,7 +7,7 @@ import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { graphicsNow } from "../state/store";
-import { sunNow } from "./skyTexture";
+import { film, sunNow } from "./skyTexture";
 import { nightFactor } from "./NightLights";
 import { weatherNow } from "./weather";
 
@@ -38,7 +38,7 @@ export function Dust() {
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1); for (let i = pool.length - 1; i >= 0; i--) { const p = pool[i]; p.age += dt / p.life; if (p.age >= 1) pool.splice(i, 1); } const g = mesh.geometry as THREE.InstancedBufferGeometry; mesh.visible = pool.length > 0; g.instanceCount = pool.length; if (!pool.length) return;
     pool.forEach((p, i) => { p.y += dt * (p.tone === 2 ? 2.6 * (0.45 - p.age) : (p.tone ? 0.28 : 0.42) * (1 - p.age)); p.x += dt * (0.12 + weatherNow.wind * 0.5); p.z += dt * 0.08; at.setXYZW(i, p.x, p.y + p.size * 0.4, p.z, p.size * (0.6 + 2.1 * Math.sqrt(p.age))); look.setXYZ(i, p.age, p.seed, p.tone); }); at.needsUpdate = true; look.needsUpdate = true;
-    (mat.uniforms.uLight.value as THREE.Vector3).copy(sunNow.value).multiplyScalar(0.15).addScalar(0.1 * (1 - nightFactor()) + 0.012);
+    (mat.uniforms.uLight.value as THREE.Vector3).copy(sunNow.value).multiplyScalar(0.15).addScalar(0.1 * (1 - nightFactor()) * Math.min(1, Math.pow(2.2 / film.exposure.value, 1.6)) + 0.01); // as bright as the ground it comes from, at dusk too
   });
   return <primitive object={mesh} />;
 }

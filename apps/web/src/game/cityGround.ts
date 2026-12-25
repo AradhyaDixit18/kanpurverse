@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { surfaceTexture } from "./proceduralTextures";
 import { facadeUniforms } from "./facadeMaterial";
 import { TILE } from "./groundMask";
+import { graphicsNow } from "../state/store";
 
 /** The mask as the graphics card wants it. */
 export function maskTexture(data: Uint8Array, size: number) { const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = () => { (t.image as { data: unknown }).data = null; }; return t; }
@@ -21,6 +22,18 @@ const BODY = `
     vec3 dirt = dA * (0.52 + 1.7 * dB.g); dirt = mix(dirt, dirt * vec3(0.72, 0.7, 0.68), smoothstep(0.05, 0.45, mk.r) * 0.6); dirt *= vec3(0.92, 0.97, 1.08); vec3 col = dirt; float rough = 0.97; vec2 nm = (texture2D(uDirtN, w / 5.0).xy - 0.5) * 1.1;
     // grass
     vec3 gr = texture2D(uGrassC, w / 7.0).rgb * (0.62 + 0.7 * n1); gr = mix(gr, vec3(0.42, 0.37, 0.2) * (0.6 + 0.6 * n0), smoothstep(0.56, 0.72, n2 * 0.5 + n1 * 0.55) * 0.75); float scrub = smoothstep(0.44, 0.6, n1 * 0.55 + n2 * 0.45 + 0.1 * (n0 - 0.6)) * (1.0 - smoothstep(0.02, 0.22, mk.r + mk.g)) * 0.72; col = mix(col, gr * vec3(0.8, 0.76, 0.56), max(park, scrub));
+    // bare ground looked at closely: wheel ruts, stones pressed into the dust, bits of straw
+    float bare = uFine * (1.0 - road) * (1.0 - pave) * (1.0 - max(park, scrub)), stand = smoothstep(1.0, 0.45, far) * bare, close = smoothstep(0.62, 0.2, far) * bare;
+    if (stand > 0.01) {
+      float run = w.x * 0.83 + w.y * 0.557, side = w.y * 0.83 - w.x * 0.557 + 1.7 * sin(run * 0.105 + n1 * 5.0), lane = fract(side / 9.4) * 9.4, off = min(abs(lane - 3.3), abs(lane - 4.7)), rut = smoothstep(0.15, 0.06, off) * smoothstep(0.42, 0.56, n2 + 0.12 * (n0 - 0.6)), tread = 0.5 + 0.5 * sin(run * 52.0 + off * 38.0);
+      col *= 1.0 - stand * rut * (0.13 + 0.17 * tread * close); col *= 1.0 + 0.1 * stand * smoothstep(0.12, 0.2, off) * smoothstep(0.3, 0.2, off) * smoothstep(0.42, 0.56, n2); nm *= 1.0 - 0.5 * stand * rut;
+    }
+    if (close > 0.01) {
+      vec2 q = w * 13.0, c = floor(q), f = fract(q), lean = vec2(0.0); float best = 9.0, id = 0.0;
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(float(i), float(j)); float h1 = fract(sin(dot(c + g, vec2(127.1, 311.7))) * 43758.5453), h2 = fract(h1 * 57.31), h3 = fract(h1 * 913.7); if (h3 > 0.1 + 0.26 * n1) continue; vec2 o = f - g - 0.12 - 0.76 * vec2(h1, h2); float a = h2 * 6.28, r = 0.1 + 0.95 * h3; o = mat2(cos(a), -sin(a), sin(a), cos(a)) * o * vec2(1.0, 1.35); float d = length(o) / r; if (d < best) { best = d; id = h1; lean = (f - g - 0.12 - 0.76 * vec2(h1, h2)) / r; } }
+      float stone = smoothstep(1.0, 0.8, best + 0.25 * (n0 - 0.6)) * close; vec3 sc = mix(vec3(0.3, 0.275, 0.245), vec3(0.47, 0.39, 0.3), id) * (0.7 + 0.55 * fract(id * 31.7)); col *= 1.0 - 0.38 * close * smoothstep(1.55, 1.0, best) * (1.0 - stone); col = mix(col, sc, stone); nm = mix(nm, lean * 0.85, stone);
+      vec2 s5 = w * 4.3, sc5 = floor(s5); float hs = fract(sin(dot(sc5, vec2(269.5, 183.3))) * 43758.5453); vec2 so = fract(s5) - 0.25 - 0.5 * vec2(fract(hs * 17.3), fract(hs * 71.9)); float sa = hs * 40.0; so = mat2(cos(sa), -sin(sa), sin(sa), cos(sa)) * so; float straw = step(hs, 0.34) * smoothstep(0.013, 0.007, abs(so.y + 0.35 * so.x * so.x)) * smoothstep(0.16, 0.13, abs(so.x)) * close; col = mix(col, vec3(0.6, 0.5, 0.31) * (0.7 + 0.6 * fract(hs * 91.0)), straw * 0.85);
+    }
     // footpath pavers, sunk and stained, with a dusty joint against the buildings
     vec3 pv = texture2D(uPaveC, w / 4.0).rgb * (0.5 + 0.5 * n1 + 0.18 * n0); pv = mix(pv, dirt * 0.95, smoothstep(0.6, 0.74, n2 * 0.55 + n0 * 0.45) * 0.85); col = mix(col, pv * vec3(0.86, 0.82, 0.76), pave * (1.0 - park)); nm = mix(nm, (texture2D(uPaveN, w / 4.0).xy - 0.5) * 1.5, pave * (1.0 - park));
     // tarmac
@@ -42,9 +55,9 @@ function maps() { return (shared ??= { uAsphC: { value: surfaceTexture("asphalt"
 export function groundMaterial(mask: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, maps(), { uMask: { value: mask }, uWet: facadeUniforms.uWet });
+    Object.assign(s.uniforms, maps(), { uMask: { value: mask }, uWet: facadeUniforms.uWet, uFine: { value: graphicsNow().near >= 0.75 ? 1 : 0 } });
     s.vertexShader = "varying vec2 vGuv; varying vec2 vGw;\n" + s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vGuv = uv; vGw = (modelMatrix * vec4(transformed, 1.0)).xz;");
-    s.fragmentShader = "uniform sampler2D uMask, uAsphC, uAsphN, uPaveC, uPaveN, uGrassC, uDirtC, uDirtN, uConcC; uniform float uWet; varying vec2 vGuv; varying vec2 vGw; float gRough; vec3 gN;\n" + s.fragmentShader.replace("#include <map_fragment>", BODY).replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;").replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);");
+    s.fragmentShader = "uniform sampler2D uMask, uAsphC, uAsphN, uPaveC, uPaveN, uGrassC, uDirtC, uDirtN, uConcC; uniform float uWet, uFine; varying vec2 vGuv; varying vec2 vGw; float gRough; vec3 gN;\n" + s.fragmentShader.replace("#include <map_fragment>", BODY).replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;").replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);");
   };
   m.customProgramCacheKey = () => "kanpur-ground"; return m;
 }
