@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RoadNet, signalColour, TrafficSim, type Body } from "../apps/web/src/game/trafficSim";
+import { RoadNet, signalColour, signalJunctions, TrafficSim, type Body } from "../apps/web/src/game/trafficSim";
 import type { StreetRoad } from "../apps/web/src/game/cityStreets";
 
 const road = (id: number, pts: [number, number][], w = 10, o: Partial<StreetRoad> = {}): StreetRoad => ({ id, cls: "secondary", w, pts, ...o });
@@ -19,6 +19,15 @@ describe("street traffic", () => {
     const sim = new TrafficSim(new RoadNet([road(1, [[0, 0], [400, 0]], 7, { oneway: true })]), Array.from({ length: 4 }, () => car)); const wall = [{ x: 330, z: 0, r: 4 }]; sim.movers.forEach((m, i) => Object.assign(m, { live: true, lane: sim.net.lanes[0], dir: 1, s: 20 + i * 22, off: 0, v: 6, x: 20 + i * 22, z: 0, yaw: Math.PI / 2 })); for (let i = 0; i < 40 * 30; i++) { sim.movers.forEach(m => { m.stuck = Math.min(m.stuck, 2); }); sim.step(1 / 30, 200, 0, wall); }
     const xs = sim.movers.map(m => m.x).sort((a, b) => a - b); expect(xs[3]).toBeLessThan(330 - 4 - 1.9); expect(xs[3]).toBeGreaterThan(300); for (let i = 1; i < 4; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThan(3.9);
   });
+  it("pulls out round a parked car and comes back to its own side", () => {
+    const sim = new TrafficSim(new RoadNet([road(1, [[0, 0], [500, 0]], 10)]), [car]), m = sim.movers[0]; Object.assign(m, { live: true, lane: sim.net.lanes[0], dir: 1, s: 20, off: 2.7, v: 6, x: 20, z: -2.7, yaw: Math.PI / 2 }); const parked = [{ x: 150, z: -3.9, r: 0.95 }]; let widest = -9, closest = 9;
+    for (let i = 0; i < 40 * 30 && m.x < 300; i++) { sim.step(1 / 30, m.x, 0, parked); if (Math.abs(m.x - 150) < 1.5) { widest = Math.max(widest, m.z); closest = Math.min(closest, Math.abs(m.z + 3.9)); } } expect(m.x).toBeGreaterThan(290); expect(closest).toBeGreaterThan(0.95 + 0.86); expect(widest).toBeLessThan(1.6); expect(m.z).toBeLessThan(-2.3);
+  });
+  it("a car passes a cycle rickshaw without touching it", () => {
+    const slow: Body = { halfW: 0.55, halfL: 1.3, top: 3, accel: 1.5, heavy: false, slim: true }, sim = new TrafficSim(new RoadNet([road(1, [[0, 0], [900, 0]], 12)]), [car, slow]), [a, b] = sim.movers; Object.assign(a, { live: true, lane: sim.net.lanes[0], dir: 1, s: 20, off: 3.2, v: 6, x: 20, z: -3.2, yaw: Math.PI / 2 }); Object.assign(b, { live: true, lane: sim.net.lanes[0], dir: 1, s: 60, off: 3.6, v: 3, x: 60, z: -3.6, yaw: Math.PI / 2 });
+    let passed = false; for (let i = 0; i < 40 * 30 && !passed; i++) { sim.step(1 / 30, a.x, 0, []); const along = Math.abs(a.x - b.x) < 3.2; if (along) expect(Math.abs(a.z - b.z)).toBeGreaterThan(0.86 + 0.55); passed = a.x > b.x + 12; } expect(passed).toBe(true);
+  });
   it("signals never show green to crossing streets at once", () => { const s = { x: 0, z: 0, r: 30, axis: 0 }; for (let t = 0; t < 70; t += 0.25) { const a = signalColour(s, 1, 0, t), b = signalColour(s, 0, 1, t); expect(a !== "red" && b !== "red").toBe(false); expect(signalColour(s, -1, 0, t)).toBe(a); } });
+  it("a mapped signal gets one post per approach, on the driver's left", () => { const [s] = signalJunctions([[118, 118], [122, 121]], new RoadNet(town)); expect(s.arms!.length).toBe(4); for (const a of s.arms!) { expect(Math.hypot(a.x - 120, a.z - 120)).toBeLessThan(12); expect((a.x - 120) * -a.tz + (a.z - 120) * a.tx).toBeLessThan(-3.5); } });
   it("buses keep to wide streets", () => { const sim = new TrafficSim(new RoadNet([...town, road(50, [[60, 0], [60, 120]], 4)]), [{ ...car, heavy: true, halfL: 5 }]); run(sim, 40, () => { if (sim.movers[0].live) expect(sim.movers[0].lane.w).toBeGreaterThanOrEqual(8.5); }); });
 });
