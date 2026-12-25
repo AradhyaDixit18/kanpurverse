@@ -41,7 +41,7 @@ export function carField(kind: VehicleKind) {
   return (x: number, y: number, z: number) => {
     const a = Math.abs(x), u = Math.abs(z) / hl, plan = u < 1 ? Math.pow(1 - Math.pow(u, c.plan), 0.42) : 0, rf = Math.hypot(z - ax.front, y - R), rr = Math.hypot(z - ax.rear, y - R), r = Math.min(rf, rr);
     const swell = c.flare * Math.exp(-(((r - Ra - 0.03) / 0.09) ** 2)), low = y < 0.62 ? 0.075 * ((0.62 - y) / 0.4) ** 2 : 0.05 * ((y - 0.62) / 0.42) ** 2, crease = 0.012 * clamp((y - belt + 0.2) / 0.03, 0, 1);
-    const side = (a - (w - 0.012) * plan - swell + low + crease) * 0.94, body = smax(P(z, y), side, c.round), t = clamp((y - belt) / (H - belt), 0, 1.1), zc = z + bow * (a / w) ** 2 * (z > c.peak[0] ? 1 : -0.7), wall = (a - (w - 0.075 - (c.tumble - 0.075) * Math.pow(t, 1.25)) * (0.55 + 0.45 * plan)) * 0.93;
+    const side = (a - (w - 0.012 - Math.max(0, c.flare - 0.014)) * plan - swell + low + crease) * 0.94, body = smax(P(z, y), side, c.round), t = clamp((y - belt) / (H - belt), 0, 1.1), zc = z + bow * (a / w) ** 2 * (z > c.peak[0] ? 1 : -0.7), wall = (a - (w - 0.075 - (c.tumble - 0.075) * Math.pow(t, 1.25)) * (0.55 + 0.45 * plan)) * 0.93;
     let d = smin(body, smax(C(zc, y), wall, c.round * 1.15), 0.035); const cut = Math.max(r - Ra, w - 0.3 - a); d = smax(d, -cut, 0.012); return d;
   };
 }
@@ -83,7 +83,7 @@ const BODY = `
     if (!isGlass) {
       float side = cs(0.5, 0.75, abs(n.x));
       // shut lines round the doors, bonnet and boot
-      float g = 0.0; if (side > 0.1 && y > uQ[11].w - 0.02) { float up = step(y, bl + 0.02), d = min(min(abs(z - uQ[11].x), abs(z - uQ[11].y)), abs(z - uQ[11].z - 0.12 * cs(bl, bl - 0.45, y))); g = max(g, line(d, 0.007, px) * up * step(uQ[11].w, y)); g = max(g, line(y - uQ[11].w, 0.007, px) * step(uQ[11].z, z) * step(z, uQ[11].x)); if (glass < 0.2) g = max(g, line(glass - 0.045, 0.006, px) * step(bl, y)); vec2 f = vec2(z - uQ[13].y + 0.12, y - bl + 0.17); if (p.x < 0.0) g = max(g, line(length(f) - 0.075, 0.005, px)); }
+      float g = 0.0; if (side > 0.1 && y > uQ[11].w - 0.02) { float up = step(y, bl + 0.02), d = min(min(abs(z - uQ[11].x), abs(z - uQ[11].y)), abs(z - uQ[11].z - 0.12 * cs(bl, bl - 0.45, y))); g = max(g, line(d, 0.0055, px) * up * step(uQ[11].w, y)); g = max(g, line(y - uQ[11].w, 0.007, px) * step(uQ[11].z, z) * step(z, uQ[11].x)); if (glass < 0.2) g = max(g, line(glass - 0.045, 0.006, px) * step(bl, y)); vec2 f = vec2(z - uQ[13].y + 0.12, y - bl + 0.17); if (p.x < 0.0) g = max(g, line(length(f) - 0.075, 0.005, px)); }
       if (n.y > 0.35 && y < bl + 0.06 && z > 0.0) g = max(g, line(ax - uQ[12].z + 0.05 * cs(uQ[14].x - 0.9, uQ[14].x, z), 0.007, px)); if (n.z < -0.2 && y < uQ[4].x) { g = max(g, line(ax - uQ[12].z + 0.02, 0.007, px) * step(uQ[14].y + 0.42, y)); g = max(g, line(y - uQ[14].y - 0.42, 0.008, px) * step(ax, uQ[12].z - 0.02)); } if (n.z > 0.2 && z > uQ[14].x - 0.5) g = max(g, line(y - uQ[12].y + 0.03 - 0.05 * ax, 0.007, px) * step(uQ[9].y, ax)); if (side > 0.1 && abs(z) > uQ[13].x + uQ[13].z) g = max(g, line(y - uQ[14].y - 0.36, 0.006, px));
       c *= 1.0 - 0.93 * g; if (g > 0.3) { cCoat = 0.0; cRough = 0.7; }
       // lamps
@@ -95,15 +95,15 @@ const BODY = `
       float ra = min(length(vec2(z - uQ[13].x, y - uQ[13].w)), length(vec2(z - uQ[13].y, y - uQ[13].w))); bool well = ra < uQ[13].z + 0.004; float clad = uQ[12].x; if (well || y < uQ[14].y + 0.045 || n.y < -0.6) { c = vec3(0.014); cRough = 0.9; cMetal = 0.0; cCoat = 0.0; } else if (clad > 0.0 && (ra < uQ[13].z + 0.05 || y < uQ[14].y + clad)) { c = vec3(0.022); cRough = 0.72; cMetal = 0.0; cCoat = 0.0; }
       if (clad > 0.0 && n.y > 0.55 && y > uQ[3].y && abs(ax - uQ[3].w - 0.03) < 0.02) { c = vec3(0.4); cRough = 0.3; cMetal = 0.9; } // roof rails
       // dust thrown up by the wheels
-      float film = cn(vec2(z * 5.0, y * 9.0)) * 0.6 + cn(vec2(z * 23.0, y * 31.0)) * 0.4, low = cs(uQ[14].y + 0.55, uQ[14].y, y) * (0.35 + 0.5 * film) + 0.05 * film + 0.12 * cs(0.6, 1.0, n.y) * film; low *= 1.0 - 0.6 * uWet; c = mix(c, vec3(0.32, 0.265, 0.2), clamp(low, 0.0, 0.6)); cRough = mix(cRough, 0.8, clamp(low * 1.1, 0.0, 0.7)); cCoat *= 1.0 - clamp(low * 1.2, 0.0, 0.85);
+      float film = cn(vec2(z * 5.0, y * 9.0)) * 0.6 + cn(vec2(z * 23.0, y * 31.0)) * 0.4, low = cs(uQ[14].y + 0.55, uQ[14].y, y) * (0.35 + 0.5 * film) + 0.05 * film + 0.12 * cs(0.6, 1.0, n.y) * film; low *= (1.0 - 0.6 * uWet) * (well ? 0.12 : 1.0); c = mix(c, vec3(0.32, 0.265, 0.2), clamp(low, 0.0, 0.6)); cRough = mix(cRough, 0.8, clamp(low * 1.1, 0.0, 0.7)); cCoat *= 1.0 - clamp(low * 1.2, 0.0, 0.85);
     } else { c = vec3(0.02, 0.028, 0.03); cRough = 0.03; cMetal = 0.0; cCoat = 1.0; if (uPass > 1.5) c = vec3(0.012, 0.016, 0.019); }
     diffuseColor.rgb = c; if (uPass > 0.5 && uPass < 1.5) diffuseColor.a = 0.5; }
 `;
 export interface CarSkin { near: THREE.MeshPhysicalMaterial; glass: THREE.MeshPhysicalMaterial; far: THREE.MeshPhysicalMaterial; lamp: THREE.Vector4; dispose: () => void }
 const sheets = new Map<VehicleKind, THREE.Vector4[]>();
 /** Paint and glass for one car. `lamp` is (headlights, tail lights, left indicator, right indicator) and may be changed every frame. */
-export function carSkin(kind: VehicleKind, color: number): CarSkin {
-  let q = sheets.get(kind); if (!q) sheets.set(kind, (q = sheet(kind))); const lamp = new THREE.Vector4(0, 0, 0, 0), paint = new THREE.Color(color), quads = q;
+export function carSkin(kind: VehicleKind, color: number, lamp = new THREE.Vector4()): CarSkin {
+  let q = sheets.get(kind); if (!q) sheets.set(kind, (q = sheet(kind))); const paint = new THREE.Color(color), quads = q;
   const make = (pass: number) => { const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: pass === 1 ? 1.6 : 1.15, transparent: pass === 1, depthWrite: pass !== 1 });
     m.onBeforeCompile = s => {
       s.uniforms.uQ = { value: quads }; s.uniforms.uPaint = { value: paint }; s.uniforms.uLamp = { value: lamp }; s.uniforms.uPass = { value: pass }; s.uniforms.uNight = facadeUniforms.uNight; s.uniforms.uWet = facadeUniforms.uWet;
