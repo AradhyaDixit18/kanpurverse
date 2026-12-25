@@ -43,8 +43,8 @@ export function Boulevard() {
         for (const side of [-1, 1]) {
           const p = segPoint(road, d, side * (road.w / 2 + 2.5));
           if (
-            Math.hypot(p[0] - 489, p[1] + 306) < 14 ||
-            Math.hypot(p[0] - 472, p[1] + 330) < 8
+            Math.hypot(p[0] - 523, p[1] + 282) < 14 ||
+            Math.hypot(p[0] - 494, p[1] + 301) < 8
           )
             continue;
           if (Math.hypot(p[0] - playerPos.x, p[1] - playerPos.z) < 180)
