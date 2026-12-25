@@ -20,3 +20,6 @@ export class CityStream {
   tile(key: string, close: boolean, size: number): Promise<TileData | null> { const id = this.next++; return new Promise(done => { this.waiting.set(id, { key, done, ask: { close, size } }); if (this.worker) this.send({ type: "tile", id, key, close, size }); else void this.local(id, key, close, size); }); }
   stop() { this.worker?.terminate(); this.worker = null; this.waiting.clear(); this.places.clear(); }
 }
+let one: CityStream | null = null;
+/** The page's one map worker. The menu's view of the city starts it, and the game finds it with the whole map already worked out. */
+export const cityStream = () => (one ??= new CityStream());

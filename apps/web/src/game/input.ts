@@ -1,8 +1,8 @@
 "use client";
 /** Unified input: keyboard + mouse look + touch joystick/buttons. Read by the controller each frame. */
 /** Which way she looks when the story opens: across The Mall Road to Z Square, with Babloo beside her. */
-export const START_YAW = 2.36;
-export const camYaw = { v: START_YAW - Math.PI, pitch: 0.13, dist: 3.6, mode: 0 as 0 | 1 | 2 | 3, lookBack: false };
+export const START_YAW = 2.44, START_PITCH = 0.02;
+export const camYaw = { v: START_YAW - Math.PI, pitch: START_PITCH, dist: 3.6, mode: 0 as 0 | 1 | 2 | 3, lookBack: false };
 export const input = {
   fwd: 0, right: 0, jump: false, sprint: false, interact: false, horn: false, exit: false, look: { dx: 0, dy: 0 }, zoom: 0, pointerLocked: false,
   touch: { joy: { x: 0, y: 0 }, lookActive: false, jump: false, use: false, /** Thumb pushed past the rim of the stick. */ sprint: false, /** Pedals, shown while driving. */ pedals: false, gas: 0, brake: 0 }, lookBackHeld: false,

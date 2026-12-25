@@ -65,9 +65,9 @@ export function stallPeople(stall: { p: [number, number]; rot: number; kind: Sta
 
 /** How far from the centre line a pole stands: out on a wide footpath, hard against the kerb in a lane. */
 export const poleOffset = (r: { w: number; pw?: number }) => r.w / 2 + Math.min(2.9, Math.max(0.56, (r.pw ?? 2.2) - 0.35));
-/** Power poles for a set of streets. The lamps hang from these same poles, so both systems call this. */
+/** Power poles for a set of streets. The lamps hang from these same poles, so both systems call this. Where the divider is planted the cables are underground and the lamps stand in the middle. */
 export function polesAlong(segs: readonly Seg[], limit = 150): { p: [number, number]; rot: number; road: Seg; d: number }[] {
   const out: { p: [number, number]; rot: number; road: Seg; d: number }[] = [];
-  for (const r of segs) for (let d = 14; d < r.len && out.length < limit; d += 36) { const p = segPoint(r, d, poleOffset(r)); if (poleSpotClear(p[0], p[1], roadsNear(p[0], p[1], 40)) && !insideBuilding(p[0], p[1], 0.1)) out.push({ p, rot: Math.atan2(r.dx, r.dz), road: r, d }); }
+  for (const r of segs) if (!r.planted) for (let d = 14; d < r.len && out.length < limit; d += 36) { const p = segPoint(r, d, poleOffset(r)); if (poleSpotClear(p[0], p[1], roadsNear(p[0], p[1], 40)) && !insideBuilding(p[0], p[1], 0.1)) out.push({ p, rot: Math.atan2(r.dx, r.dz), road: r, d }); }
   return out;
 }

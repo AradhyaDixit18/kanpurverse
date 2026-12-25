@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useStore } from "../state/store";
 import { net } from "../net/client";
@@ -17,79 +17,82 @@ import { CREDITS, STORY_CHAPTERS, VEHICLE_SPECS, VEHICLE_INFO, VEHICLE_PRICES, t
 import { loadGeo } from "../game/roads";
 import { WorldMap } from "./MapUI";
 const MenuScene = dynamic(() => import("./MenuScene"), { ssr: false, loading: () => null });
-type View = "main" | "settings" | "character" | "about" | "howto" | "story" | "vehicles" | "credits" | "map";
+type View = "main" | "settings" | "character" | "howto" | "story" | "vehicles" | "credits" | "map";
 function StoryList() { const lang = useStore(s => s.settings.lang); const done = readSoloSave()?.profile.missionsCompleted ?? []; const en = lang === "english";
   return <ol className="story-list">{STORY_CHAPTERS.map(c => { const ok = done.includes(c.missionId); const next = !ok && (c.n === 1 || done.includes(STORY_CHAPTERS[c.n - 2].missionId)); return <li key={c.n} className={ok ? "done" : next ? "next" : "locked"}><b>{c.n}. {en ? c.title : c.titleHi}</b><small>{ok ? (en ? "complete" : "पूरा") : next ? (en ? "next up" : "अगला") : (en ? "locked" : "बंद")}</small></li>; })}</ol>; }
 function VehicleList() { const en = useStore(s => s.settings.lang === "english");
   return <div className="vehicle-list">{(Object.keys(VEHICLE_SPECS) as VehicleKind[]).map(k => { const v = VEHICLE_SPECS[k], i = VEHICLE_INFO[k]; return <div key={k} className="vrow"><b>{en ? i.name : i.nameHi}</b><small>{en ? i.cls : i.clsHi}</small><span>{Math.round(v.max * 3.6)} km/h · {v.accel} m/s² · {v.grip}g{VEHICLE_PRICES[k] ? ` · ₹${VEHICLE_PRICES[k]!.toLocaleString("en-IN")}` : ""}</span></div>; })}</div>; }
 function MenuMap({ close }: { close: () => void }) { const [ready, setReady] = useState(false); useEffect(() => { loadGeo().then(() => setReady(true)); }, []); return ready ? <WorldMap close={close} /> : <div className="spinner" />; }
 
-export function LanguageGate() {
-  const set = useStore(s => s.setSettings);
-  const pick = (lang: "english" | "hindi" | "kanpuriya") => { unlockAudio(); sfx.ui(); set({ lang, langChosen: true }); };
-  return <div className="screen menu"><Skyline /><div className="lang-gate"><Logo size={60} />
-    <h2>अपनी भाषा चुनो</h2><p className="muted">सेटिंग्स में कभी भी बदल सकते हो · Change any time in Settings</p>
-    <div className="lang-cards">
-      <button className="lang-card accent" onClick={() => pick("kanpuriya")}><span className="lang-big">कनपुरिया</span><small>असली कानपुर वाली बोली · डिफ़ॉल्ट — &ldquo;का हो भइया!&rdquo;</small></button>
-      <button className="lang-card" onClick={() => pick("hindi")}><span className="lang-big">हिंदी</span><small>मेन्यू, सबटाइटल और आवाज़ सामान्य हिंदी में</small></button>
-      <button className="lang-card" onClick={() => pick("english")}><span className="lang-big">English</span><small>Optional: menus and subtitles in English</small></button>
-    </div></div></div>;
+/** First visit: which tongue the city speaks. */
+function LanguageGate() {
+  const set = useStore(s => s.setSettings), [sel, setSel] = useState(0), pick = (lang: "english" | "hindi" | "kanpuriya") => { unlockAudio(); sfx.ui(); set({ lang, langChosen: true }); };
+  const tongues = [["kanpuriya", "कनपुरिया", "असली कानपुर वाली बोली: का हो भइया!"], ["hindi", "हिंदी", "मेन्यू, सबटाइटल और आवाज़ सामान्य हिंदी में"], ["english", "English", "Menus and subtitles in English"]] as const;
+  return <div className="m3-side"><Title /><p className="m3-ask">अपनी भाषा चुनो · Choose your language<small>सेटिंग्स में कभी भी बदल सकते हो · You can change it any time in Settings</small></p>
+    <nav className="m3-nav open">{tongues.map(([k, name, hint], i) => <button key={k} className={"m3-item" + (i === sel ? " sel" : "")} onPointerEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => pick(k)}><span>{name}</span><small>{hint}</small></button>)}</nav></div>;
+}
+const Title = () => <header><StudioMark /><h1 className="m3-title" aria-label="Kanpur Chronicles"><b>कानपुर</b><i>CHRONICLES</i></h1></header>;
+
+/** The city stays standing behind the menu while one page of it gives way to another. */
+export function MainMenu() {
+  const chosen = useStore(s => s.settings.langChosen), named = useStore(s => !!s.name), [view, setView] = useState<View>(named ? "main" : "character");
+  if (chosen && view === "character") return <CharacterCreator onDone={() => setView("main")} />;
+  return <div className="screen m3"><MenuScene /><div className="m3-veil" />{chosen ? <MenuPages view={view} setView={setView} /> : <LanguageGate />}
+    <footer className="m3-foot"><Link href="/">{chosen ? "Kanpur Chronicles" : ""}</Link><span>Maps © OpenStreetMap contributors · building outlines © Microsoft · ODbL</span></footer></div>;
 }
 
-export function MainMenu() { const chosen = useStore(s => s.settings.langChosen); return chosen ? <MainMenuInner /> : <LanguageGate />; }
-function MainMenuInner() {
-  const s = useStore(); const lang = s.settings.lang; const t = (en: string, hi: string) => lang === "english" ? en : hi;
-  const [view, setView] = useState<View>(!s.name ? "character" : "main");
-  const play = () => { preloadGameEngine(); unlockAudio(); sfx.ui(); if (!s.name) return setView("character"); s.set({ screen: "loading", errorText: undefined, loadStage: "engine" }); net.connect(); };
-  if (view === "character") return <CharacterCreator onDone={() => setView("main")} />;
-  const Btn = ({ k, label, hint, accent }: { k: View | "play"; label: string; hint?: string; accent?: boolean }) => (
-    <button className={`mbtn ${accent ? "accent" : ""}`} onClick={() => { sfx.ui(); if (k === "play") play(); else setView(k); }}><span>{label}</span>{hint && <small>{hint}</small>}</button>);
-  return <div className="screen menu menu-v2"><Skyline /><MenuScene /><div className="menu-shade" />
-    <div className="menu-layout">
-      <div className="menu-left">
-        <StudioMark /><Logo size={64} /><div className="tag">{t("City of Stories · starring Kanupriya Tommy", "कहानियों का शहर · कनुप्रिया टॉमी के साथ")}</div>
-        {view === "main" && <nav className="menu-nav">
-          <Btn k="play" label={t(readSoloSave() ? "Continue story" : "New story", readSoloSave() ? "कहानी जारी रखो" : "नई कहानी")} hint={s.name ? t(`as ${s.name} · saved on this device`, `${s.name} · इसी डिवाइस पर सेव`) : t("create a character first", "पहले किरदार बनाओ")} accent />
-          {readSoloSave() && <button className="mbtn" onClick={() => { preloadGameEngine(); net.newGame(); }}><span>{t("New game", "नई शुरुआत")}</span><small>{t("Previous save kept as recovery backup", "पिछला सेव बैकअप में सुरक्षित")}</small></button>}
-          <Btn k="story" label={t("Story", "कहानी")} hint={t("eight chapters · your progress", "आठ अध्याय · आपकी प्रगति")} />
-          <Btn k="map" label={t("Map", "नक्शा")} hint={t("Kanpur, shops, missions", "कानपुर, दुकानें, मिशन")} />
-          <Btn k="vehicles" label={t("Vehicles", "गाड़ियाँ")} hint={t("18 classes · handling sheet", "18 तरह की · चलाने की जानकारी")} />
-          <Btn k="character" label={t("Character", "किरदार")} hint={t("looks, name, outfit", "रूप, नाम, कपड़े")} />
-          <Btn k="settings" label={t("Settings", "सेटिंग्स")} hint={t("language, audio, graphics", "भाषा, आवाज़, ग्राफ़िक्स")} />
-          <Btn k="howto" label={t("How to play · controls", "कैसे खेलें · कंट्रोल")} />
-          <Btn k="credits" label={t("Credits", "क्रेडिट्स")} />
-          <Btn k="about" label={t("About Velto Studios", "वेल्टो स्टूडियोज़")} />
-          <Link className="mlink" href="/">{t("← Back to site", "← साइट पर वापस")}</Link>
-        </nav>}
-        {view === "story" && <div className="menu-panel"><h2>{t("Story", "कहानी")}</h2><StoryList /><button className="btn" onClick={() => setView("main")}>{t("Back", "वापस")}</button></div>}
-        {view === "vehicles" && <div className="menu-panel"><h2>{t("Vehicles", "गाड़ियाँ")}</h2><VehicleList /><button className="btn" onClick={() => setView("main")}>{t("Back", "वापस")}</button></div>}
-        {view === "credits" && <div className="menu-panel"><h2>{t("Credits", "क्रेडिट्स")}</h2>{CREDITS.map(([a, b]) => <p key={a}><small className="muted">{a}</small><br /><b>{b}</b></p>)}<p className="muted small">Every person, vehicle, building and sound is generated in code · Map: © OpenStreetMap contributors</p><button className="btn" onClick={() => setView("main")}>{t("Back", "वापस")}</button></div>}
-        {view === "map" && <div className="menu-panel wide"><MenuMap close={() => setView("main")} /></div>}
-        {view === "settings" && <div className="menu-panel"><h2>{t("Settings", "सेटिंग्स")}</h2><SettingsPanel /><button className="btn" onClick={() => setView("main")}>{t("Back", "वापस")}</button></div>}
-        {view === "howto" && <div className="menu-panel"><h2>{t("How to play", "कैसे खेलें")}</h2>
-          <ControlsGuide />
-          <p className="muted">{t("Start at Cafe Chowk: Babloo Bhaiya (yellow diamond) starts Chapter 1 of Kanupriya\'s story. Coins come only from missions; spend them at Naveen Market. Phones: left joystick, drag to look, buttons on the right.", "कैफ़े चौक से शुरू करो: बबलू भैया (पीला हीरा) कनुप्रिया की कहानी का पहला अध्याय शुरू करेंगे। सिक्के सिर्फ़ मिशन से; नवीन मार्केट में खर्च करो। फ़ोन पर: बायाँ जॉयस्टिक, खींच कर देखो, दायें बटन।")}</p>
-          <button className="btn" onClick={() => setView("main")}>{t("Back", "वापस")}</button></div>}
-        {view === "about" && <div className="menu-panel"><h2>Velto Studios</h2>
-          <p>{t("Kanpur Chronicles is a free, browser-based single-player open world inspired by Kanpur, made by Velto Studios — a digital product studio from Kanpur that builds websites, apps, AI products and games.", "कानपुर क्रॉनिकल्स कानपुर से प्रेरित एक मुफ़्त ब्राउज़र गेम है, वेल्टो स्टूडियोज़ ने बनाया — कानपुर का डिजिटल प्रोडक्ट स्टूडियो जो वेबसाइट, ऐप, AI प्रोडक्ट और गेम बनाता है।")}</p>
-          <p className="muted">{t("Landmarks are fictionalised tributes; no real business or person is depicted. No real-money purchases, no tracking.", "स्थल काल्पनिक श्रद्धांजलि हैं; कोई असली व्यवसाय या व्यक्ति नहीं। कोई असली पैसा नहीं, कोई ट्रैकिंग नहीं।")}</p>
-          <p className="muted small">three.js · React Three Fiber · Rapier · Next.js · Local saves · everything drawn in code · Instagram @velto_studios</p>
-          <button className="btn" onClick={() => setView("main")}>{t("Back", "वापस")}</button></div>}
-      </div>
-      <div className="menu-right"><div className="menu-card-art"><div className="art-badge">{t("Public preview", "पब्लिक प्रीव्यू")}</div><ul className="art-list"><li>{t("Real Kanpur streets from OpenStreetMap · railway crossings · Kanpur Central", "OpenStreetMap से असली कानपुर की सड़कें · रेलवे फाटक · कानपुर सेंट्रल")}</li><li>{t("Kanpuriya NPCs with voice + subtitles", "कनपुरिया NPC, आवाज़ + सबटाइटल")}</li><li>{t("8-chapter story starring Kanupriya Tommy · 13 side missions · local autosave", "कनुप्रिया टॉमी की 8 अध्याय की कहानी · 13 साइड मिशन · लोकल ऑटोसेव")}</li></ul></div></div>
-    </div>
-    <div className="menu-foot muted small">Kanpur Chronicles v1.0 · Velto Studios · {t("Works best in Brave, Chrome or Safari on a laptop; phones supported.", "ब्रेव, क्रोम या सफ़ारी में सबसे अच्छा; फ़ोन भी चलेगा।")}</div>
-  </div>;
+interface Entry { k: View | "play" | "new"; label: string; hint: string }
+/** The next chapter to play, from the save on this device. */
+function NextChapter({ t, en }: { t: (en: string, hi: string) => string; en: boolean }) {
+  const save = useMemo(() => readSoloSave(), []), done = save?.profile.missionsCompleted ?? [], next = STORY_CHAPTERS.find(c => !done.includes(c.missionId)), n = STORY_CHAPTERS.filter(c => done.includes(c.missionId)).length;
+  return <aside className="m3-card"><small>{next ? t(`Chapter ${next.n} of ${STORY_CHAPTERS.length}`, `अध्याय ${next.n} / ${STORY_CHAPTERS.length}`) : t("Story complete", "कहानी पूरी")}</small><b>{next ? (en ? next.title : next.titleHi).replace(/^[^:：]*[:：]\s*/, "") : t("The mela is safe. The city is yours.", "मेला बच गया। शहर तुम्हारा है।")}</b>
+    <div className="m3-dots" aria-hidden>{STORY_CHAPTERS.map((c, i) => <i key={c.n} className={i < n ? "on" : next?.n === c.n ? "next" : ""} />)}</div>{save && <span>₹{save.profile.coins.toLocaleString("en-IN")} · {t(`${done.length} missions done`, `${done.length} मिशन पूरे`)}</span>}</aside>;
 }
+function MenuPages({ view, setView }: { view: View; setView: (v: View) => void }) {
+  const s = useStore(); const lang = s.settings.lang; const t = (en: string, hi: string) => lang === "english" ? en : hi;
+  const [sel, setSel] = useState(0), nav = useRef<HTMLElement>(null), saved = useMemo(() => !!readSoloSave(), []);
+  const play = () => { preloadGameEngine(); unlockAudio(); sfx.ui(); if (!s.name) return setView("character"); withStill(() => { s.set({ screen: "loading", errorText: undefined, loadStage: "engine" }); net.connect(); }); };
+  const list: Entry[] = [
+    { k: "play", label: t(saved ? "Continue" : "Start the story", saved ? "कहानी जारी रखो" : "कहानी शुरू करो"), hint: t(saved ? "from where you stopped, saved on this device" : "Kanupriya comes home to Kanpur", saved ? "जहाँ छोड़ा था वहीं से, इसी डिवाइस पर सेव" : "कनुप्रिया कानपुर लौट रही है") },
+    ...(saved ? [{ k: "new" as const, label: t("New game", "नई शुरुआत"), hint: t("your last save is kept as a backup", "पिछला सेव बैकअप में रहेगा") }] : []),
+    { k: "story", label: t("Story", "कहानी"), hint: t("eight chapters and your progress", "आठ अध्याय और आपकी प्रगति") }, { k: "map", label: t("Map", "नक्शा"), hint: t("the whole city, its shops and missions", "पूरा शहर, दुकानें और मिशन") },
+    { k: "vehicles", label: t("Vehicles", "गाड़ियाँ"), hint: t(`${Object.keys(VEHICLE_SPECS).length} to drive, ride and row`, `${Object.keys(VEHICLE_SPECS).length} तरह की, नाव समेत`) }, { k: "character", label: t("Character", "किरदार"), hint: t("who you play, looks and clothes", "कौन खेलोगे, रूप और कपड़े") },
+    { k: "settings", label: t("Settings", "सेटिंग्स"), hint: t("language, sound, graphics", "भाषा, आवाज़, ग्राफ़िक्स") }, { k: "howto", label: t("Controls", "कंट्रोल"), hint: t("keyboard, mouse and touch", "कीबोर्ड, माउस और टच") }, { k: "credits", label: t("Credits", "क्रेडिट्स"), hint: t("who made it, and the maps it stands on", "किसने बनाया, और नक्शे कहाँ से हैं") },
+  ];
+  const go = (k: Entry["k"]) => { sfx.ui(); if (k === "play") play(); else if (k === "new") { preloadGameEngine(); withStill(() => net.newGame()); } else setView(k); };
+  useEffect(() => { // arrow keys walk the list, Escape comes back to it
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && view !== "main" && view !== "character") { sfx.back(); setView("main"); return; } if (view !== "main" || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return; e.preventDefault(); const b = nav.current?.querySelectorAll("button"); if (!b?.length) return; const n = (sel + (e.key === "ArrowDown" ? 1 : b.length - 1)) % b.length; setSel(n); b[n].focus(); };
+    window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
+  }, [view, sel, setView]);
+  const back = <button className="btn" onClick={() => { sfx.back(); setView("main"); }}>{t("Back", "वापस")}</button>;
+  return <>
+    <div className="m3-side"><Title />
+      {view === "main" && <nav className="m3-nav" ref={nav}>{list.map((e, i) => <button key={e.k} className={"m3-item" + (i === sel ? " sel" : "")} onPointerEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => go(e.k)}><span>{e.label}</span><small>{e.hint}</small></button>)}</nav>}
+      {view === "story" && <div className="m3-panel"><h2>{t("Story", "कहानी")}</h2><StoryList />{back}</div>}
+      {view === "vehicles" && <div className="m3-panel"><h2>{t("Vehicles", "गाड़ियाँ")}</h2><VehicleList />{back}</div>}
+      {view === "credits" && <div className="m3-panel"><h2>{t("Credits", "क्रेडिट्स")}</h2>{CREDITS.map(([a, b]) => <p key={a}><small className="muted">{a}</small><br /><b>{b}</b></p>)}
+        <p>{t("Kanpur Chronicles is made by Velto Studios, a digital product studio from Kanpur.", "कानपुर क्रॉनिकल्स को कानपुर के डिजिटल प्रोडक्ट स्टूडियो, वेल्टो स्टूडियोज़ ने बनाया है।")}</p><p className="muted small">{t("Streets, rails and building outlines come from open maps. The landmarks are drawn from them in code; the shops, boards and people are invented. Nothing here costs real money and nothing is tracked.", "सड़कें, रेल और इमारतों की रूपरेखा खुले नक्शों से हैं। मशहूर जगहें उन्हीं पर कोड से बनी हैं; दुकानें, बोर्ड और लोग काल्पनिक हैं। यहाँ असली पैसा नहीं लगता और कोई ट्रैकिंग नहीं।")}</p><p className="muted small">three.js · React Three Fiber · Rapier · Next.js · @velto_studios</p>{back}</div>}
+      {view === "map" && <div className="m3-panel wide"><MenuMap close={() => setView("main")} /></div>}
+      {view === "settings" && <div className="m3-panel"><h2>{t("Settings", "सेटिंग्स")}</h2><SettingsPanel />{back}</div>}
+      {view === "howto" && <div className="m3-panel"><h2>{t("Controls", "कंट्रोल")}</h2><ControlsGuide />
+        <p className="muted">{t("Babloo Bhaiya, under the golden star across from Z Square, starts the story. Missions pay; the shops round Bada Chauraha sell. On a phone: the stick on the left walks, dragging looks around, the buttons on the right act.", "ज़ेड स्क्वायर के सामने, सुनहरे तारे के नीचे खड़े बबलू भैया कहानी शुरू करेंगे। पैसे मिशन से मिलते हैं और बड़ा चौराहा की दुकानों में ख़र्च होते हैं। फ़ोन पर: बायीं स्टिक से चलो, खींच कर देखो, दायें बटन से काम।")}</p>{back}</div>}
+    </div>
+    {view === "main" && <NextChapter t={t} en={lang === "english"} />}
+  </>;
+}
+/** Takes the picture the loading screen stands on, then goes on whatever happens. */
+function withStill(go: () => void) { let gone = false; const on = () => { if (!gone) { gone = true; go(); } }; void import("./MenuScene").then(m => { if (m.still.ask) m.still.ask(on); else on(); }, on); setTimeout(on, 700); }
 
 /** Shown until the engine is in and every generated thing (streets, people, clothes) has been built; see game/prepare.ts. */
 export function LoadingScreen() {
-  const en = useStore(s => s.settings.lang === "english"), progress = useStore(s => s.loadProgress), [elapsed, setElapsed] = useState(0);
+  const en = useStore(s => s.settings.lang === "english"), progress = useStore(s => s.loadProgress), [elapsed, setElapsed] = useState(0), [art, setArt] = useState<string | null>(null);
   useEffect(() => { const t0 = Date.now(); const i = setInterval(() => setElapsed((Date.now() - t0) / 1000), 500); return () => clearInterval(i); }, []);
-  return <div className="screen ld"><Skyline /><div className="ld-head"><StudioMark /><Logo size={56} /></div>
-    <LoadingTrain pct={Math.min(100, Math.max(3, Math.round(progress ?? 3)))} en={en} />
-    <div className="ld-foot"><Tips />{elapsed > 15 && <p className="muted small">{en ? "Still building. Slower devices need a little longer the first time." : "अभी बन रहा है। धीमे डिवाइस पर पहली बार थोड़ा समय लगता है।"}</p>}
-      <button className="btn" onClick={() => { net.disconnect(); leaveToMenu(); }}>{en ? "Back to menu" : "मेन्यू पर वापस"}</button></div></div>;
+  useEffect(() => { let on = true; void import("./MenuScene").then(m => { if (on) setArt(m.still.url); }, () => undefined); return () => { on = false; }; }, []);
+  const next = useMemo(() => { const done = readSoloSave()?.profile.missionsCompleted ?? []; return STORY_CHAPTERS.find(c => !done.includes(c.missionId)); }, []), plain = (v: string) => v.replace(/^[^:：]*[:：]\s*/, "");
+  return <div className="screen ld">{art && <div className="ld-art" style={{ backgroundImage: `url(${art})` }} />}<div className="ld-veil" />
+    <button className="ld-back" onClick={() => { net.disconnect(); leaveToMenu(); }}>{en ? "Back to menu" : "मेन्यू पर वापस"}</button>
+    <div className="ld-text">{next && <><small>{en ? `Chapter ${next.n}` : `अध्याय ${next.n}`}</small><h2>{plain(en ? next.title : next.titleHi)}</h2></>}<Tips />{elapsed > 15 && <p className="ld-slow">{en ? "Still building. A slower device needs a little longer the first time." : "अभी बन रहा है। धीमे डिवाइस पर पहली बार थोड़ा समय लगता है।"}</p>}</div>
+    <LoadingTrain pct={Math.min(100, Math.max(3, Math.round(progress ?? 3)))} en={en} /></div>;
 }
 export function ErrorScreen() { const s = useStore(); const en = s.settings.lang === "english";
   return <div className="screen center"><Skyline /><Logo size={56} /><h2>{en ? "Couldn't start the game" : "गेम शुरू नहीं हो पाया"}</h2><p>{s.errorText}</p>

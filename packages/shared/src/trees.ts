@@ -6,7 +6,7 @@
  * species, simplified for a game; they are not botanical measurements. Fruiting is seasonal: mango and jamun fruit in
  * summer and the early monsoon, guava in the monsoon and winter. Gulmohar and amaltas flower in summer.
  */
-export type Species = "neem" | "peepal" | "banyan" | "mango" | "ashoka" | "gulmohar" | "amaltas" | "jamun" | "eucalyptus" | "guava";
+export type Species = "neem" | "peepal" | "banyan" | "mango" | "ashoka" | "gulmohar" | "amaltas" | "jamun" | "eucalyptus" | "guava" | "hedge" | "palm";
 export type Season = "summer" | "monsoon" | "winter";
 export type FruitKind = "mango" | "jamun" | "guava";
 export type V3 = [number, number, number];
@@ -39,6 +39,9 @@ export const SPECIES: Record<Species, SpeciesSpec> = {
   jamun: { name: "Jamun", nameHi: "जामुन", trunkH: [3.0, 4.0], trunkR: [0.24, 0.36], trunkColor: "#5a4a3c", blobs: 5, spread: 1.3, blobR: [1.5, 2.1], squash: 1.0, lift: 1.0, greens: ["#2d5a33", "#356638", "#285029", "#3b6e3c"], fruit: { kind: "jamun", perBlob: [6, 11], size: 1, seasons: ["monsoon"] } , clear: 3.5 },
   eucalyptus: { name: "Eucalyptus", nameHi: "सफ़ेदा", trunkH: [5.4, 7.4], trunkR: [0.14, 0.22], trunkColor: "#cdc5b4", blobs: 3, spread: 0.9, blobR: [1.0, 1.4], squash: 1.15, lift: 1.0, greens: ["#6f8f78", "#7b9a82", "#668670"] , clear: 4.0 },
   guava: { name: "Guava", nameHi: "अमरूद", trunkH: [1.5, 2.1], trunkR: [0.1, 0.16], trunkColor: "#8b7358", blobs: 4, spread: 0.8, blobR: [0.9, 1.25], squash: 0.85, lift: 0.8, greens: ["#82ad4e", "#8ab655", "#779f47"], fruit: { kind: "guava", perBlob: [2, 4], size: 1, seasons: ["monsoon", "winter"] } , clear: 1.2 },
+  // set out by hand: the shrubs in the divider of The Mall, and the palms before its newer buildings
+  hedge: { name: "Ficus hedge", nameHi: "फ़ाइकस", trunkH: [1.05, 1.22], trunkR: [0.052, 0.06], trunkColor: "#8a7a64", blobs: 4, spread: 0.34, blobR: [0.5, 0.66], squash: 0.95, lift: 0.7, greens: ["#4a7a34", "#56883c", "#3f6d2f", "#638f42"], clear: 0.7 },
+  palm: { name: "Royal palm", nameHi: "रॉयल पाम", trunkH: [4.4, 6.6], trunkR: [0.15, 0.19], trunkColor: "#a59b88", blobs: 1, spread: 0, blobR: [2.2, 2.6], squash: 0.55, lift: 0.2, greens: ["#4d7f36", "#5a8c3e", "#437331"], clear: 2.6 },
 };
 export const SPECIES_LIST = Object.keys(SPECIES) as Species[];
 
@@ -155,6 +158,8 @@ export interface SiteInput { roads: SiteRoad[]; buildings: { pts: P2[] }[]; rail
   /** Area whose open yards, compounds and back gardens also get trees. */
   yards?: { x0: number; z0: number; x1: number; z1: number } }
 
+/** Kinds that grow old and broad beside Kanpur's streets. */
+const OLD = new Set<Species>(["neem", "peepal", "banyan", "mango", "jamun"]);
 const SPACING: Record<string, number> = { primary: 24, secondary: 21, tertiary: 18, unclassified: 19, residential: 15, living_street: 13 };
 
 class Grid<T> {
@@ -187,9 +192,11 @@ export function treeSites(inp: SiteInput, seed = 1): TreeSite[] {
     for (const t of taken.at(x, z)) if (Math.hypot(t[0] - x, t[1] - z) < 7) return false;
     return true;
   };
+  /** Room for an old tree to have spread: no wall within four metres. */
+  const roomy = (x: number, z: number) => { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, p: P2 = [x + Math.cos(a) * 4.2, z + Math.sin(a) * 4.2]; for (const poly of bGrid.at(p[0], p[1])) if (pointInPoly(p, poly)) return false; } return true; };
   const place = (x: number, z: number, species: Species, rr: () => number, where: "road" | "park", own: number | null) => {
-    if (!free(x, z, own)) return; taken.add(x - 7, z - 7, x + 7, z + 7, [x, z]);
-    out.push({ x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, species, seed: Math.floor(rr() * 1e9), scale: 0.82 + rr() * 0.4, where });
+    if (!free(x, z, own)) return; taken.add(x - 7, z - 7, x + 7, z + 7, [x, z]); const seed2 = Math.floor(rr() * 1e9), u = rr(), old = OLD.has(species) && (seed2 % 100) / 100 < (where === "park" ? 0.4 : 0.34) && roomy(x, z);
+    out.push({ x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, species, seed: seed2, scale: old ? 1.32 + u * 0.46 : 0.82 + u * 0.4, where });
   };
   for (const r of inp.roads) {
     const spacing = SPACING[r.cls]; if (!spacing || r.bridge || r.pts.length < 2) continue;
@@ -220,4 +227,3 @@ export function treeSites(inp: SiteInput, seed = 1): TreeSite[] {
   }
   return out;
 }
-

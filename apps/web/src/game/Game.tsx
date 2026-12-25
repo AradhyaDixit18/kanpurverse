@@ -44,30 +44,14 @@ import { Opening } from "./Opening";
 import { Pace, steadyClock } from "./Pace";
 import { Boundary } from "./Boundary";
 import { OsmCity, useGeo } from "./OsmCity";
-import * as THREE from "three";
+import { CameraFar, RendererSettings } from "./RendererSettings";
 import { bindInput } from "./input";
 import { useStore, useGraphics, graphicsNow } from "../state/store";
 
 function Bind() { const { gl } = useThree(); useEffect(() => bindInput(gl.domElement), [gl]); return null; }
 function Fps() { const n = useRef(0); const t = useRef(performance.now()); useFrame(() => { n.current++; const now = performance.now(); if (now - t.current > 1000) { useStore.getState().set({ fps: Math.round(n.current * 1000 / (now - t.current)) }); n.current = 0; t.current = now; } }); return null; }
-/** Keep renderer switches live. `onCreated` only runs once, so without this a changed graphics preset could leave an
- * old shadow filter active until a reload. The opaque clear colour also avoids an unnecessary alpha compositing pass. */
-function RendererSettings() {
-  const g = useGraphics(); const { gl } = useThree();
-  useEffect(() => {
-    gl.outputColorSpace = THREE.SRGBColorSpace;
-    gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.04;
-    gl.shadowMap.enabled = g.shadows !== "off";
-    gl.shadowMap.type = g.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    gl.setClearColor(0x080b12, 1);
-  }, [g.shadows, g.softShadows, gl]);
-  return null;
-}
-
 export { prepareWorld } from "./prepare";
 export function World() { const geo = useGeo(); return geo ? <OsmCity geo={geo} /> : <><City /><Railway /></>; }
-function CameraFar() { const far = useGraphics().cameraFar; const { camera } = useThree(); useEffect(() => { (camera as THREE.PerspectiveCamera).far = far; camera.updateProjectionMatrix(); }, [far, camera]); return null; }
 export function Game({ qaScenario }: { qaScenario?: "vehicles" } = {}) {
   const qa = process.env.NODE_ENV === "development" && qaScenario === "vehicles";
   const g = useGraphics();

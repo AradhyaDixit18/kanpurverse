@@ -8,6 +8,7 @@ import { HAIR_STYLES, humanBody, humanHair } from "./proceduralHuman";
 import { faceArt } from "./faceArt";
 import { halfClips, humanClips } from "./motionClips";
 import { bandGeometry, bottomGeometry, cloth, shoeGeometry, topGeometry } from "./proceduralClothes";
+import { haste } from "./engineLoader";
 import { rehearsePerson } from "./HumanAvatar";
 import { COMPANY, npcLook, passers, stallLook, stranger, STRANGERS } from "./cast";
 import { graphicsNow } from "../state/store";
@@ -46,6 +47,7 @@ export function prepareWorld(report: (fraction: number) => void = () => undefine
     let last = performance.now(); const steps = [...stepsFor(graphicsNow()), ...cast()];
     for (let i = 0; i < steps.length; i++) {
       steps[i]();
+      if (haste.gentle) { await new Promise(r => setTimeout(r, 55)); last = performance.now(); continue; }
       if (performance.now() - last > 12) { report((i + 1) / steps.length); await new Promise(r => setTimeout(r, 0)); last = performance.now(); }
     }
     report(1);

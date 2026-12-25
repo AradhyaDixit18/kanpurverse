@@ -1,56 +1,101 @@
 "use client";
 /**
- * Real-time main-menu backdrop rendered with the game's own assets: Kanupriya (rigged, idle) beside a parked
- * hatchback on a Mall Road kerb at golden hour, a Kanpur skyline (clock tower, temple shikhara, domes, apartment
- * blocks, water tank), street lamps that glow, passing auto-rickshaw, drifting birds, and a slow cinematic dolly.
+ * Behind the main menu stands the city itself: Bada Chauraha as the light goes, with the mall, the planted divider, the lamp posts coming on
+ * and the evening traffic. The same map tiles, trees, people and vehicles as the game, without anything to bump into. It is built while the
+ * menu is already usable and fades in when it stands; the map worker it starts is the one the game uses, so the game opens sooner.
  */
-import { Suspense, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { VEHICLE_SPECS, vehicleSeats, type Outfit, type VehicleKind } from "@kanpurverse/shared";
 import { HumanAvatar } from "../game/HumanAvatar";
-import { VehicleMesh } from "../game/Vehicles";
-import { PROTAGONIST_LOOK, useStore } from "../state/store";
+import { VehicleModel, type VehicleVisualState } from "../game/vehicleModels";
+import { rider } from "../game/riders";
+import { modelMaterial } from "../game/mesher";
+import { Sky } from "../game/Sky";
+import { Trees } from "../game/Trees";
+import { Landmarks } from "../game/Landmarks";
+import { NightLights, nightFactor } from "../game/NightLights";
+import { LampPool } from "../game/lampPool";
+import { Effects } from "../game/Effects";
+import { CameraFar, RendererSettings } from "../game/RendererSettings";
+import { city, TileYard } from "../game/tileYard";
+import { cityStream } from "../game/cityStream";
+import { dividers, lanesIn } from "../game/dividers";
+import { along } from "../game/cityStreets";
+import { preloadGameEngine } from "../game/engineLoader";
+import { loadGeo, type GeoData } from "../game/roads";
+import { renderWorldTime } from "../game/syncedClock";
+import { playerPos } from "../game/refs";
+import { Boundary } from "../game/Boundary";
+import { graphicsNow, useGraphics, useStore } from "../state/store";
 import { readSoloSave } from "../state/soloSave";
-import type { Outfit } from "@kanpurverse/shared";
 
-const skyVert = `varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position,1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP,1.); }`;
-const skyFrag = `varying vec3 vP; void main(){ vec3 d = normalize(vP - cameraPosition); float h = clamp(d.y*1.6+0.05,0.,1.); vec3 top = vec3(.16,.13,.33), mid = vec3(.95,.48,.27), low = vec3(1.,.78,.45);
-  vec3 c = mix(low, mid, smoothstep(0.,.25,h)); c = mix(c, top, smoothstep(.25,1.,h)); float sun = pow(max(dot(d, normalize(vec3(-.55,.12,-1.))),0.), 300.); c += vec3(1.,.85,.6)*sun*3. + vec3(1.,.5,.2)*pow(max(dot(d, normalize(vec3(-.55,.12,-1.))),0.),8.)*.35; gl_FragColor = vec4(c,1.); }`;
+type P2 = [number, number];
+/** Where the lens stands, on the south footpath of The Mall, and the way it looks: across the road to the mall. */
+const LENS = { x: 488.9, y: 1.5, z: -296, bearing: 0.41, rise: 0.135 }, AHEAD = [Math.sin(LENS.bearing), -Math.cos(LENS.bearing)], ASIDE = [Math.cos(LENS.bearing), Math.sin(LENS.bearing)];
+const at = (ahead: number, aside: number): P2 => [LENS.x + AHEAD[0] * ahead + ASIDE[0] * aside, LENS.z + AHEAD[1] * ahead + ASIDE[1] * aside];
+const PARKED: { kind: VehicleKind; x: number; z: number; yaw: number; color: number }[] = [{ kind: "hatchback", x: 494.6, z: -304.8, yaw: -1.922, color: 0xc8102e }, { kind: "scooter", x: 501.1, z: -299.7, yaw: 2.79, color: 0x3d8bff }, { kind: "cruiser", x: 503, z: -299, yaw: 2.79, color: 0x1f2a1f }];
+const FLOW: { kind: VehicleKind; color: number; v: number }[] = [{ kind: "auto", color: 0x2e8b57, v: 7.5 }, { kind: "sedan", color: 0xe8e8e8, v: 10.5 }, { kind: "bike", color: 0x9a1f1f, v: 9.5 }, { kind: "erickshaw", color: 0x2f6fb0, v: 5.6 }, { kind: "compactsuv", color: 0x2b6cb0, v: 10 }, { kind: "scooter", color: 0xc9a227, v: 8.2 }, { kind: "auto", color: 0x2e8b57, v: 7 }, { kind: "bus", color: 0x2f7d4f, v: 8 }, { kind: "taxi", color: 0xf2c230, v: 9.6 }, { kind: "bike", color: 0x1f2f6b, v: 10.4 }];
 
-function Skyline() {
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: 0x3a2a35, roughness: 1 }), []); const lit = useMemo(() => new THREE.MeshStandardMaterial({ color: 0xffd28a, emissive: 0xffb860, emissiveIntensity: 1.6 }), []);
-  const blocks = useMemo(() => { const r = (i: number) => (Math.sin(i * 91.7) * 43758.5) % 1; return Array.from({ length: 46 }, (_, i) => ({ x: -90 + i * 4 + Math.abs(r(i)) * 2, h: 6 + Math.abs(r(i + 7)) * 16, w: 3 + Math.abs(r(i + 3)) * 3, z: -60 - Math.abs(r(i + 11)) * 25 })); }, []);
-  return <group>
-    {blocks.map((b, i) => <group key={i} position={[b.x, b.h / 2, b.z]}><mesh material={mat}><boxGeometry args={[b.w, b.h, 4]} /></mesh>{Array.from({ length: Math.floor(b.h / 3) }, (_, k) => (i * 7 + k) % 3 === 0 ? <mesh key={k} position={[0, -b.h / 2 + 2 + k * 3, 2.01]} material={lit}><planeGeometry args={[0.8, 0.9]} /></mesh> : null)}</group>)}
-    <group position={[-22, 0, -48]}><mesh position={[0, 11, 0]} material={mat}><boxGeometry args={[4, 22, 4]} /></mesh><mesh position={[0, 23.5, 0]} material={mat}><coneGeometry args={[2.8, 5, 4]} /></mesh><mesh position={[0, 19, 2.05]} material={lit}><circleGeometry args={[1.1, 24]} /></mesh></group>
-    <group position={[24, 0, -55]}><mesh position={[0, 6, 0]} material={mat}><boxGeometry args={[9, 12, 7]} /></mesh><mesh position={[0, 17, 0]} material={mat}><coneGeometry args={[3.6, 12, 8]} /></mesh><mesh position={[0, 24, 0]} material={lit}><sphereGeometry args={[0.4]} /></mesh></group>
-    <group position={[48, 0, -66]}><mesh position={[0, 8, 0]} material={mat}><boxGeometry args={[12, 16, 8]} /></mesh>{[-3.5, 0, 3.5].map(x => <mesh key={x} position={[x, 17.5, 0]} material={mat}><sphereGeometry args={[x ? 1.8 : 2.8, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>)}</group>
-    <group position={[-48, 0, -58]}><mesh position={[0, 9, 0]} material={mat}><cylinderGeometry args={[0.6, 0.8, 18, 8]} /></mesh><mesh position={[0, 19.5, 0]} material={mat}><cylinderGeometry args={[3.4, 2.6, 3, 16]} /></mesh></group>
-  </group>;
+/** The evening runs from low sun to lamplight in three and a half minutes, then back again. */
+function Evening() { const since = useRef(0); useFrame((_, dt) => { since.current += Math.min(dt, 0.1); const k = (since.current / 210) % 2, t = k < 1 ? k : 2 - k; renderWorldTime.v = (17.35 + 1.75 * t * t * (3 - 2 * t)) / 24; }, -5); return null; }
+
+function Town({ geo, ready }: { geo: GeoData; ready: () => void }) {
+  const g = useGraphics(), yard = useMemo(() => new TileYard(cityStream, { reach: 1, close: g.tiles > 1 ? 1 : 0, near: g.trims * 0.8, mask: g.groundMask, shadows: g.shadows !== "off", small: false, pace: 2 }, null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { yard.open(); city.yard = yard; return () => { if (city.yard === yard) city.yard = null; yard.dispose(); }; }, [yard]);
+  const told = useRef(0); useFrame((_, dt) => { yard.update(LENS.x, LENS.z, false); if (told.current >= 0 && yard.settled) { told.current += dt; if (told.current > 0.9) { told.current = -1; ready(); } } });
+  return <><primitive object={yard.root} /><Boundary name="trees"><Trees yard={yard} physics={null} /></Boundary><Boundary name="landmarks"><Landmarks geo={geo} solid={false} /></Boundary></>;
 }
-function Lamps() { const head = useMemo(() => new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffc070, emissiveIntensity: 2.4 }), []);
-  return <>{[-14, -2, 10, 22].map(x => <group key={x} position={[x, 0, -3.2]}><mesh position={[0, 3, 0]}><cylinderGeometry args={[0.07, 0.09, 6, 8]} /><meshStandardMaterial color="#2c2c30" /></mesh><mesh position={[0.6, 6, 0]}><boxGeometry args={[1.3, 0.08, 0.08]} /><meshStandardMaterial color="#2c2c30" /></mesh><mesh position={[1.2, 5.85, 0]} material={head}><boxGeometry args={[0.4, 0.14, 0.25]} /></mesh><pointLight position={[1.2, 5.4, 0]} intensity={14} distance={10} decay={1.6} color="#ffbf73" /></group>)}</>; }
-function PassingAuto() { const g = useRef<THREE.Group>(null); useFrame(({ clock }) => { if (g.current) g.current.position.x = ((clock.elapsedTime * 7) % 90) - 45; });
-  return <group ref={g} position={[0, 0.9, 4.5]} rotation={[0, Math.PI / 2, 0]}><VehicleMesh kind="auto" color={0x2e8b57} wheelSpin /></group>; }
-function Birds() { const g = useRef<THREE.Group>(null); useFrame(({ clock }) => { if (!g.current) return; g.current.position.x = Math.sin(clock.elapsedTime * 0.07) * 30; g.current.children.forEach((b, i) => { b.rotation.z = Math.sin(clock.elapsedTime * 6 + i) * 0.5; }); });
-  return <group ref={g} position={[0, 24, -40]}>{Array.from({ length: 7 }, (_, i) => <mesh key={i} position={[i * 2.2 - 6, Math.sin(i) * 1.5, i % 2]}><boxGeometry args={[0.9, 0.04, 0.2]} /><meshBasicMaterial color="#2a1a20" /></mesh>)}</group>; }
-function Rig() { useFrame(({ camera, clock }) => { const t = clock.elapsedTime; camera.position.set(5.5 + Math.sin(t * 0.06) * 2.2, 1.9 + Math.sin(t * 0.09) * 0.25, 8.5 + Math.cos(t * 0.05) * 1.2); camera.lookAt(-0.8, 1.35, 0); }); return null; }
+
+/** One vehicle going by: along its half of The Mall, out of the haze and into it again. */
+function Passer({ way, start, kind, color, v, seed }: { way: { pts: P2[]; from: number; to: number; off: number }; start: number; kind: VehicleKind; color: number; v: number; seed: number }) {
+  const g = useRef<THREE.Group>(null), s = useRef(start), state = useRef<VehicleVisualState>({ speed: v, steer: 0, brake: false }), H = VEHICLE_SPECS[kind].size[1], driver = useMemo(() => rider(kind, { place: vehicleSeats(kind).driver, seed: 900 + seed, female: seed % 3 === 1 && VEHICLE_SPECS[kind].cls === "two", role: "pedestrian", helmet: VEHICLE_SPECS[kind].cls === "two" && seed % 2 === 0 }), [kind, seed]);
+  useFrame((_, dt) => { const o = g.current; if (!o) return; s.current += v * Math.min(dt, 0.1); if (s.current > way.to) s.current = way.from; const p = along(way.pts, s.current); o.position.set(p.x + p.tz * way.off, H / 2, p.z - p.tx * way.off); o.rotation.y = Math.atan2(p.tx, p.tz); state.current.lights = nightFactor() > 0.15; });
+  return <group ref={g}><VehicleModel kind={kind} color={color} state={state} /><mesh position={driver.p} rotation={[0, driver.turn, 0]} geometry={driver.levels[1]} material={modelMaterial(true)} castShadow /></group>;
+}
+function Traffic({ geo }: { geo: GeoData }) {
+  const few = graphicsNow().near < 0.5 ? 5 : FLOW.length, [n, setN] = useState(0), wait = useRef(0);
+  const ways = useMemo(() => { const share = dividers(geo.roads); return geo.roads.filter(r => r.oneway && r.w >= 9 && /Mall Road/.test(r.name ?? "") && r.pts.some(p => Math.hypot(p[0] - 520, p[1] + 305) < 160)).map(r => { let s = 0, best = { d: Infinity, s: 0 }; for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.max(0, Math.min(1, ((LENS.x - a[0]) * (b[0] - a[0]) + (LENS.z - a[1]) * (b[1] - a[1])) / (l * l || 1))), d = Math.hypot(a[0] + (b[0] - a[0]) * t - LENS.x, a[1] + (b[1] - a[1]) * t - LENS.z); if (d < best.d) best = { d, s: s + l * t }; s += l; } const right = share.get(r.id)?.right ?? r.w / 2; return { pts: r.pts, w: r.w, right, lanes: lanesIn(r.w, right), from: Math.max(4, best.s - 85), to: Math.min(s - 4, best.s + 85) }; }); }, [geo]);
+  useFrame((_, dt) => { if (n >= few || (wait.current += dt) < 0.22) return; wait.current = 0; setN(n + 1); }); // one at a time, so the menu never stutters
+  if (!ways.length) return null; return <>{FLOW.slice(0, n).map((f, i) => { const w = ways[i % ways.length], lane = i % 4 < 2 ? 1 : Math.min(2, w.lanes - 1), off = w.w / 2 - ((lane + 0.5) * (w.w / 2 + w.right)) / w.lanes; return <Passer key={i} way={{ pts: w.pts, from: w.from, to: w.to, off }} start={w.from + ((i * 0.37 + 0.12) % 1) * (w.to - w.from)} seed={i} {...f} />; })}</>;
+}
+
+function Her() { const live = useStore(s => s.game.outfit), look = useStore(s => s.appearance), outfit = useMemo(() => (readSoloSave()?.game?.outfit as Outfit | undefined) ?? live, [live]), [x, z] = at(2.95, 0.92); return <group position={[x, 0, z]} rotation={[0, Math.atan2(LENS.x - x, LENS.z - z) + 0.3, 0]}><HumanAvatar appearance={look} anim="idle" protagonist outfit={outfit} /></group>; }
+
+/** A slow drift, and a little of the pointer's movement. */
+function Lens() {
+  const eye = useRef({ x: 0, y: 0 }), look = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera, clock, pointer }, dt) => { const t = clock.elapsedTime, k = 1 - Math.exp(-dt * 1.6), calm = useStore.getState().settings.reduceMotion ? 0 : 1, cam = camera as THREE.PerspectiveCamera, tall = cam.aspect < 1; eye.current.x += (pointer.x * 0.22 - eye.current.x) * k; eye.current.y += (pointer.y * 0.09 - eye.current.y) * k;
+    const side = (Math.sin(t * 0.07) * 0.34 + eye.current.x) * calm, up = (Math.sin(t * 0.09 + 1) * 0.07 + eye.current.y) * calm, fore = Math.sin(t * 0.05) * 0.16 * calm - (tall ? 0.8 : 0); const p = at(fore, side + (tall ? 0.75 : 0)); cam.position.set(p[0], LENS.y + up, p[1]); const a = at(20, side * 0.2 + (tall ? 1.4 : 0)); look.set(a[0], LENS.y + 20 * Math.tan(LENS.rise), a[1]); cam.lookAt(look); const fov = tall ? 58 : 43; if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); } });
+  return null;
+}
+/** The scene is lit and shaded round the spot where the player stands; here that is the lens. */
+function Spot() { useMemo(() => { Object.assign(playerPos, { x: LENS.x, y: 0, z: LENS.z }); }, []); return null; }
+
+/** A still of the view, for the loading screen to stand in front of. */
+export const still: { ask: ((done: (url: string | null) => void) => void) | null; url: string | null } = { ask: null, url: null };
+function Shutter() {
+  const [take, setTake] = useState<{ done: (url: string | null) => void } | null>(null); useEffect(() => { still.ask = done => setTake({ done }); return () => { still.ask = null; }; }, []);
+  return take ? <Exposure done={url => { still.url = url; setTake(null); take.done(url); }} /> : null;
+}
+/** Runs after everything is drawn, while the picture is still in the canvas. */
+function Exposure({ done }: { done: (url: string | null) => void }) {
+  const g = useGraphics(), spent = useRef(false);
+  useFrame(({ gl, scene, camera }) => { if (!g.post) gl.render(scene, camera); if (spent.current) return; spent.current = true; let url: string | null = null; try { const c = document.createElement("canvas"), k = Math.min(1, 1600 / gl.domElement.width); c.width = Math.round(gl.domElement.width * k); c.height = Math.round(gl.domElement.height * k); c.getContext("2d")!.drawImage(gl.domElement, 0, 0, c.width, c.height); url = c.toDataURL("image/jpeg", 0.86); } catch { /* the loading screen has a plain backdrop too */ } done(url); }, 3);
+  return null;
+}
 
 export default function MenuScene() {
-  const live = useStore(s => s.game.outfit); const outfit = useMemo(() => (readSoloSave()?.game?.outfit as Outfit | undefined) ?? live, [live]);
-  return <Canvas className="menu-scene" shadows dpr={[1, 1.5]} camera={{ fov: 38, near: 0.3, far: 400, position: [6, 2, 9] }} gl={{ antialias: true, powerPreference: "high-performance" }} onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}>
-    <mesh scale={300}><sphereGeometry args={[1, 32, 16]} /><shaderMaterial vertexShader={skyVert} fragmentShader={skyFrag} side={THREE.BackSide} depthWrite={false} /></mesh>
-    <fog attach="fog" args={["#d98a63", 30, 120]} />
-    <hemisphereLight args={["#ffd2a8", "#3a2a30", 0.7]} />
-    <directionalLight position={[-14, 9, -18]} intensity={2.2} color="#ffb070" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-0.0004} />
-    <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[400, 400]} /><meshStandardMaterial color="#3b3530" roughness={0.95} /></mesh>
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 3]} receiveShadow><planeGeometry args={[200, 7]} /><meshStandardMaterial color="#2a2a2e" roughness={0.6} metalness={0.1} /></mesh>
-    <mesh position={[0, 0.08, -1.3]} receiveShadow><boxGeometry args={[200, 0.16, 3.4]} /><meshStandardMaterial color="#8a8274" roughness={0.9} /></mesh>
-    <Skyline /><Lamps /><Birds /><Rig />
+  const g = useGraphics(), [geo, setGeo] = useState<GeoData | null>(null), [shown, setShown] = useState(false), first = useMemo(() => graphicsNow(), []), ahead = useRef<ReturnType<typeof setTimeout> | undefined>(undefined); useEffect(() => () => clearTimeout(ahead.current), []);
+  useEffect(() => { let on = true; const t = setTimeout(() => { void loadGeo().then(d => { if (on) setGeo(d); }); }, 60); return () => { on = false; clearTimeout(t); }; }, []);
+  return <Canvas className={"menu-scene" + (shown ? " on" : "")} shadows={g.shadows !== "off" ? "soft" : false} dpr={[Math.min(1, g.dpr[0]), Math.min(1.5, g.dpr[1])]} camera={{ fov: 43, near: 0.12, far: 900, position: [LENS.x, LENS.y, LENS.z] }} gl={{ antialias: !first.post, powerPreference: "high-performance", stencil: false, alpha: false }}>
+    <Spot /><Evening /><Lens /><Sky />
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[LENS.x, -0.9, LENS.z]}><planeGeometry args={[5000, 5000]} /><meshStandardMaterial color="#8f8166" roughness={1} /></mesh>
     <Suspense fallback={null}>
-      <group position={[-0.6, 0.16, -0.9]} rotation={[0, 0.5, 0]}><HumanAvatar appearance={PROTAGONIST_LOOK} anim="idle" protagonist outfit={outfit} /></group>
-      <group position={[-4.2, 0.84, 1.2]} rotation={[0, Math.PI / 2 - 0.25, 0]}><VehicleMesh kind="hatchback" color={0xb3122e} /></group>
-      <PassingAuto />
+      <Her />{geo && <><Town geo={geo} ready={() => { setShown(true); if (graphicsNow().near >= 0.5) ahead.current = setTimeout(() => preloadGameEngine(true), 2600); }} /><Boundary name="nightlights"><NightLights /></Boundary>{shown && <Traffic geo={geo} />}</>}
+      {PARKED.map(p => <group key={p.kind} position={[p.x, VEHICLE_SPECS[p.kind].size[1] / 2, p.z]} rotation={[0, p.yaw, 0]}><VehicleModel kind={p.kind} color={p.color} /></group>)}
     </Suspense>
+    <LampPool /><Effects /><CameraFar /><RendererSettings />{shown && <Shutter />}
   </Canvas>;
 }

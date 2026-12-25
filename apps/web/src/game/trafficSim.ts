@@ -4,22 +4,24 @@
  * level crossings, and climb the flyovers. Pure simulation with no rendering, so it is unit-tested (tests/traffic.test.ts).
  */
 import { deckHeight, flyovers, isDeck, type Deck, type StreetRoad } from "./cityStreets";
+import { dividers, lanesIn, type Share } from "./dividers";
 
 type P2 = [number, number];
-export interface Lane { id: number; pts: P2[]; cum: number[]; len: number; w: number; oneway: boolean; cls: string; a: string; b: string; limit: number; deck: Deck | null }
+export interface Lane { id: number; pts: P2[]; cum: number[]; len: number; w: number; /** How far right of its middle a one-way street can be used: up to the divider. */ right: number; oneway: boolean; cls: string; a: string; b: string; limit: number; deck: Deck | null }
 export interface Exit { lane: Lane; dir: 1 | -1 }
 const LIMIT: Record<string, number> = { trunk: 13, primary: 12, secondary: 11, tertiary: 9, unclassified: 7, residential: 5.5, living_street: 4 };
 const key = (p: P2) => Math.round(p[0] * 5) + "," + Math.round(p[1] * 5);
 
 /** Streets cut at their junctions, with who connects to whom. */
 export class RoadNet {
-  lanes: Lane[] = []; exits = new Map<string, Exit[]>(); clearance = new Map<string, number>(); private grid = new Map<string, Lane[]>();
+  lanes: Lane[] = []; exits = new Map<string, Exit[]>(); clearance = new Map<string, number>(); private grid = new Map<string, Lane[]>(); private share: Map<number, Share>;
   constructor(roads: StreetRoad[]) {
+    this.share = dividers(roads);
     const use = roads.filter(r => LIMIT[r.cls] && r.pts.length > 1), arms = new Map<string, number>(), decks = flyovers(roads); for (const r of use) r.pts.forEach((p, i) => arms.set(key(p), (arms.get(key(p)) ?? 0) + (i === 0 || i === r.pts.length - 1 ? 1 : 2)));
     for (const r of use) { let cur: P2[] = [r.pts[0]]; for (let i = 1; i < r.pts.length; i++) { cur.push(r.pts[i]); if (i === r.pts.length - 1 || arms.get(key(r.pts[i])) !== 2) { this.add(r, cur, isDeck(r) ? decks.find(d => d.name === r.name && d.pts.some(q => Math.hypot(q[0] - cur[0][0], q[1] - cur[0][1]) < 1.6)) ?? null : null); cur = [r.pts[i]]; } } }
   }
   private add(r: StreetRoad, pts: P2[], deck: Deck | null) {
-    const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const len = cum[cum.length - 1]; if (len < 1) return; const l: Lane = { id: this.lanes.length, pts, cum, len, w: deck ? deck.w : r.w, oneway: !!r.oneway, cls: r.cls, a: key(pts[0]), b: key(pts[pts.length - 1]), limit: LIMIT[r.cls], deck }; this.lanes.push(l);
+    const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const len = cum[cum.length - 1]; if (len < 1) return; const l: Lane = { id: this.lanes.length, pts, cum, len, w: deck ? deck.w : r.w, right: (deck ? undefined : this.share.get(r.id)?.right) ?? (deck ? deck.w : r.w) / 2, oneway: !!r.oneway, cls: r.cls, a: key(pts[0]), b: key(pts[pts.length - 1]), limit: LIMIT[r.cls], deck }; this.lanes.push(l);
     const out = (n: string, e: Exit) => { const q = this.exits.get(n); if (q) q.push(e); else this.exits.set(n, [e]); }; out(l.a, { lane: l, dir: 1 }); if (!l.oneway) out(l.b, { lane: l, dir: -1 }); for (const n of [l.a, l.b]) this.clearance.set(n, Math.max(this.clearance.get(n) ?? 0, l.w / 2));
     const seen = new Set<string>(); for (let s = 0; s <= len; s += 40) { const p = this.at(l, s); seen.add(Math.floor(p.x / 100) + "," + Math.floor(p.z / 100)); } for (const k of seen) { const q = this.grid.get(k); if (q) q.push(l); else this.grid.set(k, [l]); }
   }
@@ -44,7 +46,7 @@ export class TrafficSim {
   constructor(readonly net: RoadNet, bodies: Body[], seed = 7) { this.seed = seed; this.movers = bodies.map(body => ({ body, lane: net.lanes[0], dir: 1, s: 0, off: 0, v: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, brake: false, turn: 0, next: null, bend: null, stuck: 0, fresh: 1, wander: this.rnd() * 9, live: false, shift: 0 })); }
   private rnd() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return (this.seed >>> 0) / 4294967296; }
   /** How far left of the centre line a vehicle keeps. */
-  private offset(l: Lane, b: Body) { if (l.oneway) { const n = Math.max(1, Math.round(l.w / 3.4)), k = Math.floor(this.rnd() * n); return l.w / 2 - ((k + 0.5) * l.w) / n; } if (l.w < 5.2) return Math.max(0, l.w / 2 - b.halfW - 0.5); return Math.min(l.w / 2 - b.halfW - 0.45, l.w * 0.27 + (b.slim ? l.w * 0.09 : 0)); }
+  private offset(l: Lane, b: Body) { if (l.oneway) { const n = lanesIn(l.w, l.right), k = Math.floor(this.rnd() * n); return l.w / 2 - ((k + 0.5) * (l.w / 2 + l.right)) / n; } if (l.w < 5.2) return Math.max(0, l.w / 2 - b.halfW - 0.5); return Math.min(l.w / 2 - b.halfW - 0.45, l.w * 0.27 + (b.slim ? l.w * 0.09 : 0)); }
   private fits(l: Lane, b: Body) { return b.heavy ? l.w >= 8.5 : b.slim ? l.w >= 3 : l.w >= 4.8; }
   /** Point on a lane for a direction of travel, `off` metres to the driver's left. */
   private place(l: Lane, dir: 1 | -1, s: number, off: number) { const p = this.net.at(l, dir > 0 ? s : l.len - s), tx = p.tx * dir, tz = p.tz * dir; return { x: p.x + tz * off, z: p.z - tx * off, tx, tz }; }
@@ -70,7 +72,7 @@ export class TrafficSim {
     let want = Math.min(b.top, m.lane.limit * (b.slim ? 1.08 : 1)), gap = Infinity, lead = 0; const see = 7 + m.v * 2.4;
     const block = (d: number, v: number) => { if (d < gap) { gap = d; lead = v; } };
     // Room to pull out: across the centre line a little on a two-way street, to the far kerb on a one-way one, and never into oncoming traffic.
-    let out = 0; const room = m.bend || left < 9 ? 0 : m.off + (m.lane.oneway ? m.lane.w / 2 - b.halfW - 0.4 : m.lane.w >= 6.5 ? 1.5 : 0.7), rightOf = (dx: number, dz: number) => dz * fx - dx * fz;
+    let out = 0; const room = m.bend || left < 9 ? 0 : m.off + (m.lane.oneway ? m.lane.right - b.halfW - 0.35 : m.lane.w >= 6.5 ? 1.5 : 0.7), rightOf = (dx: number, dz: number) => dz * fx - dx * fz;
     const oncoming = () => !m.lane.oneway && this.movers.some(o => { if (o === m || !o.live || Math.abs(wrap(o.yaw - m.yaw)) < 2.2) return false; const dx = o.x - m.x, dz = o.z - m.z, f = dx * fx + dz * fz; return f > -4 && f < 42 && Math.abs(rightOf(dx, dz)) < 6; });
     /** True when it can go round something `half` metres wide each side, `f` ahead and `r` to its right. */
     const around = (f: number, r: number, half: number, long: number) => { const need = r + b.halfW + half + 0.42 + m.shift; if (r > half * 0.6 + b.halfW || need > room || (m.shift < 0.3 && oncoming())) return false; if (need > out) out = need; return f - b.halfL - long > 1.4 || Math.abs(r) > b.halfW + half + 0.1; };

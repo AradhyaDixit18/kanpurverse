@@ -4,6 +4,7 @@
  */
 import * as THREE from "three";
 import { TILE } from "./groundMask";
+import { dividers, lanesIn, STRIP, type Share } from "./dividers";
 
 type P2 = [number, number];
 export interface StreetRoad { id: number; cls: string; w: number; pw?: number; oneway?: boolean; bridge?: boolean; name?: string; pts: P2[] }
@@ -17,12 +18,14 @@ export function along(p: P2[], s: number) { let i = 0, d = 0, l = 0; for (; i + 
 export class Paint {
   pos: number[] = []; nor: number[] = []; col: number[] = []; idx: number[] = [];
   /** Hue multiplied into the grey value given to each part. */
-  tone: [number, number, number] = [1, 1, 0.95];
+  tone: [number, number, number] = [1, 1, 0.95]; /** Lightness chosen for the next stone. */ shade = 1;
   private corner(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: number) { this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.col.push(c * this.tone[0], c * this.tone[1], c * this.tone[2]); }
   /** Level polygon facing up. */
   sheet(pts: P2[], y: number, c: number) { const n = this.pos.length / 3; for (const p of pts) this.corner(p[0], y, p[1], 0, 1, 0, c); for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], -p[1])), [])) { const k = (pts[b][0] - pts[a][0]) * (pts[d][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[d][0] - pts[a][0]); if (k > 0) this.idx.push(n + a, n + d, n + b); else this.idx.push(n + a, n + b, n + d); } }
   /** Rectangle on the road centred at (x, z), `l` along (tx, tz) and `w` across. */
   flat(x: number, z: number, tx: number, tz: number, l: number, w: number, y = 0.012, c = 0.82) { const n = this.pos.length / 3, a = (tx * l) / 2, b = (tz * l) / 2, e = (-tz * w) / 2, f = (tx * w) / 2; this.corner(x - a - e, y, z - b - f, 0, 1, 0, c); this.corner(x + a - e, y, z + b - f, 0, 1, 0, c); this.corner(x - a + e, y, z - b + f, 0, 1, 0, c); this.corner(x + a + e, y, z + b + f, 0, 1, 0, c); this.idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); }
+  /** Upright or sloping face: `a` to `b` along its foot, `c` and `d` above them. `lo` and `hi` are how light it is there. */
+  face(a: number[], b: number[], c: number[], d: number[], lo: number, hi: number) { const n = this.pos.length / 3, e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], x = e[1] * f[2] - e[2] * f[1], y = e[2] * f[0] - e[0] * f[2], z = e[0] * f[1] - e[1] * f[0], l = Math.hypot(x, y, z) || 1; for (const [p, q] of [[a, lo], [b, lo], [c, hi], [d, hi]] as [number[], number][]) this.corner(p[0], p[1], p[2], x / l, y / l, z / l, q); this.idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
   /** Raised block, five faces, for kerbs and sleepers. */
   block(x: number, z: number, tx: number, tz: number, l: number, w: number, y0: number, y1: number, c: number) {
     this.flat(x, z, tx, tz, l, w, y1, c); const nx = -tz, nz = tx;
@@ -31,6 +34,8 @@ export class Paint {
   }
   geometry() { if (!this.idx.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.idx), 1)); g.computeBoundingSphere(); return g; }
 }
+/** Yellow or black, as kerbs and barriers are painted all over the city, a little different from stone to stone. */
+function stripe(k: Paint, yellow: boolean, d: number) { const worn = 0.86 + 0.14 * Math.abs(Math.sin(d * 12.9)); k.tone = yellow ? [1, 0.5, 0.035] : [1, 1, 0.95]; k.shade = yellow ? 0.72 * worn : 0.04; }
 export interface StreetTile { marks: Paint; kerbs: Paint; ballast: Paint; steel: Paint; sleepers: Paint; /** Triangles nothing drives or walks through: the dividers. */ solid: number[] }
 const newTile = (): StreetTile => ({ marks: new Paint(), kerbs: new Paint(), ballast: new Paint(), steel: new Paint(), sleepers: new Paint(), solid: [] });
 
@@ -41,7 +46,7 @@ export class StreetNetwork {
     const key = (p: P2) => Math.round(p[0] * 5) + "," + Math.round(p[1] * 5);
     for (const r of roads) r.pts.forEach((p, i) => { const k = key(p), l = this.nodes.get(k); if (l) l.push({ road: r, i }); else this.nodes.set(k, [{ road: r, i }]); });
     const file = (w: StreetRoad | StreetRail) => { const seen = new Set<string>(); for (let i = 0; i + 1 < w.pts.length; i++) { const a = w.pts[i], b = w.pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 40)); for (let k = 0; k <= n; k++) seen.add(tileOf(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n)); } for (const k of seen) { const l = this.touching.get(k); if (l) l.push(w); else this.touching.set(k, [w]); } };
-    for (const r of roads) { file(r); if (!isDeck(r)) this.fileLanes(r); } for (const r of rails) file(r); this.key = key;
+    for (const r of roads) { file(r); if (!isDeck(r)) this.fileLanes(r); } for (const r of rails) file(r); this.key = key; this.share = dividers(roads);
   }
   private key: (p: P2) => string;
   /** Junctions along a road: distance from its start and how much of it the crossing street takes up. The place where the two halves of a
@@ -57,7 +62,7 @@ export class StreetNetwork {
     for (const h of this.junctions(r)) { const e = h.s - h.r; if (e - from > 3) out.push({ a: from, b: e, stopA: stop, stopB: h.big }); if (h.s + h.r > from) { from = h.s + h.r; stop = h.big; } } if (L - from > 3) out.push({ a: from, b: L, stopA: stop, stopB: false }); return out;
   }
   private put(x: number, z: number) { const k = tileOf(x, z); let t = this.tiles.get(k); if (!t) this.tiles.set(k, (t = newTile())); return t; }
-  private lanes = new Map<string, { a: P2; b: P2; tx: number; tz: number; road: StreetRoad }[]>(); private zebras: P2[] = [];
+  private lanes = new Map<string, { a: P2; b: P2; tx: number; tz: number; road: StreetRoad }[]>(); private zebras: P2[] = []; private share = new Map<number, Share>();
   private fileLanes(r: StreetRoad) { for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, e = { a, b, tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l, road: r }; for (let x = Math.floor((Math.min(a[0], b[0]) - 27) / 30); x <= Math.floor((Math.max(a[0], b[0]) + 27) / 30); x++) for (let z = Math.floor((Math.min(a[1], b[1]) - 27) / 30); z <= Math.floor((Math.max(a[1], b[1]) + 27) / 30); z++) { const k = x + "," + z, q = this.lanes.get(k); if (q) q.push(e); else this.lanes.set(k, [e]); } } }
   /** Is this spot on another street's tarmac? With a direction given, streets running the same way do not count. */
   crossed(x: number, z: number, self: StreetRoad, margin: number, tx = 0, tz = 0) {
@@ -73,20 +78,38 @@ export class StreetNetwork {
   }
   private paintRoad(r: StreetRoad) {
     if (r.cls === "service" || r.cls === "living_street" || r.cls === "pedestrian" || r.w < 6.4) return;
-    const half = r.w / 2, wide = r.w >= 9, L = lengthOf(r.pts);
+    const half = r.w / 2, wide = r.w >= 9, L = lengthOf(r.pts), own = r.oneway ? this.share.get(r.id) : undefined, right = own?.right ?? half;
     const line = (a: number, b: number, off: number, w: number, dash: number, gap: number) => { for (let s = a; s < b - 0.4; s += dash + gap) { const l = Math.min(dash, b - s), p = along(r.pts, s + l / 2), x = p.x - p.tz * off, z = p.z + p.tx * off; if (this.crossed(x, z, r, 0.4, p.tx, p.tz) || this.shared(x, z, r, gap ? Math.abs(off) : 99, p.tx, p.tz)) continue; this.put(x, z).marks.flat(x, z, p.tx, p.tz, l + (gap ? 0 : 0.05), w); } };
-    if (wide) { const lanes = Math.max(1, Math.round(r.w / 3.4)); if (r.oneway) for (let k = 1; k < lanes; k++) line(0.6, L, -half + (k * r.w) / lanes, 0.12, 3, 5); else { line(0.6, L, 0, 0.14, r.w >= 12.5 ? 6 : 3, r.w >= 12.5 ? 2 : 4.5); if (r.w >= 12.5) for (const s of [-1, 1]) line(0.6, L, (s * r.w) / 4, 0.12, 3, 6); } for (const s of [-1, 1]) line(0, L, s * (half - 0.45), 0.12, 2, 0); }
-    const cuts: number[] = []; for (const t of this.stretches(r)) for (const [at, on] of [[t.a, t.stopA], [t.b, t.stopB]] as const) if (on && t.b - t.a > 26) { // zebra crossing and stop line at a real junction
-      const inward = at === t.a ? 1 : -1; let k = 2.2, z = along(r.pts, at + inward * k); while (k < 12 && this.crossed(z.x, z.z, r, 1.8, z.tx, z.tz)) z = along(r.pts, at + inward * ++k); if (k >= 12) continue; cuts.push(at + inward * k); if (this.zebras.some(q => Math.hypot(q[0] - z.x, q[1] - z.z) < 13)) continue; this.zebras.push([z.x, z.z]);
-      const q = this.put(z.x, z.z).marks; for (let o = -half + 0.6; o < half - 0.3; o += 0.95) q.flat(z.x - z.tz * o, z.z + z.tx * o, z.tx, z.tz, 3, 0.5);
-      const st = along(r.pts, at + inward * (k + 2.8)), side = r.oneway ? 0 : (inward > 0 ? 1 : -1) * (half / 2); if (!r.oneway || inward < 0) this.put(st.x, st.z).marks.flat(st.x - st.tz * side, st.z + st.tx * side, st.tx, st.tz, 0.35, r.oneway ? r.w - 0.8 : half - 0.6); }
+    if (wide) { if (r.oneway) { const lanes = lanesIn(r.w, right); for (let k = 1; k < lanes; k++) line(0.6, L, -half + (k * (half + right)) / lanes, 0.12, 3, 5); } else { line(0.6, L, 0, 0.14, r.w >= 12.5 ? 6 : 3, r.w >= 12.5 ? 2 : 4.5); if (r.w >= 12.5) for (const s of [-1, 1]) line(0.6, L, (s * r.w) / 4, 0.12, 3, 6); } for (const off of [-(half - 0.45), right - (own ? 0.32 : 0.45)]) line(0, L, off, 0.12, 2, 0); }
+    for (const { at, inward, k } of this.openings(r)) { const z = along(r.pts, at + inward * k); if (this.zebras.some(q => Math.hypot(q[0] - z.x, q[1] - z.z) < 13)) continue; this.zebras.push([z.x, z.z]);
+      const q = this.put(z.x, z.z).marks; for (let o = -half + 0.6; o < right - 0.3; o += 0.95) q.flat(z.x - z.tz * o, z.z + z.tx * o, z.tx, z.tz, 3, 0.5);
+      const st = along(r.pts, at + inward * (k + 2.8)), side = r.oneway ? (right - half) / 2 : (inward > 0 ? 1 : -1) * (half / 2); if (!r.oneway || inward < 0) this.put(st.x, st.z).marks.flat(st.x - st.tz * side, st.z + st.tx * side, st.tx, st.tz, 0.35, r.oneway ? half + right - 0.7 : half - 0.6); }
     if (!wide) return;
-    for (let d = 0; d < L - 0.5; d += 1) { // kerb stones outside, a divider between the two halves of a dual carriageway
-      const p = along(r.pts, d + 0.5), nx = -p.tz, nz = p.tx, dark = Math.floor(d) % 2 === 0, tw = r.oneway ? this.twin(p.x, p.z, p.tx, p.tz, r) : null, gap = tw ? tw.d - half - tw.road.w / 2 : 99;
-      if ((r.pw ?? 2.2) > 1) for (const s of [-1, 1]) { if (s > 0 && gap < 2.6) continue; const x = p.x + nx * s * (half + 0.09), z = p.z + nz * s * (half + 0.09); if (!this.crossed(x, z, r, 0.12)) this.put(x, z).kerbs.block(x, z, p.tx, p.tz, 0.985, 0.18, 0, 0.16, dark ? 0.045 : 0.72); }
-      if (tw && gap < 2.6 && r.id < tw.road.id) { const o = half + gap / 2, x = p.x + nx * o, z = p.z + nz * o; if (this.crossed(x, z, r, 1.2, p.tx, p.tz) || cuts.some(c => Math.abs(c - d - 0.5) < 2.4)) continue; const tile = this.put(x, z), k = tile.kerbs;
-        { const ax = (p.tx * 1.02) / 2, az = (p.tz * 1.02) / 2, ex = nx * 0.21, ez = nz * 0.21, H = 1.05, a = [x - ax - ex, z - az - ez], b = [x + ax - ex, z + az - ez], c = [x + ax + ex, z + az + ez], e = [x - ax + ex, z - az + ez]; for (const [u, v] of [[a, b], [c, e]]) tile.solid.push(u[0], 0, u[1], v[0], 0, v[1], u[0], H, u[1], v[0], 0, v[1], v[0], H, v[1], u[0], H, u[1]); tile.solid.push(a[0], H, a[1], b[0], H, b[1], c[0], H, c[1], a[0], H, a[1], c[0], H, c[1], e[0], H, e[1]); } k.block(x, z, p.tx, p.tz, 1, 0.42, 0, 0.42, dark ? 0.05 : 0.7); for (const y of [0.72, 1]) k.block(x, z, p.tx, p.tz, 1.01, 0.045, y, y + 0.045, 0.13); if (d % 2 === 0) k.block(x, z, p.tx, p.tz, 0.06, 0.06, 0.42, 1.06, 0.13); }
+    if ((r.pw ?? 2.2) > 1) for (let d = 0; d < L - 0.5; d += 1) { // kerb stones, a yellow one and a black one
+      const p = along(r.pts, d + 0.5), nx = -p.tz, nz = p.tx, tw = r.oneway ? this.twin(p.x, p.z, p.tx, p.tz, r) : null, shut = !!tw && tw.d - half - tw.road.w / 2 < 2.6; for (const s of [-1, 1]) { if (s > 0 && shut) continue; const x = p.x + nx * s * (half + 0.09), z = p.z + nz * s * (half + 0.09); if (!this.crossed(x, z, r, 0.12)) { const k = this.put(x, z).kerbs; stripe(k, d % 2 === 0, d); k.block(x, z, p.tx, p.tz, 0.985, 0.18, 0, 0.16, k.shade); } }
     }
+    for (const run of this.divider(r)) run.forEach((m, i) => {
+      const { x, z, tx, tz, d } = m, nx = -tz, nz = tx, tile = this.put(x, z), k = tile.kerbs, at = (l: number, o: number, y: number) => [x + tx * l + nx * o, y, z + tz * l + nz * o], wide2 = own?.planted ? 0.92 : 0.21, H = own?.planted ? 0.84 : 1.05;
+      for (const s of [1, -1]) { const a = at(-0.51 * s, wide2 * s, 0), b = at(0.51 * s, wide2 * s, 0), c = at(-0.51 * s, wide2 * s, H), e = at(0.51 * s, wide2 * s, H); tile.solid.push(...a, ...b, ...c, ...b, ...e, ...c); } tile.solid.push(...at(-0.51, -wide2, H), ...at(0.51, -wide2, H), ...at(-0.51, wide2, H), ...at(0.51, -wide2, H), ...at(0.51, wide2, H), ...at(-0.51, wide2, H));
+      if (own?.planted) { // sloping barriers in half-metre stripes with earth between them
+        for (const h of [0, 1]) { stripe(k, h === 0, d + h * 0.5); const l0 = h * 0.5 - 0.5, l1 = l0 + 0.5; for (const s of [1, -1]) { const [u, v] = s > 0 ? [l0, l1] : [l1, l0]; k.face(at(u, STRIP * s, 0), at(v, STRIP * s, 0), at(u, 0.7 * s, 0.82), at(v, 0.7 * s, 0.82), k.shade * 0.62, k.shade); k.face(at(u, 0.7 * s, 0.82), at(v, 0.7 * s, 0.82), at(u, 0.5 * s, 0.82), at(v, 0.5 * s, 0.82), k.shade * 0.9, k.shade * 0.9); } }
+        k.tone = [1, 0.74, 0.5]; k.flat(x, z, tx, tz, 1.02, 1.06, 0.62, 0.11 + 0.03 * ((d * 7) % 3)); if (i === 0 || i === run.length - 1) { stripe(k, true, d); const e = i === 0 ? -0.5 : 0.5; k.block(x + tx * e, z + tz * e, tx, tz, 0.24, STRIP * 2, 0, 0.84, k.shade); } k.tone = [1, 1, 0.95]; return;
+      }
+      stripe(k, d % 2 === 0, d); k.block(x, z, tx, tz, 1, 0.42, 0, 0.42, k.shade); k.tone = [1, 1, 0.95]; for (const y of [0.72, 1]) k.block(x, z, tx, tz, 1.01, 0.045, y, y + 0.045, 0.13); if (d % 2 === 0) k.block(x, z, tx, tz, 0.06, 0.06, 0.42, 1.06, 0.13);
+    });
+  }
+  /** Zebra crossings of a street: `k` metres in from each end of the stretches between real junctions. */
+  private openings(r: StreetRoad) {
+    const out: { at: number; inward: number; k: number }[] = []; for (const t of this.stretches(r)) for (const [at, on] of [[t.a, t.stopA], [t.b, t.stopB]] as const) { if (!on || t.b - t.a <= 26) continue; const inward = at === t.a ? 1 : -1; let k = 2.2, z = along(r.pts, at + inward * k); while (k < 12 && this.crossed(z.x, z.z, r, 1.8, z.tx, z.tz)) z = along(r.pts, at + inward * ++k); if (k < 12) out.push({ at, inward, k }); } return out;
+  }
+  /** The divider beside this street, metre by metre in unbroken runs. Only the half with the lower number answers for it. */
+  private divider(r: StreetRoad) {
+    const runs: { x: number; z: number; tx: number; tz: number; d: number }[][] = []; if (!r.oneway || r.w < 9) return runs; const half = r.w / 2, L = lengthOf(r.pts), cuts = this.openings(r).map(o => o.at + o.inward * o.k); let run: (typeof runs)[number] = [];
+    for (let d = 0; d < L - 0.5; d += 1) { const p = along(r.pts, d + 0.5), tw = this.twin(p.x, p.z, p.tx, p.tz, r), gap = tw ? tw.d - half - tw.road.w / 2 : 99, o = half + gap / 2, x = p.x - p.tz * o, z = p.z + p.tx * o; if (tw && gap < 2.6 && r.id < tw.road.id && !this.crossed(x, z, r, 1.2, p.tx, p.tz) && !cuts.some(c => Math.abs(c - d - 0.5) < 2.4)) run.push({ x, z, tx: p.tx, tz: p.tz, d }); else if (run.length) { if (run.length > 2) runs.push(run); run = []; } } if (run.length > 2) runs.push(run); return runs;
+  }
+  /** What grows and stands in the planted dividers: shrubs a pace apart, and a lamp post every twenty-eight metres. */
+  planting(roads: readonly StreetRoad[]) {
+    const shrubs: { x: number; z: number; seed: number }[] = [], posts: { x: number; z: number; yaw: number }[] = []; for (const r of roads) { if (!this.share.get(r.id)?.planted || isDeck(r)) continue; for (const run of this.divider(r)) run.forEach((m, i) => { if (run.length > 12 && i % 28 === 9) { posts.push({ x: m.x, z: m.z, yaw: Math.atan2(m.tx, m.tz) }); return; } if (i < 1 || i > run.length - 2) return; const seed = Math.abs(Math.round(m.x * 173 + m.z * 91)), a = ((seed % 97) / 97 - 0.5) * 0.5, b = ((seed % 53) / 53 - 0.5) * 0.4; shrubs.push({ x: m.x + m.tx * b - m.tz * a, z: m.z + m.tz * b + m.tx * a, seed }); }); } return { shrubs, posts };
   }
   private layRail(r: StreetRail) {
     const L = lengthOf(r.pts); for (let s = 0; s < L; s += 6) { const l = Math.min(6, L - s), p = along(r.pts, s + l / 2), t = this.put(p.x, p.z);

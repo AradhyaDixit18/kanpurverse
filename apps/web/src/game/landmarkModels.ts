@@ -98,18 +98,14 @@ export function jheelPier(k: Mesher) {
   k.paint(0x6b4a2e, 0.8); k.box(-15.6, -0.28, 0, 5.4, 0.12, 8.6); for (const z of [-4, 0, 4]) for (const x of [-13.6, -17.8]) k.cyl(x, -1.4, z, 0.1, 1.9, 8); for (const [x, z] of [[-9, 9.5], [9, 9.5], [-9, -9.5], [9, -9.5]]) { k.paint(IRON, 0.5, 0.5); k.cyl(x, 0, z, 0.07, 3.6, 8, 0.05); k.paint(0xfff0cf, 0.4, 0, 3); k.ball(x, 3.75, z, 0.2); k.paint(0x5d4630, 0.8); k.box(x * 0.8, 0.45, z, 1.7, 0.08, 0.5); k.box(x * 0.8, 0.22, z, 1.4, 0.4, 0.1); }
 }
 
-/** Z Square: panelled drum corners, a round window over the entrance and a roof of discs. Drawn from its mapped outline. */
-export function zSquare(k: Mesher, ring: P2[]) {
+/** A shopping centre in metal panels over a glass ground floor, drawn from its mapped outline. */
+export function mallBlock(k: Mesher, ring: P2[]) {
   const H = 25, A = 0xb9bcbd; let area = 0; ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; }); const r = area < 0 ? ring : [...ring].reverse();
   for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.5) continue; const yaw = Math.atan2(-(b[1] - a[1]), b[0] - a[0]); k.at([a[0], 0, a[1]], () => { // each side: x runs along the wall, +z faces out
     k.paint(A, 0.38, 0.35); k.box(l / 2, H / 2 + 2.6, -0.3, l, H - 5.2, 0.6); const nx = Math.max(1, Math.round(l / 2.4)), w = l / nx; for (let c = 0; c < nx; c++) for (let y = 0; y < 9; y++) { const t = ((c * 7 + y * 13 + i * 5) % 11) / 11; k.paint(new THREE.Color(A).multiplyScalar(0.88 + 0.2 * t), 0.3 + 0.2 * t, 0.4); k.box((c + 0.5) * w, 6.4 + y * 2.3, 0.05, w - 0.05, 2.25, 0.08); }
     k.paint(GLASS, 0.08, 0.2, 0.25); k.box(l / 2, 2.6, -0.5, l, 5.2, 0.3); k.paint(0x55595c, 0.45, 0.6); for (let c = 0; c <= nx; c++) k.box(c * w, 2.6, -0.25, 0.09, 5.2, 0.16); k.box(l / 2, 5.25, 0.5, l, 0.3, 2.2); k.box(l / 2, H + 0.3, 0, l + 0.4, 0.6, 1); }, [0, yaw, 0]); }
   k.at([0, H, 0], () => { k.paint(0x9d9a92, 0.9); k.slab(r.map(p => [p[0], -p[1]] as P2), 0.4); }, [-Math.PI / 2, 0, 0]);
 }
-/** The round window and entrance canopy that face Bada Chauraha, in a frame on the corner. */
-export function zSquareFront(k: Mesher) { k.paint(0x4d5154, 0.4, 0.6); k.ring(0, 14.5, 0.4, 5.4, 0.5, "z", 48); k.paint(GLASS, 0.06, 0.3, 0.5); k.cyl(0, 14.5, 0.3, 5.1, 0.3, 48, 5.1, "z"); k.paint(0x8b8f92, 0.4, 0.6); for (let i = -4; i <= 4; i++) { const h = Math.sqrt(26 - i * i * 1.21) * 2; k.box(i * 1.1, 14.5, 0.55, 0.07, h, 0.07); k.box(0, 14.5 + i * 1.1, 0.55, h, 0.07, 0.07); } k.paint(0x3a3e41, 0.4, 0.5); k.box(0, 5.4, 3.4, 17, 0.35, 7, 0.08); for (const x of [-7.6, 7.6]) k.cyl(x, 0, 6.2, 0.22, 5.3, 16); k.paint(0xfff0cf, 0.4, 0, 2.4); for (let i = -3; i <= 3; i++) k.box(i * 2.2, 5.18, 3.6, 0.9, 0.05, 0.9); }
-export function roofDisc(k: Mesher, x: number, z: number, r: number) { k.paint(0x85888a, 0.5, 0.5); k.cyl(x, 25.4, z, r * 0.5, 2.6, 16); k.paint(0xb4aea2, 0.6, 0.2); k.lathe(x, 28, z, [[0, 0], [r * 0.7, 0.05], [r, 0.4], [r, 0.7], [r * 0.6, 1.1], [0, 1.4]], 40); }
-
 /** Green Park: tiers of seats round a mown oval, roofed stands, four light towers, and the pitch. `rx`, `rz` reach the front row. */
 export function greenPark(k: Mesher, rx: number, rz: number, gap: [number, number]) {
   const N = 72, seat = [0x2b5fa8, 0xd8b32a, 0xb23a2e, 0xe5e2d8, 0x2f8a57]; for (let i = 0; i < N; i++) { const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2, m = (a0 + a1) / 2; if (m > gap[0] && m < gap[1]) continue; const roofed = Math.floor(i / 9) % 2 === 0;

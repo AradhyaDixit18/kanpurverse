@@ -9,7 +9,7 @@ import { RigidBody, TrimeshCollider, useRapier } from "@react-three/rapier";
 import { getGeo, loadGeo, type GeoData } from "./roads";
 import { facadeUniforms } from "./facadeMaterial";
 import { buildDeck, flyovers } from "./cityStreets";
-import { CityStream } from "./cityStream";
+import { cityStream } from "./cityStream";
 import { city, fabric, TileYard } from "./tileYard";
 import { waterUniforms } from "./water";
 import { weatherNow } from "./weather";
@@ -30,8 +30,8 @@ export function setCityNight(k: number) { facadeUniforms.uNight.value = k; facad
 export { city };
 
 export function OsmCity({ geo }: { geo: GeoData }) {
-  const g = useGraphics(), { world, rapier } = useRapier(), plan = useMemo(() => ({ reach: g.tiles, close: g.tiles > 1 ? 1 : 0, near: g.trims, mask: g.groundMask, shadows: g.shadows !== "off", small: g.smallShadows, pace: g.effects === "low" ? 1 : 3 }), [g.tiles, g.trims, g.groundMask, g.shadows, g.smallShadows, g.effects]);
-  const yard = useMemo(() => new TileYard(() => new CityStream(), plan, { world, rapier }), [world, rapier]); // eslint-disable-line react-hooks/exhaustive-deps
+  const g = useGraphics(), { world, rapier } = useRapier(), solid = useMemo(() => ({ world, rapier }), [world, rapier]), plan = useMemo(() => ({ reach: g.tiles, close: g.tiles > 1 ? 1 : 0, near: g.trims, mask: g.groundMask, shadows: g.shadows !== "off", small: g.smallShadows, pace: g.effects === "low" ? 1 : 3 }), [g.tiles, g.trims, g.groundMask, g.shadows, g.smallShadows, g.effects]);
+  const yard = useMemo(() => new TileYard(cityStream, plan, { world, rapier }), [world, rapier]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { yard.setPlan(plan); }, [yard, plan]); useEffect(() => { yard.open(); city.yard = yard; return () => { if (city.yard === yard) city.yard = null; yard.dispose(); }; }, [yard]);
   const decks = useMemo(() => { LIVE_ZONES.splice(0, LIVE_ZONES.length, ...metroZones(metroPlan(geo, taken))); return flyovers(geo.roads).map(d => ({ d, m: buildDeck(d) })); }, [geo]);
   useFrame((_, dt) => { waterUniforms.uTime.value += Math.min(dt, 0.1); yard.update(playerPos.x, playerPos.z, yard.progress < 1); });
@@ -39,7 +39,7 @@ export function OsmCity({ geo }: { geo: GeoData }) {
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.1, 0]}><planeGeometry args={[14000, 14000]} /><meshStandardMaterial color="#8f8166" roughness={1} /></mesh>
     <primitive object={yard.root} />
     {decks.map(({ d, m }, i) => <group key={d.name + i} name={d.name}><mesh geometry={m.body} castShadow receiveShadow material={fabric().kerbMat} /><mesh geometry={m.road} receiveShadow material={fabric().kerbMat} />{m.marks && <mesh geometry={m.marks} material={fabric().markMat} />}<RigidBody type="fixed" colliders={false}><TrimeshCollider args={[new Float32Array(m.solid), Uint32Array.from({ length: m.solid.length / 3 }, (_, k) => k)]} /></RigidBody></group>)}
-    <Boundary name="trees"><Trees yard={yard} /></Boundary>
+    <Boundary name="trees"><Trees yard={yard} physics={solid} /></Boundary>
     <Boundary name="landmarks"><Landmarks geo={geo} /></Boundary>
     <Crossings geo={geo} /><OsmTrain geo={geo} /><Metro geo={geo} taken={taken} />
   </group>;

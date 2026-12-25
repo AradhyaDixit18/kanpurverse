@@ -36,8 +36,8 @@ export function LoadingTrain({ pct, en }: { pct: number; en: boolean }) {
   const stage = loadingStage(pct);
   return <div className="ld-scene" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
     <div className="ld-board"><b>कानपुर सेंट्रल</b><b className="en">KANPUR CENTRAL</b><small>{en ? stage[2] : stage[1]} · {pct}%</small></div>
-    <div className="ld-track"><div className="ld-masts" /><div className="ld-bed" />
-      <svg className="ld-train" style={{ left: 18 + pct * 0.62 + "%" }} viewBox="0 0 1240 152" aria-hidden><defs><linearGradient id="ld-light" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#fff3c4" stopOpacity=".75" /><stop offset="1" stopColor="#fff3c4" stopOpacity="0" /></linearGradient></defs><Coach x={0} /><Coach x={308} /><Coach x={616} /><Loco x={924} /></svg>
+    <div className="ld-track"><div className="ld-bed" />
+      <svg className="ld-train" style={{ left: 8 + pct * 0.7 + "%" }} viewBox="0 0 1240 152" aria-hidden><defs><linearGradient id="ld-light" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#fff3c4" stopOpacity=".75" /><stop offset="1" stopColor="#fff3c4" stopOpacity="0" /></linearGradient></defs><Coach x={0} /><Coach x={308} /><Coach x={616} /><Loco x={924} /></svg>
     </div>
   </div>;
 }

@@ -27,12 +27,12 @@ function Built({ place, solid }: { place: Place; solid: boolean }) {
   </group>;
 }
 
-export function Landmarks({ geo }: { geo: GeoData }) {
+export function Landmarks({ geo, solid = true }: { geo: GeoData; solid?: boolean }) {
   const places = useMemo(() => placesOf(geo), [geo]), [shown, setShown] = useState<string[]>([]), [touch, setTouch] = useState<string[]>([]), at = useRef(0);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime; if (t - at.current < 0.35 && at.current) return; at.current = t || 0.001; const d = (p: Place) => Math.hypot(p.p[0] - playerPos.x, p.p[1] - playerPos.z);
     const want = places.filter(p => d(p) < p.reach).sort((a, b) => d(a) - d(b)).map(p => p.id), fresh = want.find(id => !shown.includes(id)), stay = shown.filter(id => { const p = places.find(q => q.id === id)!; return d(p) < p.reach * 1.15; });
     if (fresh || stay.length !== shown.length) setShown(fresh ? [...stay, fresh] : stay); const near = places.filter(p => d(p) < 330).map(p => p.id); if (near.join() !== touch.join()) setTouch(near);
   });
-  return <>{places.filter(p => shown.includes(p.id)).map(p => <Built key={p.id} place={p} solid={touch.includes(p.id)} />)}</>;
+  return <>{places.filter(p => shown.includes(p.id)).map(p => <Built key={p.id} place={p} solid={solid && touch.includes(p.id)} />)}</>;
 }

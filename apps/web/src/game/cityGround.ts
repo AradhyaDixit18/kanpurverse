@@ -24,7 +24,7 @@ const BODY = `
     // footpath pavers, sunk and stained, with a dusty joint against the buildings
     vec3 pv = texture2D(uPaveC, w / 4.0).rgb * (0.5 + 0.5 * n1 + 0.18 * n0); pv = mix(pv, dirt * 0.95, smoothstep(0.6, 0.74, n2 * 0.55 + n0 * 0.45) * 0.85); col = mix(col, pv * vec3(0.86, 0.82, 0.76), pave * (1.0 - park)); nm = mix(nm, (texture2D(uPaveN, w / 4.0).xy - 0.5) * 1.5, pave * (1.0 - park));
     // tarmac
-    vec3 a1 = texture2D(uAsphC, w / 3.1).rgb, a2 = texture2D(uAsphC, vec2(w.y, -w.x) / 11.3 + 0.37).rgb; vec3 as = mix(a1, a2, 0.45); as = vec3(dot(as, vec3(0.333))) * vec3(1.0, 0.985, 0.96) * (0.56 + 0.5 * n1);
+    vec3 a1 = texture2D(uAsphC, w / 3.1).rgb, a2 = texture2D(uAsphC, vec2(w.y, -w.x) / 11.3 + 0.37).rgb; vec3 as = mix(a1, a2, 0.45); as = vec3(dot(as, vec3(0.333))) * vec3(1.05, 1.0, 0.93) * (0.7 + 0.5 * n1);
     vec2 pc = w / 11.0, pid = floor(pc), pf = fract(pc) - 0.5; float ph = fract(sin(dot(pid, vec2(127.1, 311.7))) * 43758.5453); vec2 pr = mat2(cos(ph * 6.0), -sin(ph * 6.0), sin(ph * 6.0), cos(ph * 6.0)) * (pf + (ph - 0.5) * 0.3); float patchy = step(0.66, ph) * smoothstep(0.02, 0.0, max(abs(pr.x) - 0.13 - 0.12 * ph, abs(pr.y) - 0.09 - 0.1 * fract(ph * 7.0)) + (n0 - 0.6) * 0.04); as = mix(as, as * 0.62, patchy); // fresh repair patches
     float wear = smoothstep(0.62, 0.76, n1 * 0.5 + n2 * 0.5); as = mix(as, as * 1.22 + 0.02, wear * 0.6); float oil = smoothstep(0.7, 0.8, n2 * 0.6 + n0 * 0.4); as *= 1.0 - 0.28 * oil * smoothstep(0.75, 1.0, mk.r);
     float dust = clamp(smoothstep(0.92, 0.48, mk.r + jag * 0.4) * 0.85 + smoothstep(0.58, 0.8, n0 * 0.45 + n1 * 0.55) * 0.35, 0.0, 0.9); as = mix(as, dirt * vec3(0.72, 0.67, 0.59), dust);

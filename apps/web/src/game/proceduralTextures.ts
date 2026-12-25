@@ -66,9 +66,9 @@ const PAINT: Record<SurfaceName, Painter> = {
   },
   // the open plain: pale Gangetic silt, pebbles, tyre-packed patches
   dirt: (u, v, px, py, o) => {
-    const lump = tileFbm(u, v, 6, 5, 97), pebble = step(0.8, 0.9, tileNoise(u, v, 72, 101)), packed = tileFbm(u, v, 3, 3, 103), grain = hash2(px, py, 107);
+    const lump = tileFbm(u, v, 6, 5, 97), pebble = step(0.86, 0.95, tileNoise(u, v, 150, 101)), packed = tileFbm(u, v, 3, 3, 103), grain = hash2(px, py, 107);
     const g = 0.62 + (lump - 0.5) * 0.32 + (grain - 0.5) * 0.1 + (packed - 0.5) * 0.12 + pebble * 0.08;
-    o[0] = g * 1.04; o[1] = g * 0.92; o[2] = g * 0.74; o[3] = 0.4 + (lump - 0.5) * 0.7 + pebble * 0.35 + (grain - 0.5) * 0.12;
+    o[0] = g * 1.04; o[1] = g * 0.92; o[2] = g * 0.74; o[3] = 0.4 + (lump - 0.5) * 0.7 + pebble * 0.13 + (grain - 0.5) * 0.12;
   },
 };
 const BUMP: Record<SurfaceName, number> = { asphalt: 2.4, pavement: 4, grass: 3, concrete: 2, plaster: 2.6, dirt: 3.4 };

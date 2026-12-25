@@ -15,7 +15,7 @@ type LeafShape = "pinnate" | "heart" | "lance" | "droop" | "oval" | "fern";
 /** Leaf shape, length of one leaf on a 512-pixel spray, how many, and how glossy. */
 const LEAF: Record<Species, { shape: LeafShape; len: number; count: number; hang: number }> = {
   neem: { shape: "pinnate", len: 128, count: 17, hang: 0.25 }, peepal: { shape: "heart", len: 74, count: 40, hang: 0.45 }, banyan: { shape: "oval", len: 82, count: 38, hang: 0.1 }, mango: { shape: "lance", len: 118, count: 44, hang: 0.55 }, ashoka: { shape: "droop", len: 132, count: 40, hang: 1 },
-  gulmohar: { shape: "fern", len: 150, count: 15, hang: 0.2 }, amaltas: { shape: "oval", len: 64, count: 46, hang: 0.3 }, jamun: { shape: "lance", len: 92, count: 48, hang: 0.25 }, eucalyptus: { shape: "droop", len: 118, count: 34, hang: 1.2 }, guava: { shape: "oval", len: 70, count: 44, hang: 0.15 },
+  gulmohar: { shape: "fern", len: 150, count: 15, hang: 0.2 }, amaltas: { shape: "oval", len: 64, count: 46, hang: 0.3 }, jamun: { shape: "lance", len: 92, count: 48, hang: 0.25 }, eucalyptus: { shape: "droop", len: 118, count: 34, hang: 1.2 }, guava: { shape: "oval", len: 70, count: 44, hang: 0.15 }, hedge: { shape: "oval", len: 58, count: 62, hang: 0.1 }, palm: { shape: "lance", len: 0, count: 0, hang: 0 },
 };
 /** One spray per species on a sheet of light greys; the crown's own colour sets the green. */
 function paintLeaves(cell: number) {
@@ -30,6 +30,8 @@ function paintLeaves(cell: number) {
       else { const w = len * wide, g = x.createLinearGradient(0, -w, 0, w); const tone = (k: number) => "rgb(" + Math.min(255, light * k + warm | 0) + "," + Math.min(255, light * k + warm * 0.6 | 0) + "," + (light * k * 0.84 | 0) + ")"; g.addColorStop(0, tone(1.04)); g.addColorStop(0.49, tone(0.9)); g.addColorStop(0.5, tone(0.76)); g.addColorStop(1, tone(0.86)); x.fillStyle = g; blade(len, w, L.shape === "heart" ? len * 0.24 : 0); x.fill(); x.strokeStyle = tone(1.18); x.lineWidth = 1.5; x.beginPath(); x.moveTo(2, 0); x.lineTo(len * 0.9, 0); x.stroke(); }
       x.restore();
     };
+    if (sp === "palm") { // one whole frond, stalk along the middle, leaflets swept towards its tip
+      x.strokeStyle = "rgb(196,190,120)"; x.lineWidth = 9; x.beginPath(); x.moveTo(-250, 0); x.lineTo(236, 0); x.stroke(); for (let k = 0; k < 58; k++) for (const s of [-1, 1]) { const t = (k + 0.5) / 58, len = 238 * Math.pow(Math.sin(Math.PI * (0.05 + 0.9 * t)), 0.5) * (0.88 + 0.16 * r()), g = 150 + r() * 80; x.save(); x.translate(-246 + 482 * t, 0); x.rotate(s * (1.2 - 0.55 * t + (r() - 0.5) * 0.12)); x.fillStyle = "rgb(" + (g * 0.98 | 0) + "," + (g | 0) + "," + (g * 0.8 | 0) + ")"; blade(len, 8.5, 0); x.fill(); x.restore(); } x.restore(); return; }
     // a twig that forks twice, leaves along it, densest towards the tips
     const spots: [number, number, number][] = []; x.strokeStyle = "rgb(96,80,58)"; for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2 + r() * 0.7, len = 105 + r() * 70, bend = (r() - 0.5) * 0.9; let px = 0, py = 0, d = a; x.lineWidth = 4.5; for (let i = 1; i <= 6; i++) { const nx = px + Math.cos(d) * len / 6, ny = py + Math.sin(d) * len / 6; x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke(); x.lineWidth *= 0.8; px = nx; py = ny; d += bend / 6; if (i > 1) spots.push([px, py, d]); } }
     for (let k = 0; k < L.count; k++) { const [px, py, d] = spots[Math.floor(r() ** 0.8 * spots.length)], len = L.len * (0.72 + 0.5 * r()), out = Math.hypot(px, py) + len; let a = d + (r() - 0.5) * 2.3; const down = Math.PI / 2; a += Math.sin(down - a) * L.hang * 0.6; leaf(px, py, a, out > 246 ? len * Math.max(0.35, (246 - Math.hypot(px, py)) / len) : len); }
@@ -55,7 +57,22 @@ class Grove {
 }
 export interface TreeModel { near: THREE.BufferGeometry; mid: THREE.BufferGeometry; /** Trunk radius and height, crown half width, top. */ r: number; h: number; wide: number; top: number }
 const DUST = new THREE.Color(0x8d8a68), UP = new THREE.Vector3(0, 1, 0);
+/** Palms: a straight ringed stem and a crown of fronds, the young ones upright, the old ones hanging. */
+function growPalm(which: number, season: Season): TreeModel {
+  const b = blueprint("palm", 1009 * (which + 1) + 11 * 131, season, 1), sheet = SPECIES_LIST.indexOf("palm"), H = b.trunk.h, u0 = (sheet % COLS) / COLS, v0 = 1 - (Math.floor(sheet / COLS) + 1) / ROWS, du = 1 / COLS, dv = 1 / ROWS, bark = new THREE.Color(b.trunk.color), greens = SPECIES.palm.greens; let wide = 0, top = 0;
+  const build = (lod: 0 | 1) => {
+    const g = new Grove(), r = rng(which * 7919 + 77), lean = (r() - 0.5) * 0.35, stem = (t: number) => new THREE.Vector3(lean * t * t, H * t, lean * 0.6 * t * t); g.limb((lod ? [0, 0.1, 0.5, 1] : [0, 0.04, 0.12, 0.3, 0.5, 0.7, 0.9, 1]).map(t => { const p = stem(t); if (!t) p.y = -0.12; return p; }), b.trunk.r * 1.15, b.trunk.r * 0.72, lod ? 6 : 12, bark, 0, 0.1, true, which);
+    const head = stem(1), col = new THREE.Color(), n = new THREE.Vector3(), p = new THREE.Vector3(), side = new THREE.Vector3(), rows = lod ? 4 : 7, N = lod ? 11 : 18; for (let i = 0; i < N; i++) {
+      const a = i * 2.39996 + r() * 0.3, age = i / (N - 1), rise0 = 1.35 - 1.25 * age, bend = 1.15 + 0.55 * age, long = 2.5 + 0.7 * r(), w = 0.56 + 0.12 * r(), free = 0.8, ph = r(); let x = 0, y = 0; col.set(greens[i % greens.length]).lerp(DUST, 0.06 + 0.16 * age * r()).multiplyScalar(1.06 - 0.25 * age); const ids: number[][] = [];
+      for (let k = 0; k <= rows; k++) { const t = k / rows, e = rise0 - bend * t * (0.5 + 0.5 * t), c = Math.cos(e), s = Math.sin(e); if (k) { x += (c * long) / rows; y += (s * long) / rows; } p.set(head.x + Math.cos(a) * (0.08 + x), head.y - 0.05 + y, head.z + Math.sin(a) * (0.08 + x)); n.set(-Math.cos(a) * s, c, -Math.sin(a) * s); side.set(-Math.sin(a), 0, Math.cos(a)); wide = Math.max(wide, Math.hypot(p.x, p.z) + 0.2); top = Math.max(top, p.y + 0.3); const lit = 0.62 + 0.38 * (1 - age * 0.7), half = w * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, 0.18 + t * 0.8)));
+        ids.push([-1, 0, 1].map(q => g.put(p.clone().addScaledVector(side, q * half).addScaledVector(n, q ? -half * 0.42 : 0), n.clone().addScaledVector(side, q * 0.5).normalize(), u0 + du * (0.004 + 0.992 * t), v0 + dv * (0.5 + q * 0.494), col, 1, free * t, ph, lit))); }
+      for (let k = 0; k < rows; k++) for (const q of [0, 1]) g.idx.push(ids[k][q], ids[k][q + 1], ids[k + 1][q], ids[k][q + 1], ids[k + 1][q + 1], ids[k + 1][q]); }
+    const geo = unpack(g.packed(), true), w = new THREE.BufferAttribute(Uint8Array.from(g.what, x => Math.round(Math.max(0, Math.min(1, x)) * 255)), 4, true); geo.setAttribute("aWhat", w); return geo;
+  };
+  const near = build(0), mid = build(1); return { near, mid, r: b.trunk.r, h: H, wide, top };
+}
 function grow(sp: Species, which: number, season: Season, dense: number): TreeModel {
+  if (sp === "palm") return growPalm(which, season);
   const b = blueprint(sp, 1009 * (which + 1) + SPECIES_LIST.indexOf(sp) * 131, season, 1), sheet = SPECIES_LIST.indexOf(sp), greens = SPECIES[sp].greens, hang = LEAF[sp].hang, bark = new THREE.Color(b.trunk.color), v = (p: V3) => new THREE.Vector3(...p);
   const centre = b.blobs.reduce((m, q) => m.add(v(q.p)), new THREE.Vector3()).divideScalar(b.blobs.length), low = Math.min(...b.blobs.map(q => q.p[1] - q.s[1])), top = Math.max(...b.blobs.map(q => q.p[1] + q.s[1])), wide = Math.max(...b.blobs.map(q => Math.hypot(q.p[0], q.p[2]) + q.s[0]));
   const build = (lod: 0 | 1) => {
@@ -69,7 +86,7 @@ function grow(sp: Species, which: number, season: Season, dense: number): TreeMo
     for (const q of b.roots) g.limb([v(q.p).setY(-0.05), v(q.p).setY(q.h * 0.5).add(new THREE.Vector3(0.05, 0, 0.03)), v(q.p).setY(q.h)], q.r * 0.75, q.r * 0.5, lod ? 3 : 5, limbCol, 0.05, 0.3);
     const p = new THREE.Vector3(), n = new THREE.Vector3(), out = new THREE.Vector3(), a = new THREE.Vector3(), c = new THREE.Vector3(), col = new THREE.Color(), q4 = new THREE.Quaternion(), u0 = (sheet % COLS) / COLS, v0 = 1 - (Math.floor(sheet / COLS) + 1) / ROWS, du = 1 / COLS, dv = 1 / ROWS;
     b.blobs.forEach((q, bi) => {
-      const flower = !greens.some(x => x === q.color) && !/^#[2-8]/.test(q.color) ? q.color : null, leaf = flower ? greens[bi % greens.length] : q.color, count = Math.round((lod ? 9 : 34) * dense * (0.55 + 0.45 * q.s[0]) * (sp === "ashoka" ? 1.35 : 1)), size = (lod ? 1.75 : 0.98) * Math.max(0.8, Math.min(1.35, q.s[0] * 0.62));
+      const flower = !greens.some(x => x === q.color) && !/^#[2-8]/.test(q.color) ? q.color : null, leaf = flower ? greens[bi % greens.length] : q.color, count = Math.round((lod ? 9 : 34) * dense * (0.55 + 0.45 * q.s[0]) * (sp === "ashoka" ? 1.35 : 1)), size = (lod ? 1.75 : 0.98) * (sp === "hedge" ? 0.62 : Math.max(0.8, Math.min(1.35, q.s[0] * 0.62)));
       for (let k = 0; k < count; k++) {
         const y = 1 - (2 * (k + 0.5)) / count, th = k * 2.39996 + bi, st = Math.sqrt(1 - y * y), deep = lod ? 0.8 : 0.5 + 0.5 * Math.pow(r(), 0.45); out.set(Math.cos(th) * st, y, Math.sin(th) * st); p.set(q.p[0] + out.x * q.s[0] * deep, q.p[1] + out.y * q.s[1] * deep, q.p[2] + out.z * q.s[2] * deep);
         n.subVectors(p, centre).multiplyScalar(0.5 / Math.max(0.6, wide)).add(out).normalize(); // the way out of the whole crown and of this mass
@@ -80,7 +97,7 @@ function grow(sp: Species, which: number, season: Season, dense: number): TreeMo
       }
     });
     if (!lod) { const ico = new THREE.IcosahedronGeometry(0.5, 1), ip = ico.getAttribute("position"); for (const f of b.fruit) { const long = sp === "mango" ? 1.5 : sp === "jamun" ? 1.3 : 1.05, base = g.pos.length / 3; col.set(f.color); for (let i = 0; i < ip.count; i++) { n.set(ip.getX(i), ip.getY(i), ip.getZ(i)).normalize(); p.set(f.p[0] + n.x * 0.5 * f.size / long, f.p[1] + n.y * 0.5 * f.size, f.p[2] + n.z * 0.5 * f.size / long); g.put(p, n, 0, 0, col, 0.5, 0.75, 0.3, 1); } for (let i = 0; i < ip.count; i += 3) g.idx.push(base + i, base + i + 1, base + i + 2); } ico.dispose(); }
-    const made = g.packed(), geo = unpack(made); const w = new THREE.BufferAttribute(Uint8Array.from(g.what, x => Math.round(Math.max(0, Math.min(1, x)) * 255)), 4, true); geo.setAttribute("aWhat", w); return geo;
+    const made = g.packed(), geo = unpack(made, true); /* kept: the menu and the game each hand them to a card of their own */ const w = new THREE.BufferAttribute(Uint8Array.from(g.what, x => Math.round(Math.max(0, Math.min(1, x)) * 255)), 4, true); geo.setAttribute("aWhat", w); return geo;
   };
   void UP; return { near: build(0), mid: build(1), r: b.trunk.r, h: b.trunk.h, wide, top };
 }

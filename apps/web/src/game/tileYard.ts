@@ -43,7 +43,7 @@ const CAST = new Set<Slot>(["walls", "kerbs", "platforms"]);
 function materialOf(slot: Slot): THREE.Material { const K = fabric(); return slot === "walls" ? wallMaterial() : slot === "openings" ? openingMaterial() : slot === "roofs" ? K.roofMat : slot === "signs" ? K.signMat : slot === "marks" ? K.markMat : slot === "ballast" ? K.bedMat : slot === "steel" ? K.steelMat : K.kerbMat; }
 
 export interface TilePlan { /** Tiles out from the player's own that are kept standing, and that get full detail. */ reach: number; close: number; /** Metres to which sills, railings and tanks are drawn. */ near: number; /** Ground mask in pixels. */ mask: number; shadows: boolean; /** Kerbstones throw shadows too. */ small: boolean; /** Pieces put up per frame. */ pace: number }
-interface Standing { key: string; x0: number; z0: number; group: THREE.Group; own: { dispose: () => void }[]; detail: THREE.Group | null; squares: { x: number; z: number; group: THREE.Group }[]; hull: TileData["hull"]; trees: Float32Array; mask: THREE.Texture }
+interface Standing { key: string; x0: number; z0: number; group: THREE.Group; own: { dispose: () => void }[]; detail: THREE.Group | null; squares: { x: number; z: number; group: THREE.Group }[]; hull: TileData["hull"]; trees: Float32Array; posts: Float32Array; mask: THREE.Texture }
 /** Ground masks of the standing tiles, for the grass. */
 export const groundMasks = new Map<string, { map: THREE.Texture; x0: number; z0: number }>();
 
@@ -52,7 +52,7 @@ export const city: { yard: TileYard | null } = { yard: null };
 export class TileYard {
   readonly root = new THREE.Group(); private tiles = new Map<string, Standing>(); private asked = new Map<string, boolean>(); private jobs: { key: string; run: () => void }[] = []; private fresh: THREE.Object3D[] = []; private walls = new Map<object, Collider>(); private ground: RigidBody | null = null; private at = ""; private wants: { k: string; close: boolean; d: number }[] = []; private plan: TilePlan; private stopped = false;
   /** Changes whenever a tile goes up or comes down. */ version = 0;
-  constructor(private hire: () => CityStream, plan: TilePlan, private physics: { world: World; rapier: RapierContext["rapier"] }) { this.plan = plan; this.root.name = "tiles"; }
+  constructor(private hire: () => CityStream, plan: TilePlan, /** Left out where nobody walks: behind the menu. */ private physics: { world: World; rapier: RapierContext["rapier"] } | null) { this.plan = plan; this.root.name = "tiles"; }
   private get stream() { return (this.worker ??= this.hire()); } private worker: CityStream | null = null;
   open() { this.stopped = false; this.at = ""; void this.stream; }
   setPlan(plan: TilePlan) { const same = plan.mask === this.plan.mask && plan.shadows === this.plan.shadows && plan.small === this.plan.small; this.plan = plan; this.at = ""; if (!same) for (const k of [...this.tiles.keys()]) this.drop(k); }
@@ -62,6 +62,8 @@ export class TileYard {
   /** A famous place, built by the worker. */
   place(id: string) { return this.stream.place(id); }
   trees() { return [...this.tiles.values()].map(t => ({ key: t.key, list: t.trees })); }
+  /** Lamp posts in the planted dividers of the standing tiles. */
+  posts() { return [...this.tiles.values()].map(t => t.posts); }
 
   update(x: number, z: number, hurry: boolean) {
     for (const m of this.fresh.splice(0)) m.frustumCulled = true; // drawn once unseen, so its data is already on the card when the camera turns
@@ -80,7 +82,7 @@ export class TileYard {
   }
   private show(m: THREE.Mesh, to: THREE.Object3D) { m.matrixAutoUpdate = false; m.receiveShadow = true; m.frustumCulled = false; to.add(m); this.fresh.push(m); }
   private raise(d: TileData) {
-    const group = new THREE.Group(); group.name = "tile:" + d.key; const mask = maskTexture(d.mask.data, d.mask.size), ground = groundMaterial(mask), quad = groundQuad(d.x0, d.z0), t: Standing = { key: d.key, x0: d.x0, z0: d.z0, group, own: [mask, ground, quad], detail: null, squares: [], hull: d.hull, trees: d.trees, mask }; this.tiles.set(d.key, t); this.root.add(group);
+    const group = new THREE.Group(); group.name = "tile:" + d.key; const mask = maskTexture(d.mask.data, d.mask.size), ground = groundMaterial(mask), quad = groundQuad(d.x0, d.z0), t: Standing = { key: d.key, x0: d.x0, z0: d.z0, group, own: [mask, ground, quad], detail: null, squares: [], hull: d.hull, trees: d.trees, posts: d.posts, mask }; this.tiles.set(d.key, t); this.root.add(group);
     const job = (run: () => void) => this.jobs.push({ key: d.key, run: () => { if (this.tiles.get(d.key) === t) run(); } });
     this.show(new THREE.Mesh(quad, ground), group); groundMasks.set(d.key, { map: mask, x0: d.x0, z0: d.z0 }); this.version++;
     for (const [slot, p] of d.parts) job(() => { const g = unpack(p), m = new THREE.Mesh(g, materialOf(slot)); t.own.push(g); m.name = slot; m.castShadow = this.plan.shadows && CAST.has(slot) && (this.plan.small || slot !== "kerbs"); this.show(m, group); });
@@ -92,12 +94,12 @@ export class TileYard {
     for (const sq of d.squares) { const q = { x: sq.x, z: sq.z, group: new THREE.Group() }; q.group.visible = false; q.group.name = "detail"; detail.add(q.group); t.squares.push(q); many(sq.boxes, K.box, K.boxMat, q); many(sq.rails, K.rail, K.railMat, q); many(sq.tanks, K.tank, K.tankMat, q); }
     const s = d.sleepers; if (s) job(() => { const g = unpack(s); t.own.push(g); this.show(new THREE.Mesh(g, K.kerbMat), detail); });
   }
-  private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.root.remove(t.group); for (const o of t.own) o.dispose(); for (const h of t.hull) { const c = this.walls.get(h); if (c) { this.physics.world.removeCollider(c, false); this.walls.delete(h); } } this.tiles.delete(k); groundMasks.delete(k); this.version++; }
+  private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.root.remove(t.group); for (const o of t.own) o.dispose(); for (const h of t.hull) { const c = this.walls.get(h); if (c) { this.physics?.world.removeCollider(c, false); this.walls.delete(h); } } this.tiles.delete(k); groundMasks.delete(k); this.version++; }
   /** Walls within reach are solid; one square is added per step at most. */
   private solids(x: number, z: number, most: number) {
-    const { world, rapier } = this.physics; this.ground ??= world.createRigidBody(rapier.RigidBodyDesc.fixed()); for (const t of this.tiles.values()) { if (Math.abs(t.x0 + TILE / 2 - x) > 260 || Math.abs(t.z0 + TILE / 2 - z) > 260) { for (const h of t.hull) this.loosen(h); continue; }
+    if (!this.physics) return; const { world, rapier } = this.physics; this.ground ??= world.createRigidBody(rapier.RigidBodyDesc.fixed()); for (const t of this.tiles.values()) { if (Math.abs(t.x0 + TILE / 2 - x) > 260 || Math.abs(t.z0 + TILE / 2 - z) > 260) { for (const h of t.hull) this.loosen(h); continue; }
       for (const h of t.hull) { const d = Math.max(Math.abs(h.x - x), Math.abs(h.z - z)) - 31; if (d > 130) this.loosen(h); else if (d < 85 && most > 0 && !this.walls.has(h)) { most--; const n = h.tris.length / 3, index = new Uint32Array(n); for (let i = 0; i < n; i++) index[i] = i; this.walls.set(h, world.createCollider(rapier.ColliderDesc.trimesh(h.tris, index), this.ground)); } } }
   }
-  private loosen(h: object) { const c = this.walls.get(h); if (c) { this.physics.world.removeCollider(c, false); this.walls.delete(h); } }
-  dispose() { this.stopped = true; this.worker?.stop(); this.worker = null; this.asked.clear(); for (const k of [...this.tiles.keys()]) this.drop(k); if (this.ground) { this.physics.world.removeRigidBody(this.ground); this.ground = null; } this.jobs = []; }
+  private loosen(h: object) { const c = this.walls.get(h); if (c) { this.physics?.world.removeCollider(c, false); this.walls.delete(h); } }
+  dispose() { this.stopped = true; this.worker = null; this.asked.clear(); for (const k of [...this.tiles.keys()]) this.drop(k); if (this.ground) { this.physics?.world.removeRigidBody(this.ground); this.ground = null; } this.jobs = []; }
 }

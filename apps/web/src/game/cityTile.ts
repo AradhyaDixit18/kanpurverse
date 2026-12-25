@@ -8,6 +8,7 @@ import { buildBlocks, enclose, StreetIndex, type ClearSpot, type Outline, type P
 import { buildBank, buildPlatform, isDeck, StreetNetwork, tileOf, type Paint, type StreetRoad } from "./cityStreets";
 import { paintMask, TILE } from "./groundMask";
 import { MODELLED, RESERVED } from "./landmarkSites";
+import { south } from "./mallModel";
 import { metroPlan, metroZones, taken } from "./metroPlan";
 import { buffersOf, bytesOfColours, pack, type Packed } from "./packing";
 import { drawableWater, insideBuilding, type GeoData } from "./roads";
@@ -21,16 +22,18 @@ export const TREE_STRIDE = 5;
 export type Slot = "walls" | "openings" | "roofs" | "signs" | "marks" | "kerbs" | "ballast" | "steel" | "platforms" | "bank";
 export interface TileData {
   key: string; x0: number; z0: number; mask: { data: Uint8Array; size: number };
-  parts: [Slot, Packed][]; lakes: Packed[]; trees: Float32Array;
+  parts: [Slot, Packed][]; lakes: Packed[]; trees: Float32Array; /** `x, z, bearing of the road` for every lamp post in a planted divider. */ posts: Float32Array;
   /** Triangles people and vehicles stand on or hit, in 62.5 m squares so each piece is quick to add. */ hull: { x: number; z: number; tris: Float32Array }[];
   /** Only for tiles close by: sills, sunshades, railings, tanks, in the same squares, so those out of sight can be left undrawn. */ detail: { squares: DetailSquare[]; sleepers: Packed | null } | null;
 }
 export interface DetailSquare { x: number; z: number; boxes: PackedParts | null; rails: PackedParts | null; tanks: PackedParts | null }
-export interface CityWorld { geo: GeoData; get: (k: string) => TileSource; net: StreetNetwork; streets: StreetIndex; clear: ClearSpot[]; trees: Map<string, TreeSite[]>; around: (k: string) => StreetRoad[] }
+export interface CityWorld { geo: GeoData; get: (k: string) => TileSource; net: StreetNetwork; streets: StreetIndex; clear: ClearSpot[]; trees: Map<string, TreeSite[]>; posts: Map<string, { x: number; z: number; yaw: number }[]>; around: (k: string) => StreetRoad[] }
 
 const crosses = (x: number, z: number, p: P2[]) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 const nearLine = (x: number, z: number, p: P2[], r: number) => { for (let i = 0; i + 1 < p.length; i++) { const dx = p[i + 1][0] - p[i][0], dz = p[i + 1][1] - p[i][1], t = Math.max(0, Math.min(1, ((x - p[i][0]) * dx + (z - p[i][1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - p[i][0] - dx * t, z - p[i][1] - dz * t) < r) return true; } return false; };
 const boxOf = (p: P2[]) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const q of p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); } return { x0, x1, z0, z1 }; };
+/** Trees set where the real ones stand: palms before Z Square, the old banyan by the metro. */
+const SPECIMENS: { x: number; z: number; species: TreeSite["species"]; scale: number }[] = [...[45, 53, 61, 69, 77, 85, 93].map((s, i) => { const p = south(s, 0, 10.6); return { x: p[0], z: p[2], species: "palm" as const, scale: 0.86 + (i % 3) * 0.09 }; }), ...[4, 13, 21].map((s, i) => { const p = south(s, 0, 11.4); return { x: p[0], z: p[2], species: "palm" as const, scale: 0.62 + (i % 2) * 0.12 }; }), { x: 479.5, z: -290.5, species: "banyan", scale: 1.22 }, { x: 516.5, z: -264, species: "neem", scale: 1.3 }];
 /** Every place the street builder, the trees and the stalls must leave alone. */
 export function clearSpots(geo: GeoData): ClearSpot[] {
   const clear = clearZones().map(z => ({ x: z.x, z: z.z, r: z.hard ? z.r : Math.min(z.r, 4) })); for (const s of geo.stations) if (s.name === "Kanpur Central") clear.push({ x: s.p[0] + 14, z: s.p[1] + 4, r: 24 }); clear.push(...RESERVED, ...metroZones(metroPlan(geo, taken))); return clear;
@@ -48,8 +51,10 @@ export function cityWorld(geo: GeoData): CityWorld {
   for (const w of drawableWater(geo)) if (w.pts.length > 3) { for (const k of over(w.pts)) get(k).water.push(w.pts); if (w.name !== "Ganga") get(mid(w.pts)).lakes.push(w.pts); }
   const net = new StreetNetwork(geo.roads, geo.rails), streets = new StreetIndex(geo.roads), clear = clearSpots(geo);
   const trees = new Map<string, TreeSite[]>(); for (const s of treeSites({ roads: geo.roads, buildings: [...geo.buildings, ...(geo.outlines ?? [])], rails: geo.rails, water: geo.water, parks: geo.parks, avoid: clear.map(c => ({ ...c, r: c.r + 1 })), yards: { x0: -5500, z0: -4700, x1: 2480, z1: 2660 } }, 1)) { const k = tileOf(s.x, s.z), l = trees.get(k); if (l) l.push(s); else trees.set(k, [s]); }
+  const green = net.planting(geo.roads), posts: CityWorld["posts"] = new Map(), file = <T extends { x: number; z: number }>(m: Map<string, T[]>, o: T) => { const k = tileOf(o.x, o.z), l = m.get(k); if (l) l.push(o); else m.set(k, [o]); };
+  for (const s of green.shrubs) file(trees, { x: s.x, z: s.z, species: "hedge", seed: s.seed * 7919, scale: 0.86 + (s.seed % 31) / 90, where: "road" }); for (const p of green.posts) file(posts, p); for (const s of SPECIMENS) file(trees, { x: s.x, z: s.z, species: s.species, seed: Math.round(s.x * 131 + s.z * 17) + 90000, scale: s.scale, where: "park" });
   const around = (k: string) => { const [a, b] = k.split(",").map(Number), seen = new Set<StreetRoad>(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const r of net.roadsIn(a + i + "," + (b + j))) if (!isDeck(r)) seen.add(r); return [...seen]; };
-  return { geo, get, net, streets, clear, trees, around };
+  return { geo, get, net, streets, clear, trees, posts, around };
 }
 
 const soup = (s: Soup) => pack(s.pos, s.nor, s.idx, { half: { uv: [s.uv, 2], aFace: [s.face, 4] }, paint: { aTint: s.tint } });
@@ -78,7 +83,8 @@ export function buildTile(world: CityWorld, key: string, close: boolean, size: n
   const spots = world.clear.filter(c => c.x > x0 - 80 && c.x < x0 + TILE + 80 && c.z > z0 - 80 && c.z < z0 + TILE + 80); for (const _ of enclose(blocks, roads, x0, z0, TILE, (x, z, road) => !insideBuilding(x, z, 0.9) && !world.net.crossed(x, z, road as StreetRoad, 0.5) && !spots.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 5) && !src.water.some(w => crosses(x, z, w)) && !src.rails.some(p => nearLine(x, z, p, 5)))) void _;
   add("walls", soup(blocks.walls)); add("openings", soup(blocks.openings)); add("roofs", roof(blocks.roofs)); add("signs", sign(blocks.signs));
   const wood = world.trees.get(key) ?? [], trees = new Float32Array(wood.length * TREE_STRIDE); wood.forEach((s, i) => trees.set([s.x, s.z, s.scale, (s.seed % 9973) / 9973, SPECIES_LIST.indexOf(s.species)], i * TREE_STRIDE));
-  return { key, x0, z0, mask: { data: paintMask(size, x0, z0, world.around(key), src.parks, src.water, src.outlines, src.rails), size }, parts: out, lakes, trees, hull: squares([...blocks.hull, ...solid], x0, z0), detail: close ? { squares: partSquares(blocks, x0, z0), sleepers: lines ? paint(lines.sleepers) : null } : null };
+  const posts = Float32Array.from((world.posts.get(key) ?? []).flatMap(p => [p.x, p.z, p.yaw]));
+  return { key, x0, z0, posts, mask: { data: paintMask(size, x0, z0, world.around(key), src.parks, src.water, src.outlines, src.rails), size }, parts: out, lakes, trees, hull: squares([...blocks.hull, ...solid], x0, z0), detail: close ? { squares: partSquares(blocks, x0, z0), sleepers: lines ? paint(lines.sleepers) : null } : null };
 }
 /** What can be handed over to the page without copying. */
-export const cargoOf = (t: TileData): ArrayBuffer[] => [t.mask.data.buffer as ArrayBuffer, t.trees.buffer as ArrayBuffer, ...t.parts.flatMap(p => buffersOf(p[1])), ...t.lakes.flatMap(p => buffersOf(p)), ...t.hull.map(h => h.tris.buffer as ArrayBuffer), ...(t.detail ? [...t.detail.squares.flatMap(q => [q.boxes, q.rails, q.tanks]).flatMap(p => (p ? [p.matrix.buffer as ArrayBuffer, p.colour.buffer as ArrayBuffer] : [])), ...buffersOf(t.detail.sleepers)] : [])];
+export const cargoOf = (t: TileData): ArrayBuffer[] => [t.mask.data.buffer as ArrayBuffer, t.trees.buffer as ArrayBuffer, t.posts.buffer as ArrayBuffer, ...t.parts.flatMap(p => buffersOf(p[1])), ...t.lakes.flatMap(p => buffersOf(p)), ...t.hull.map(h => h.tris.buffer as ArrayBuffer), ...(t.detail ? [...t.detail.squares.flatMap(q => [q.boxes, q.rails, q.tanks]).flatMap(p => (p ? [p.matrix.buffer as ArrayBuffer, p.colour.buffer as ArrayBuffer] : [])), ...buffersOf(t.detail.sleepers)] : [])];

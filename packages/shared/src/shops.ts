@@ -5,6 +5,7 @@
 import type { ShopType } from "./economy";
 export interface ShopSite {
   id: string; type: ShopType; nameHi: string; name: string; p: [number, number]; yaw: number;
+  /** Stands inside a shopping centre: no house above it, no awning. */ mall?: boolean;
   keeper: { nameHi: string; name: string; seed: number; body: "m" | "f" };
   greet: string[]; color: number; sign: string;
 }
@@ -13,7 +14,7 @@ export const SHOPS: ShopSite[] = [
   { id: "shop_weapons", type: "weapons", nameHi: "शेरा स्पोर्ट्स एंड सेफ़्टी", name: "Shera Sports & Safety", p: [428, -356], yaw: -0.273, color: 0x7a2a1d, sign: "शेरा स्पोर्ट्स",
     keeper: { nameHi: "शेरा भाई", name: "Shera bhai", seed: 41, body: "m" },
     greet: ["आइए मैडम, का देखना है आपको? लाठी, बैट, स्प्रे, सब है।", "खेल-कूद हो या अपनी हिफ़ाज़त, बढ़िया सामान है। लाइसेंस वाला काम नहीं, सब खेल का माल है।", "पैसे कम पड़ रहे हैं तो पहले कोई मिशन पूरा कर लीजिए, माल कहीं भागा नहीं जा रहा।"] },
-  { id: "shop_clothing", type: "clothing", nameHi: "रंगरेज़ फ़ैशन हाउस", name: "Rangrez Fashion House", p: [506, -290], yaw: 2.787, color: 0x5b2a6e, sign: "रंगरेज़ फ़ैशन",
+  { id: "shop_clothing", type: "clothing", nameHi: "रंगरेज़ फ़ैशन हाउस", name: "Rangrez Fashion House", p: [550.45, -327.3], yaw: -0.332, mall: true, color: 0x5b2a6e, sign: "रंगरेज़ फ़ैशन",
     keeper: { nameHi: "नसरीन आपा", name: "Nasreen apa", seed: 52, body: "f" },
     greet: ["आओ बिटिया! नई कुर्ती आई है, पहन के देखो।", "ये रंग तुम पे खूब जँचेगा, शीशे में देखो ज़रा।", "मॉल वाले दाम नहीं, रंगरेज़ वाले दाम हैं, बेफ़िक्र खरीदो।"] },
   { id: "shop_garage", type: "garage", nameHi: "पप्पू मोटर वर्क्स", name: "Pappu Motor Works", p: [464, -380], yaw: 1.132, color: 0x2d4a2b, sign: "पप्पू मोटर वर्क्स",

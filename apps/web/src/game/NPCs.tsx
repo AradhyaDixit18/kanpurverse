@@ -57,10 +57,10 @@ function NPC({ def }: { def: NpcDef }) {
     if (reacting && mood.leaving) {
       const away = new THREE.Vector2(p.x-playerPos.x,p.z-playerPos.z).normalize(); p.x += away.x * dt * 1.4; p.z += away.y * dt * 1.4; face(Math.atan2(away.x,away.y)); if(anim!=="walk")setAnim("walk");
     } else if (reacting) { face(Math.atan2(playerPos.x-p.x,playerPos.z-p.z)); const want = mood.anger > 0 ? "talk" : "laugh"; if(anim!==want)setAnim(want);
-    } else if (talking || dPlayer < 3.5) { // face the player, greet with a wave once
+    } else if (talking || dPlayer < 5.5) { // face the player, greet with a wave once
       face(Math.atan2(playerPos.x - p.x, playerPos.z - p.z));
       const want: AnimState = talking ? "talk" : (performance.now() - greetAt.current < 1800 ? "wave" : "idle");
-      if (!talking && dPlayer < 3.5 && performance.now() - greetAt.current > 15000) greetAt.current = performance.now();
+      if (!talking && dPlayer < 4.8 && performance.now() - greetAt.current > 24000) greetAt.current = performance.now();
       if (anim !== want) setAnim(want);
       if (dPlayer < 0.9 && performance.now() - lastBump.current > 6000 && !talking && s.settings.subtitles) { lastBump.current = performance.now(); const l = pick(lines, "any", "reaction"); if (l) speak(l, def.id); }
     } else if (def.speed > 0 && def.path.length > 1) {
