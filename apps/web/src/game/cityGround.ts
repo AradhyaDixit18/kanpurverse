@@ -31,7 +31,7 @@ const BODY = `
     float jag = (n0 - 0.62) * 0.34 + (n2 - 0.64) * 0.22;
     float road = smoothstep(0.46, 0.53, mk.r + jag * 0.55), pave = smoothstep(0.44, 0.52, mk.g + jag * 0.3), park = smoothstep(0.35, 0.65, mk.b + jag * 0.5);
     // silt: the bare earth of the plain, trodden darker beside the tarmac
-    vec3 dirt = dA * dB * 1.55; dirt = mix(dirt, dirt * vec3(0.72, 0.7, 0.68), smoothstep(0.05, 0.45, mk.r) * 0.6); vec3 col = dirt * vec3(0.8, 0.735, 0.64); float rough = 0.97; vec2 nm = (texture2D(uDirtN, w / 5.0).xy - 0.5) * 1.1;
+    vec3 dirt = dA * dB * 1.55; dirt = mix(dirt, dirt * vec3(0.72, 0.7, 0.68), smoothstep(0.05, 0.45, mk.r) * 0.6); dirt *= vec3(0.86, 0.9, 1.0); vec3 col = dirt * vec3(0.74, 0.71, 0.66); float rough = 0.97; vec2 nm = (texture2D(uDirtN, w / 5.0).xy - 0.5) * 1.1;
     // grass
     vec3 gr = texture2D(uGrassC, w / 7.0).rgb * (0.62 + 0.7 * n1); gr = mix(gr, vec3(0.42, 0.37, 0.2) * (0.6 + 0.6 * n0), smoothstep(0.56, 0.72, n2 * 0.5 + n1 * 0.55) * 0.75); col = mix(col, gr * vec3(0.72, 0.78, 0.55), park);
     // footpath pavers, sunk and stained, with a dusty joint against the buildings
