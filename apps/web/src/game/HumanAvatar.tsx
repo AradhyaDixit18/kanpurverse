@@ -12,10 +12,11 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { item, type Appearance, type AnimState, type Outfit } from "@kanpurverse/shared";
+import { item, type Appearance, type AnimState, type Hold, type Outfit } from "@kanpurverse/shared";
 import { HAIR_COLORS, TOPS, BOTTOMS, SHOES } from "./avatarPalette";
 import type { PersonKit } from "./peopleKit";
 import { GAITS, humanBody, humanClips, humanHair } from "./proceduralHuman";
+import { Sitter } from "./seating";
 import { bandGeometry, bottomGeometry, cloth, hides, shoeGeometry, solid, topGeometry, type BottomCut, type ShoeCut, type TopCut, type Weave } from "./proceduralClothes";
 
 /** What a seated person is sitting on, which decides the driving pose. */
@@ -64,13 +65,15 @@ export interface HumanProps {
   /** Live ground speed, read every frame (the player accelerates and brakes, so a fixed number is not enough). */
   motion?: { speed: number };
   ride?: Ride;
+  /** In a seat: what the hands and feet are on. */
+  hold?: Hold;
 }
 const want = new Map<string, number>(); // scratch, reused by every person each frame
-export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weapon, kit, motion, ride }: HumanProps) {
+export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weapon, kit, motion, ride, hold }: HumanProps) {
   const key = JSON.stringify([appearance, protagonist ? outfit ?? {} : null, kit ?? null]);
   const built = useMemo(() => buildCharacter(appearance, !!protagonist, outfit, protagonist ? undefined : kit), // eslint-disable-next-line react-hooks/exhaustive-deps
     [key]);
-  const mixer = useMemo(() => new THREE.AnimationMixer(built.root), [built]);
+  const mixer = useMemo(() => new THREE.AnimationMixer(built.root), [built]), sitter = useMemo(() => new Sitter(built.root), [built]);
   const playing = useRef(new Map<string, { action: THREE.AnimationAction; weight: number }>());
   const phase = useRef(Math.random()), look = useRef(Math.random() * 10), blink = useRef(1.5 + Math.random() * 4);
   // A rebuilt person (new outfit or appearance) has a fresh mixer: forget the old actions so a pose starts at once.
@@ -95,7 +98,7 @@ export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weap
       if (to === 0 && p.weight < 0.004) { p.action.stop(); live.delete(name); continue; }
       p.action.setEffectiveWeight(p.weight); if (GAITS[name]) p.action.time = phase.current * GAITS[name].time; // all gaits share one stride clock
     }
-    mixer.update(step);
+    mixer.update(step); if (hold) sitter.apply(hold);
     if (built.head && (anim === "idle" || anim === "talk" || anim === "sit")) { look.current += step; built.head.rotation.y += Math.sin(look.current * 0.45) * 0.22; built.head.rotation.x += Math.sin(look.current * 0.31) * 0.05; }
     blink.current -= step; if (blink.current < 0) blink.current = 2.2 + Math.random() * 4; built.eyes.visible = blink.current > 0.1;
   });
@@ -126,8 +129,8 @@ const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0, rx = 0) => at
 const frames = () => shape("frames", () => { const ring = (x: number) => { const g = new THREE.TorusGeometry(0.0225, 0.0016, 6, 22); g.scale(1, 0.84, 1); return g.translate(x, 0, 0); }; return mergeGeometries([ring(-0.0325), ring(0.0325), box(0.016, 0.0024, 0.0024, 0, 0.004, 0.001), box(0.0022, 0.0032, 0.095, -0.0585, 0.004, -0.046), box(0.0022, 0.0032, 0.095, 0.0585, 0.004, -0.046)])!; });
 const lenses = () => shape("lenses", () => { const lens = (x: number) => { const g = new THREE.CircleGeometry(0.0222, 22); g.scale(1, 0.84, 1); return g.translate(x, 0, 0.0004); }; return mergeGeometries([lens(-0.0325), lens(0.0325)])!; });
 
-export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: Outfit, kit?: PersonKit) {
-  const f = app.body === "f", detail = protagonist ? 1 : CROWD_DETAIL, root = cloneSkinned(humanBody(f, detail).scene) as THREE.Group;
+export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: Outfit, kit?: PersonKit, detail = protagonist ? 1 : CROWD_DETAIL) {
+  const f = app.body === "f", root = cloneSkinned(humanBody(f, detail).scene) as THREE.Group;
   const body = root.getObjectByName("Body") as THREE.SkinnedMesh, eyes = root.getObjectByName("Eyes") as THREE.SkinnedMesh, brows = root.getObjectByName("Eyebrows") as THREE.SkinnedMesh, figure = body.parent!, skeleton = body.skeleton;
   body.material = tinted("skin" + app.skin, body.material as THREE.Material, c => c.setScalar(SKIN_SCALE[app.skin] ?? 1)); body.castShadow = true; body.receiveShadow = true;
   for (const m of [eyes, brows]) m.bind(skeleton, body.bindMatrix); // one skeleton to update, not three
