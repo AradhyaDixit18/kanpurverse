@@ -25,6 +25,7 @@ M_PER_DEG_LON = 111_320.0 * math.cos(math.radians(CENTER[0]))
 def proj(lat, lon):
     return (round((lon - CENTER[1]) * M_PER_DEG_LON, 2), round(-(lat - CENTER[0]) * M_PER_DEG_LAT, 2))  # x east, z south
 
+B = "(%s,%s,%s,%s)" % BBOX
 QUERY = f"""[out:json][timeout:180];
 (
   way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian)$"]({BBOX[0]},{BBOX[1]},{BBOX[2]},{BBOX[3]});
@@ -41,6 +42,14 @@ QUERY = f"""[out:json][timeout:180];
   node["amenity"~"^(place_of_worship|hospital|college|university|school|marketplace|cinema|bus_station|fuel|police|restaurant|cafe)$"]["name"]({BBOX[0]},{BBOX[1]},{BBOX[2]},{BBOX[3]});
   way["amenity"~"^(place_of_worship|hospital|college|university|school|marketplace|cinema|bus_station|police)$"]["name"]({BBOX[0]},{BBOX[1]},{BBOX[2]},{BBOX[3]});
   node["shop"]["name"]({BBOX[0]},{BBOX[1]},{BBOX[2]},{BBOX[3]});
+  way["railway"~"^(subway|light_rail)$"]{B};
+  node["highway"="traffic_signals"]{B};
+  node["natural"="tree"]{B};
+  node["man_made"="water_tower"]{B};
+  way["barrier"~"^(wall|fence)$"]{B};
+  way["landuse"="reservoir"]{B};
+  relation["landuse"="reservoir"]{B};
+  nwr["name"~"Moti ?[Jj]heel"]{B};
   node["place"~"^(suburb|neighbourhood|quarter)$"]({BBOX[0]},{BBOX[1]},{BBOX[2]},{BBOX[3]});
   way["tourism"~"^(attraction|zoo)$"]["name"]({BBOX[0]},{BBOX[1]},{BBOX[2]},{BBOX[3]});
   node["tourism"~"^(attraction|zoo)$"]["name"]({BBOX[0]},{BBOX[1]},{BBOX[2]},{BBOX[3]});
@@ -98,6 +107,8 @@ def main():
     nodes = {e["id"]: e for e in els if e["type"] == "node"}
     roads, rails, platforms, buildings, water, parks, pois, places, crossings, stations = [], [], [], [], [], [], [], [], [], []
     fuel = []
+    metro, signals, trees, walls, towers = [], [], [], [], []
+    jheel = [{"type": e["type"], "id": e["id"], "tags": e["tags"]} for e in els if "heel" in str(e.get("tags", {}).get("name", ""))]
     for e in els:
         tags = e.get("tags", {}); geom = e.get("geometry")
         if e["type"] == "way" and geom:
@@ -108,12 +119,14 @@ def main():
                 except ValueError: lanes = 2
                 roads.append({"id": e["id"], "name": tags.get("name"), "nameHi": tags.get("name:hi"), "cls": hw, "w": w, "lanes": lanes, "oneway": tags.get("oneway") == "yes", "bridge": tags.get("bridge") == "yes", "pts": pts})
             elif tags.get("railway") == "rail": rails.append({"id": e["id"], "name": tags.get("name"), "pts": pts, "tracks": int(tags.get("tracks", "1") or 1)})
+            elif tags.get("railway") in ("subway", "light_rail"): metro.append({"id": e["id"], "name": tags.get("name"), "pts": pts, "bridge": tags.get("bridge") in ("yes", "viaduct"), "tunnel": tags.get("tunnel") == "yes"})
+            elif tags.get("barrier") in ("wall", "fence") and "building" not in tags: walls.append({"id": e["id"], "kind": tags["barrier"], "pts": pts})
             elif tags.get("railway") == "platform": platforms.append({"id": e["id"], "pts": pts})
             elif "building" in tags:
                 try: levels = int(float(tags.get("building:levels", "0")))
                 except ValueError: levels = 0
                 buildings.append({"id": e["id"], "name": tags.get("name"), "kind": tags.get("building"), "levels": levels, "pts": pts})
-            elif tags.get("natural") == "water" or tags.get("waterway") == "river": water.append({"id": e["id"], "name": tags.get("name"), "pts": pts, "river": tags.get("waterway") == "river"})
+            elif tags.get("natural") == "water" or tags.get("landuse") == "reservoir" or tags.get("waterway") == "river": water.append({"id": e["id"], "name": tags.get("name"), "pts": pts, "river": tags.get("waterway") == "river"})
             elif tags.get("leisure") in ("park", "garden", "stadium", "pitch") or tags.get("landuse") in ("grass", "recreation_ground"): parks.append({"id": e["id"], "name": tags.get("name"), "kind": tags.get("leisure") or tags.get("landuse"), "pts": pts})
             if tags.get("amenity") in ("fuel", "charging_station"):
                 fuel.append(fuel_record(e, tags, [round(sum(q[0] for q in pts) / len(pts), 1), round(sum(q[1] for q in pts) / len(pts), 1)]))
@@ -122,21 +135,24 @@ def main():
                 pois.append({"id": e["id"], "name": tags["name"], "nameHi": tags.get("name:hi"), "kind": tags.get("amenity") or tags.get("tourism"), "p": [round(cx, 1), round(cz, 1)]})
         elif e["type"] == "node" and "lat" in e:
             p = proj(e["lat"], e["lon"])
+            if tags.get("highway") == "traffic_signals": signals.append(p)
+            if tags.get("natural") == "tree": trees.append(p)
+            if tags.get("man_made") == "water_tower": towers.append(p)
             if tags.get("amenity") in ("fuel", "charging_station"): fuel.append(fuel_record(e, tags, p))
             if tags.get("railway") in ("station", "halt"): stations.append({"id": e["id"], "name": tags.get("name"), "nameHi": tags.get("name:hi"), "p": p})
             elif tags.get("railway") in ("level_crossing", "crossing"): crossings.append({"id": e["id"], "p": p, "kind": tags["railway"]})
             elif tags.get("place"): places.append({"id": e["id"], "name": tags.get("name"), "nameHi": tags.get("name:hi"), "kind": tags["place"], "p": p})
             elif tags.get("name") and (tags.get("amenity") or tags.get("shop") or tags.get("tourism")): pois.append({"id": e["id"], "name": tags["name"], "nameHi": tags.get("name:hi"), "kind": tags.get("amenity") or tags.get("shop") or tags.get("tourism"), "p": p})
-        elif e["type"] == "relation" and tags.get("natural") == "water":
+        elif e["type"] == "relation" and (tags.get("natural") == "water" or tags.get("landuse") == "reservoir"):
             for m in e.get("members", []):
                 if m.get("role") == "outer" and m.get("geometry"):
                     pts = clip_rect(simplify([proj(g["lat"], g["lon"]) for g in m["geometry"]]))
                     if len(pts) >= 4: water.append({"id": e["id"], "name": tags.get("name"), "pts": pts, "river": False})
     out = {"source": "OpenStreetMap contributors, ODbL 1.0", "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "bbox": BBOX, "center": CENTER, "axes": "+x east, +z south, metres",
-           "roads": roads, "rails": rails, "platforms": platforms, "buildings": buildings, "water": water, "parks": parks, "pois": pois, "places": places, "crossings": crossings, "stations": stations, "fuel": fuel}
+           "roads": roads, "rails": rails, "platforms": platforms, "buildings": buildings, "water": water, "parks": parks, "pois": pois, "places": places, "crossings": crossings, "stations": stations, "fuel": fuel, "metro": metro, "signals": signals, "trees": trees, "walls": walls, "towers": towers}
     OUT.parent.mkdir(parents=True, exist_ok=True); OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     named = {r["name"] for r in roads if r.get("name")}
-    prov = {"fetchedAt": out["fetchedAt"], "bbox": BBOX, "counts": {k: len(out[k]) for k in ("roads", "rails", "platforms", "buildings", "water", "parks", "pois", "places", "crossings", "stations")} | {"fuel": len(fuel)},
+    prov = {"fetchedAt": out["fetchedAt"], "bbox": BBOX, "counts": {k: len(out[k]) for k in ("roads", "rails", "platforms", "buildings", "water", "parks", "pois", "places", "crossings", "stations")} | {"fuel": len(fuel), "metro": len(metro), "signals": len(signals), "trees": len(trees), "walls": len(walls), "towers": len(towers)}, "motiJheel": jheel,
             "namedRoads": sorted(named), "stations": [s["name"] for s in stations], "places": [p["name"] for p in places if p.get("name")], "landmarks": [p["name"] for p in pois][:400]}
     AUDIT.write_text(json.dumps(prov, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"wrote {OUT} ({OUT.stat().st_size // 1024} kB)"); print(json.dumps(prov["counts"])); print("named roads:", len(named)); print("stations:", prov["stations"])
