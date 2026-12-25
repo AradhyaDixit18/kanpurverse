@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { roadsNear, getRoads, segPoint, roadsVersion, onRoadsChange } from "./roads";
-import { poleSpotClear } from "./propPlacement";
+import { polesAlong } from "./propPlacement";
 import { playerPos } from "./refs";
 import { useStore } from "../state/store";
 import { renderWorldTime } from "./syncedClock";
@@ -37,11 +37,8 @@ export function NightLights() {
   useFrame(() => { if (Math.hypot(playerPos.x - center[0], playerPos.z - center[1]) > 140) setCenter([playerPos.x, playerPos.z]); });
   const lamps = useMemo(() => {
     const pool = roadsNear(center[0], center[1], 260).filter(s => s.len > 18 && s.cls !== "service"); const segs = pool.length ? pool : getRoads();
-    const out: { p: [number, number]; road: [number, number]; rot: number }[] = [];
-    // Same spacing as the electric poles in Props.tsx so every lamp hangs from a real pole.
-    // The same veto too (propPlacement.poleSpotClear): a pole refused at a junction must not leave its lamp behind.
-    for (const r of segs) for (let d = 14; d < r.len; d += 36) { const p = segPoint(r, d, r.w / 2 + 2.9); if (poleSpotClear(p[0], p[1], roadsNear(p[0], p[1], 40))) out.push({ p, road: segPoint(r, d, r.w / 2 - 1.2), rot: Math.atan2(r.dx, r.dz) }); }
-    return out.slice(0, 140); // eslint-disable-next-line react-hooks/exhaustive-deps
+    // the lamps hang from the very poles Props.tsx draws
+    return polesAlong(segs).map(q => ({ p: q.p, road: segPoint(q.road, q.d, q.road.w / 2 - 1.2), rot: q.rot })); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [center, ver]);
 
   const mats = useMemo(() => ({
@@ -68,7 +65,7 @@ export function NightLights() {
     const k = nightFactor(); setCityNight(k); mats.head.emissiveIntensity = 0.2 + k * 4.5; mats.pool.opacity = k * (effects === "low" ? 0.35 : 0.55);
     if (pools.current) pools.current.visible = k > 0.02;
   });
-  const cap = 140;
+  const cap = 150;
   return <>
     <instancedMesh ref={arm} args={[geos.arm, mats.arm, cap]} castShadow frustumCulled={false} />
     <instancedMesh ref={head} args={[geos.head, mats.head, cap]} frustumCulled={false} />
