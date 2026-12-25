@@ -5,15 +5,21 @@
  */
 import * as THREE from "three";
 import { seatRoot, vehicleSeats, VEHICLE_SPECS, type Appearance, type SeatPlace, type VehicleKind } from "@kanpurverse/shared";
-import { buildCharacter } from "./HumanAvatar";
+import { buildCharacter, CROWD_DETAIL } from "./HumanAvatar";
 import { humanClips } from "./proceduralHuman";
 import { kitFor } from "./peopleKit";
 import { Mesher } from "./mesher";
 import { bakePerson, Sitter } from "./seating";
 
 export interface Rider { near: THREE.BufferGeometry; far: THREE.BufferGeometry; p: [number, number, number]; turn: number }
-const NEAR = 0.66, FAR = 0.34, HELMETS = [0x15161a, 0xe9e6df, 0x8c1a1a, 0x20407a, 0x3a3d42, 0xc9a227];
-const helmet = (color: number) => { const k = new Mesher(); k.paint(color, 0.22, 0.1); k.ball(0, 1.728, -0.012, 0.128, 0.137, 0.148, 22); k.paint(0x0c0d10, 0.06, 0.2); k.at([0, 1.7, 0.03], () => k.ball(0, 0, 0, 0.113, 0.062, 0.114, 18)); k.paint(0x15161a, 0.7); k.ring(0, 1.622, -0.004, 0.094, 0.016, "y", 22); return k.geometry(); };
+/** Mesh detail far from the player; up close riders share the crowd's clothes. */
+export const RIDER_FAR = 0.34;
+const HELMETS = [0x15161a, 0xe9e6df, 0x8c1a1a, 0x20407a, 0x3a3d42, 0xc9a227];
+/** A full-face helmet around a standing head: shell, wrapped visor, chin bar and rim. */
+const helmet = (color: number) => {
+  const k = new Mesher(), patch = (a0: number, a1: number, b0: number, b1: number, lift: number) => k.skin(Array.from({ length: 7 }, (_, r) => Array.from({ length: 15 }, (_, c): [number, number, number] => { const a = a0 + ((a1 - a0) * c) / 14, b = b0 + ((b1 - b0) * r) / 6, n = Math.cos(b); return [Math.sin(a) * n * (0.128 + lift), 1.728 + Math.sin(b) * (0.137 + lift), -0.012 + Math.cos(a) * n * (0.148 + lift)]; })), false, true);
+  k.paint(color, 0.2, 0.05); k.ball(0, 1.728, -0.012, 0.128, 0.137, 0.148, 24); k.paint(0x0b0c0f, 0.05, 0.3); patch(-1.15, 1.15, -0.36, 0.3, 0.003); k.paint(0x22242a, 0.5); patch(-1.22, 1.22, 0.3, 0.37, 0.004); patch(-1.22, 1.22, -0.43, -0.36, 0.004); k.paint(color === 0x15161a ? 0xb3121a : 0x15161a, 0.35); patch(-0.12, 0.12, 0.5, 2.4, 0.0015); k.paint(0x15161a, 0.7); k.ring(0, 1.618, -0.008, 0.098, 0.015, "y", 24); return k.geometry();
+};
 /** Which people a vehicle carries. Deterministic, so the same vehicle always has the same people. */
 export function crew(kind: VehicleKind, seed: number): { place: SeatPlace; seed: number; female: boolean; role: "auto" | "pedestrian"; helmet: boolean }[] {
   const r = (n: number) => { const s = Math.sin(seed * 78.233 + n * 37.719) * 43758.5453; return s - Math.floor(s); }, seats = vehicleSeats(kind), cls = VEHICLE_SPECS[kind].cls, two = cls === "two", hired = kind === "auto" || kind === "erickshaw" || kind === "cyclerickshaw" || kind === "taxi"; if (cls === "heavy") return [];
@@ -28,7 +34,7 @@ export function rider(kind: VehicleKind, who: ReturnType<typeof crew>[number]): 
     const s = who.seed, f = who.female, app: Appearance = { body: f ? "f" : "m", skin: 1 + (s % 4), hair: f ? [2, 3, 4][s % 3] : [0, 1, 5, 1][s % 4], hairColor: 0, top: 0, bottom: 0, shoes: 0, accessory: 0 }, kit = { ...kitFor(s * 13 + (f ? 7 : 3) + kind.length, who.role, f), bag: "none" as const, height: 1, build: 1 }; if (f && who.place.turn !== Math.PI / 2 && kit.legs === "saree" && VEHICLE_SPECS[kind].cls === "two") { kit.legs = "leggings"; kit.cut = "kurti"; }
     const clip = humanClips().find(c => c.name === (steer ? (VEHICLE_SPECS[kind].cls === "two" ? "Riding_Loop" : "Driving_Loop") : "Sitting_Idle_Loop"))!, hat = who.helmet ? helmet(HELMETS[s % HELMETS.length]) : null;
     const make = (detail: number) => { const body = buildCharacter(app, false, undefined, kit, detail), mixer = new THREE.AnimationMixer(body.root); mixer.clipAction(clip).play(); mixer.update(0.4 + s * 0.3); body.root.scale.setScalar(size); if (hat) { const head = body.root.getObjectByName("Head")!, skin = body.root.getObjectByName("Body") as THREE.SkinnedMesh, i = skin.skeleton.bones.indexOf(head as THREE.Bone), shell = new THREE.Mesh(hat, HAT); shell.applyMatrix4(skin.skeleton.boneInverses[i]); head.add(shell); } new Sitter(body.root).apply(hold); const g = bakePerson(body.root, m => detail < 0.5 && /Eyes|Eyebrows/.test(m.name)); mixer.stopAllAction(); return g; };
-    hit = { near: make(NEAR), far: make(FAR), p, turn }; people.set(key, hit);
+    hit = { near: make(CROWD_DETAIL), far: make(RIDER_FAR), p, turn }; people.set(key, hit);
   }
   return { ...hit, p, turn };
 }
