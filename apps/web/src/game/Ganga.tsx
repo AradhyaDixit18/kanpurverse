@@ -42,7 +42,7 @@ export function clip(pts: P2[], L = HALF + 200): P2[] {
   return out;
 }
 /** The bank: polygon edges inside the playable square. */
-export function bankSegments(poly: P2[]) { const out: [P2, P2][] = [], inside = (p: P2) => Math.abs(p[0]) < EDGE && Math.abs(p[1]) < EDGE; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; if (inside(a) && inside(b)) out.push([a, b]); } return out; }
+export function bankSegments(poly: P2[]) { const out: [P2, P2][] = [], inside = (p: P2) => Math.abs(p[0]) < EDGE && Math.abs(p[1]) < EDGE; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; if (inside(a) && inside(b) && Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.05) out.push([a, b]); } return out; }
 const landward = (a: P2, b: P2, poly: P2[]): P2 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; if (inPoly([(a[0] + b[0]) / 2 + nx * 2, (a[1] + b[1]) / 2 + nz * 2], poly)) { nx = -nx; nz = -nz; } return [nx, nz]; };
 /** Wet sand along the bank, on the land side only. */
 export function shoreStrip(bank: [P2, P2][], poly: P2[], width = 7, y = 0.1): number[] {
