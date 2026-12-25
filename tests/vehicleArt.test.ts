@@ -25,7 +25,7 @@ describe("vehicle detail", () => {
       expect(vol, k).toBeGreaterThan(4); expect([...edges.values()].filter(n => n !== 0).length, k).toBe(0); const f = carField(k), s = VEHICLE_SPECS[k]; for (const w of wheelLayout(k)) for (let q = 0; q < 12; q++) { const a = (q / 12) * Math.PI * 2; expect(f(Math.abs(w.x) + w.width / 2, s.wheelR + Math.sin(a) * s.wheelR, w.z + Math.cos(a) * s.wheelR), k).toBeGreaterThan(0); }
     }
   });
-  it("car occupants sit above the cabin floor, so no feet show under the sill", () => {
-    for (const k of kinds) { const s = VEHICLE_SPECS[k]; if (s.cls !== "car") continue; for (const seat of ["driver", "passenger"] as const) { const p = vehicleSeatPose(k, seat); expect(p.p[1] + s.size[1] / 2).toBeGreaterThanOrEqual(0.22); expect(p.p[1] + s.size[1] / 2 + 1.12 * p.scale).toBeLessThan(s.size[1] - 0.04); } }
+  it("people in cars keep their feet on the floor and their heads under the roof", () => {
+    for (const k of kinds) { const s = VEHICLE_SPECS[k], d = DESIGNS[k]; if (!d) continue; for (const seat of ["driver", "passenger"] as const) { const p = vehicleSeatPose(k, seat), base = p.p[1] + s.size[1] / 2; expect(base + p.hold.feet[0][1] * p.scale - 0.08, k).toBeGreaterThan(d.gc + 0.08); expect(p.eye[1] + s.size[1] / 2 + 0.13, k).toBeLessThan(d.peak[1] - 0.08); } }
   });
 });
