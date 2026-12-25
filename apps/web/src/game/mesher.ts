@@ -47,6 +47,12 @@ export class Mesher {
   ring(x: number, y: number, z: number, R: number, r: number, axis: "x" | "y" | "z" = "y", seg = 28, arc = Math.PI * 2) { const g = new THREE.TorusGeometry(R, r, 8, seg, arc); if (axis === "x") g.rotateY(Math.PI / 2); else if (axis === "y") g.rotateX(Math.PI / 2); g.translate(x, y, z); return this.add(g); }
   /** Flat outline in the x-y plane pushed `depth` along +z, with optional holes. */
   slab(outline: [number, number][], depth: number, holes: [number, number][][] = [], z = 0, curve = 8) { const s = new THREE.Shape(outline.map(p => new THREE.Vector2(...p))); for (const h of holes) s.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(...p)))); const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: curve }); g.translate(0, 0, z); return this.add(g); }
+  /** Smooth sheet through rows of points; `wrap` joins the last column to the first. The front is where row x column points. */
+  skin(rows: V3[][], wrap = false, flip = false) {
+    const R = rows.length, C = rows[0].length, pos: number[] = [], nor: number[] = [], idx: number[] = [], at = (r: number, c: number) => rows[Math.max(0, Math.min(R - 1, r))][wrap ? (c + C) % C : Math.max(0, Math.min(C - 1, c))], n = wrap ? C + 1 : C;
+    for (let r = 0; r < R; r++) for (let c = 0; c < n; c++) { const p = at(r, c), u0 = at(r - 1, c), u1 = at(r + 1, c), v0 = at(r, c - 1), v1 = at(r, c + 1), a = [u1[0] - u0[0], u1[1] - u0[1], u1[2] - u0[2]], b = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]], x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0], l = (Math.hypot(x, y, z) || 1) * (flip ? -1 : 1); pos.push(...p); nor.push(x / l, y / l, z / l); }
+    for (let r = 0; r + 1 < R; r++) for (let c = 0; c + 1 < n; c++) { const k = r * n + c; if (flip) idx.push(k, k + 1, k + n, k + 1, k + n + 1, k + n); else idx.push(k, k + n, k + 1, k + 1, k + n, k + n + 1); } return this.mesh(pos, nor, idx);
+  }
   geometry() {
     const g = new THREE.BufferGeometry(), at = (n: string, a: number[], k: number) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); at("position", this.pos, 3); at("normal", this.nor, 3); at("color", this.col, 3); at("aPbr", this.pbr, 3); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.idx), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
   }
