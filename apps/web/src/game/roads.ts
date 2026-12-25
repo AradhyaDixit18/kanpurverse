@@ -78,7 +78,7 @@ export function loadGeo(keepOutlines = false): Promise<GeoData | null> {
   if (geo && (!keepOutlines || geo.outlines)) return Promise.resolve(geo); if (loading && !keepOutlines) return loading;
   // Plain caching: the browser asks the server whether its copy is current, so an updated map is never missed.
   const get = (file: string) => fetch("/geo/" + file).then(r => (r.ok ? r.json() : null)).catch(() => null);
-  return (loading = Promise.all([get("kanpur.json"), get("buildings.json")]).then(([g, b]: [GeoData | null, { b: number[][] } | null]) => { if (!g?.roads?.length) return null; if (b?.b) g.outlines = unpackOutlines(b); setGeo(g); if (!keepOutlines) g.outlines = undefined; return g; }));
+  return (loading = Promise.all([get("kanpur.json"), get("buildings.json")]).then(([g, b]: [GeoData | null, { b: number[][] } | null]) => { if (!g?.roads?.length) { loading = null; return null; } if (b?.b) g.outlines = unpackOutlines(b); setGeo(g); if (!keepOutlines) g.outlines = undefined; return g; }));
 }
 
 /**

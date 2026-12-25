@@ -42,7 +42,7 @@ function gravel() {
 const CAST = new Set<Slot>(["walls", "kerbs", "platforms"]);
 function materialOf(slot: Slot): THREE.Material { const K = fabric(); return slot === "walls" ? wallMaterial() : slot === "openings" ? openingMaterial() : slot === "roofs" ? K.roofMat : slot === "signs" ? K.signMat : slot === "marks" ? K.markMat : slot === "ballast" ? K.bedMat : slot === "steel" ? K.steelMat : K.kerbMat; }
 
-export interface TilePlan { /** Tiles out from the player's own that are kept standing, and that get full detail. */ reach: number; close: number; /** Metres to which sills, railings and tanks are drawn. */ near: number; /** Ground mask in pixels. */ mask: number; shadows: boolean; /** Kerbstones throw shadows too. */ small: boolean; /** Pieces put up per frame. */ pace: number }
+export interface TilePlan { /** Tiles out from the player's own that are kept standing, and that get full detail. */ reach: number; close: number; /** Metres to which sills, railings and tanks are drawn. */ near: number; /** Ground mask in pixels. */ mask: number; shadows: boolean; /** Kerbstones throw shadows too. */ small: boolean; /** Pieces put up per frame. */ pace: number; /** Leaves out tiles nobody will see: behind the menu's camera. */ skip?: (tx: number, tz: number) => boolean }
 interface Standing { key: string; x0: number; z0: number; group: THREE.Group; own: { dispose: () => void }[]; detail: THREE.Group | null; squares: { x: number; z: number; group: THREE.Group }[]; hull: TileData["hull"]; trees: Float32Array; posts: Float32Array; mask: THREE.Texture }
 /** Ground masks of the standing tiles, for the grass. */
 export const groundMasks = new Map<string, { map: THREE.Texture; x0: number; z0: number }>();
@@ -73,7 +73,7 @@ export class TileYard {
     for (const t of this.tiles.values()) for (const q of t.squares) { const d = Math.hypot(q.x - x, q.z - z) - 40, near = this.plan.near; if (q.group.visible ? d > near + 8 : d < near) q.group.visible = !q.group.visible; }
   }
   private choose(tx: number, tz: number) {
-    const { reach, close } = this.plan, keep = new Set<string>(); this.wants = []; for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) { const k = tx + a + "," + (tz + b); keep.add(k); this.wants.push({ k, close: Math.abs(a) <= close && Math.abs(b) <= close, d: a * a + b * b }); } this.wants.sort((p, q) => p.d - q.d);
+    const { reach, close } = this.plan, keep = new Set<string>(); this.wants = []; for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) { if (this.plan.skip?.(tx + a, tz + b)) continue; const k = tx + a + "," + (tz + b); keep.add(k); this.wants.push({ k, close: Math.abs(a) <= close && Math.abs(b) <= close, d: a * a + b * b }); } this.wants.sort((p, q) => p.d - q.d);
     for (const k of [...this.tiles.keys()]) { const [a, b] = k.split(",").map(Number); if (Math.max(Math.abs(a - tx), Math.abs(b - tz)) > reach + (reach > 1 ? 0 : 0)) this.drop(k); }
     for (const w of this.wants) { const d = this.tiles.get(w.k)?.detail; if (d) d.visible = w.close; } this.jobs = this.jobs.filter(j => keep.has(j.key));
   }

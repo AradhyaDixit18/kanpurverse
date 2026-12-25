@@ -6,6 +6,7 @@ import { howToStart } from "../../src/state/restart";
 import { readSoloSave } from "../../src/state/soloSave";
 import { net } from "../../src/net/client";
 import { guessQuality, readDevice } from "../../src/game/deviceTier";
+import { Title } from "../../src/ui/Brand";
 import { EngineBoundary } from "../../src/ui/EngineBoundary";
 import { MainMenu, LoadingScreen, ErrorScreen } from "../../src/ui/Menu";
 import { loadGameEngine, preloadGameEngine } from "../../src/game/engineLoader";
@@ -24,8 +25,8 @@ export default function PlayClient() {
   // time stands still until the curtain goes up; the HUD then sets the clock going
   useEffect(() => { if (screen === "play" && !ready) useStore.getState().set({ paused: true }); }, [screen, ready]);
   // Language-neutral splash before mount: the real LoadingScreen reads the persisted language, which the server cannot know (hydration #418).
-  if (!mounted) return <div className="screen center" suppressHydrationWarning><div className="logo">KANPUR<span>VERSE</span></div><div className="muted">…</div></div>;
-  if (!webgl) return <div className="screen center"><div className="logo">KANPUR<span>VERSE</span></div><h2>WebGL is not available</h2><p className="muted">Enable hardware acceleration in your browser, or try Brave/Chrome/Safari on a newer device.</p></div>;
+  if (!mounted) return <div className="screen center dusk" suppressHydrationWarning><Title /></div>;
+  if (!webgl) return <div className="screen center dusk"><Title /><h2>WebGL is not available</h2><p className="muted">Enable hardware acceleration in your browser, or try Brave/Chrome/Safari on a newer device.</p></div>;
   if (screen === "menu" || screen === "character") return <MainMenu />;
   if (screen === "loading") return <LoadingScreen />;
   if (screen === "error") return <ErrorScreen />;

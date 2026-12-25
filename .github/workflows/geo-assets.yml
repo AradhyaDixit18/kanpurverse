@@ -1,12 +1,7 @@
 name: Fetch Kanpur map data
-# Manual. Open map data only (no pictures, models or textures): roads, rails and places from OpenStreetMap, building outlines from
-# Microsoft Global ML Building Footprints. Both ODbL. Commits the result to the branch it is run on.
+# Manual. Runs the geospatial pipeline (OpenStreetMap via Overpass, ODbL) and commits the prepared map.
 on:
   workflow_dispatch:
-    inputs:
-      what:
-        description: "all | buildings (keep the OpenStreetMap extract as it is)"
-        default: "all"
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -15,15 +10,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install shapely==2.1.2
-      - name: OpenStreetMap extract
-        if: ${{ inputs.what != 'buildings' }}
+      - name: OSM geospatial pipeline
         run: python3 scripts/geo/fetch_kanpur_osm.py
-      - name: Building outlines and street widths
-        run: python3 scripts/geo/fetch_buildings.py
       - name: Commit
         run: |
           git config user.name "kanpurverse-bot"; git config user.email "actions@users.noreply.github.com"
-          git add apps/web/public/geo docs/geo_provenance.json docs/buildings_provenance.json
-          git diff --cached --quiet || git commit -m "data: Kanpur roads, rails, places and building outlines (ODbL)"
-          git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"
+          git add apps/web/public/geo docs
+          git diff --cached --quiet || git commit -m "data: Kanpur OSM extract (ODbL)"
+          git pull --rebase origin main && git push

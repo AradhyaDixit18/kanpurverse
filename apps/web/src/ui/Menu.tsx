@@ -9,9 +9,9 @@ import { unlockAudio, sfx } from "../audio/sfx";
 import { SettingsPanel } from "./Settings";
 import { ControlsGuide } from "./Controls";
 import dynamic from "next/dynamic";
-const CharacterCreator = dynamic(() => import("./Character").then(m => m.CharacterCreator), { ssr: false, loading: () => <div className="screen center"><Skyline /><Logo size={56} /><div className="spinner" /><p className="muted">Loading character studio…</p></div> });
+const CharacterPage = dynamic(() => import("./Character").then(m => m.CharacterPage), { ssr: false, loading: () => null });
 import { preloadGameEngine } from "../game/engineLoader";
-import { Logo, Skyline, StudioMark } from "./Brand";
+import { Title } from "./Brand";
 import { LoadingTrain } from "./LoadingTrain";
 import { CREDITS, STORY_CHAPTERS, VEHICLE_SPECS, VEHICLE_INFO, VEHICLE_PRICES, type VehicleKind } from "@kanpurverse/shared";
 import { loadGeo } from "../game/roads";
@@ -31,12 +31,10 @@ function LanguageGate() {
   return <div className="m3-side"><Title /><p className="m3-ask">अपनी भाषा चुनो · Choose your language<small>सेटिंग्स में कभी भी बदल सकते हो · You can change it any time in Settings</small></p>
     <nav className="m3-nav open">{tongues.map(([k, name, hint], i) => <button key={k} className={"m3-item" + (i === sel ? " sel" : "")} onPointerEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => pick(k)}><span>{name}</span><small>{hint}</small></button>)}</nav></div>;
 }
-const Title = () => <header><StudioMark /><h1 className="m3-title" aria-label="Kanpur Chronicles"><b>कानपुर</b><i>CHRONICLES</i></h1></header>;
 
 /** The city stays standing behind the menu while one page of it gives way to another. */
 export function MainMenu() {
   const chosen = useStore(s => s.settings.langChosen), named = useStore(s => !!s.name), [view, setView] = useState<View>(named ? "main" : "character");
-  if (chosen && view === "character") return <CharacterCreator onDone={() => setView("main")} />;
   return <div className="screen m3"><MenuScene /><div className="m3-veil" />{chosen ? <MenuPages view={view} setView={setView} /> : <LanguageGate />}
     <footer className="m3-foot"><Link href="/">{chosen ? "Kanpur Chronicles" : ""}</Link><span>Maps © OpenStreetMap contributors · building outlines © Microsoft · ODbL</span></footer></div>;
 }
@@ -61,10 +59,11 @@ function MenuPages({ view, setView }: { view: View; setView: (v: View) => void }
   ];
   const go = (k: Entry["k"]) => { sfx.ui(); if (k === "play") play(); else if (k === "new") { preloadGameEngine(); withStill(() => net.newGame()); } else setView(k); };
   useEffect(() => { // arrow keys walk the list, Escape comes back to it
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && view !== "main" && view !== "character") { sfx.back(); setView("main"); return; } if (view !== "main" || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return; e.preventDefault(); const b = nav.current?.querySelectorAll("button"); if (!b?.length) return; const n = (sel + (e.key === "ArrowDown" ? 1 : b.length - 1)) % b.length; setSel(n); b[n].focus(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && view !== "main") { sfx.back(); setView("main"); return; } if (view !== "main" || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return; e.preventDefault(); const b = nav.current?.querySelectorAll("button"); if (!b?.length) return; const n = (sel + (e.key === "ArrowDown" ? 1 : b.length - 1)) % b.length; setSel(n); b[n].focus(); };
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
   }, [view, sel, setView]);
   const back = <button className="btn" onClick={() => { sfx.back(); setView("main"); }}>{t("Back", "वापस")}</button>;
+  if (view === "character") return <CharacterPage onDone={() => setView("main")} />;
   return <>
     <div className="m3-side"><Title />
       {view === "main" && <nav className="m3-nav" ref={nav}>{list.map((e, i) => <button key={e.k} className={"m3-item" + (i === sel ? " sel" : "")} onPointerEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => go(e.k)}><span>{e.label}</span><small>{e.hint}</small></button>)}</nav>}
@@ -95,6 +94,6 @@ export function LoadingScreen() {
     <LoadingTrain pct={Math.min(100, Math.max(3, Math.round(progress ?? 3)))} en={en} /></div>;
 }
 export function ErrorScreen() { const s = useStore(); const en = s.settings.lang === "english";
-  return <div className="screen center"><Skyline /><Logo size={56} /><h2>{en ? "Couldn't start the game" : "गेम शुरू नहीं हो पाया"}</h2><p>{s.errorText}</p>
+  return <div className="screen center dusk"><Title /><h2>{en ? "Couldn't start the game" : "गेम शुरू नहीं हो पाया"}</h2><p>{s.errorText}</p>
     <div className="row"><button className="btn btn-accent" onClick={() => { preloadGameEngine(); s.set({ screen: "loading", errorText: undefined, loadStage: "connecting" }); net.connect(net.room); }}>{en ? "Retry" : "फिर कोशिश"}</button><button className="btn" onClick={() => { net.disconnect(); s.set({ screen: "menu" }); }}>{en ? "Back to menu" : "मेन्यू"}</button></div></div>; }
 function Tips() { const en = useStore(s => s.settings.lang === "english"); const tips = useMemo(() => en ? ["Press E near anyone to talk.", "Your progress saves automatically on this device.", "Sunset Point is prettiest around 18:00 in-game.", "Space is the handbrake when driving.", "Press I for your inventory, M for the map."] : ["किसी के पास E दबाओ, बात होगी।", "आपकी प्रगति इसी डिवाइस पर अपने आप सेव होती है।", "सनसेट पॉइंट शाम 6 बजे सबसे सुंदर।", "गाड़ी में Space हैंडब्रेक है।", "I से इन्वेंटरी, M से नक्शा।"], [en]); const [i, setI] = useState(0); useEffect(() => { const t = setInterval(() => setI(x => x + 1), 3500); return () => clearInterval(t); }, []); return <p className="tip">{tips[i % tips.length]}</p>; }

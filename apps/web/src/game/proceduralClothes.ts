@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { BONE, armT, armU, ball, bodyField, ease, frontZ, loft, polygonise, rod, smin, strip, toGeometry, weigh, type Paint, type Patch, type Sdf, type Section, type V3, type Weights } from "./proceduralHuman";
+import { BONE, armT, armU, ball, bodyField, ease, frontZ, loft, polygonise, rod, smax, smin, strip, toGeometry, weigh, type Paint, type Patch, type Sdf, type Section, type V3, type Weights } from "./proceduralHuman";
 import { tileFbm, tileNoise } from "./proceduralTextures";
 
 export type TopCut = "tee" | "shirt" | "fullshirt" | "tucked" | "kurta" | "kurti" | "jacket" | "blouse";
@@ -18,8 +18,11 @@ const BODICE_M: Section[] = [[0.82, 0, -0.008, 0.2, 0.153], [0.95, 0, -0.009, 0.
 const BODICE_F: Section[] = [[0.82, 0, -0.01, 0.204, 0.156], [0.95, 0, -0.012, 0.2, 0.151], [1.06, 0, -0.004, 0.163, 0.12], [1.14, 0, 0.002, 0.143, 0.108], [1.24, 0, 0.006, 0.152, 0.121], [1.3, 0, 0.007, 0.159, 0.13], [1.39, 0, -0.008, 0.148, 0.1], [1.445, 0, -0.018, 0.104, 0.076], [1.485, 0, -0.02, 0.07, 0.064], [1.55, 0, -0.016, 0.055, 0.057]];
 const SKIRT: Section[] = [[0.4, 0, -0.006, 0.252, 0.202], [0.56, 0, -0.006, 0.238, 0.187], [0.7, 0, -0.007, 0.222, 0.172]];
 const SLEEVE: Section[] = [[-0.065, 0, 0, 0.02, 0.02], [-0.03, 0, 0, 0.055, 0.057], [0.025, 0.002, 0, 0.068, 0.07], [0.12, 0, 0, 0.066, 0.067], [0.22, 0, 0, 0.063, 0.063], [0.32, 0, 0, 0.056, 0.056], [0.44, 0, 0, 0.046, 0.047], [0.52, 0, 0, 0.038, 0.041], [0.56, 0, 0, 0.036, 0.039]];
+/** Women's sleeves are cut closer to the shoulder. */
+const SLEEVE_F: Section[] = [[-0.065, 0, 0, 0.02, 0.02], [-0.03, 0, 0, 0.053, 0.056], [0.025, 0.001, 0, 0.0635, 0.067], [0.12, 0, 0, 0.0605, 0.063], [0.22, 0, 0, 0.057, 0.0585], [0.32, 0, 0, 0.0525, 0.0535], [0.44, 0, 0, 0.0445, 0.0455], [0.52, 0, 0, 0.038, 0.041], [0.56, 0, 0, 0.036, 0.039]];
 const HIPS: Section[] = [[0.79, 0, -0.004, 0.045, 0.05], [0.83, 0, -0.008, 0.115, 0.092], [0.885, 0, -0.013, 0.168, 0.122], [0.95, 0, -0.015, 0.183, 0.133], [1.01, 0, -0.009, 0.174, 0.123], [1.06, 0, -0.004, 0.162, 0.113]];
-const LEGS: Record<"fitted" | "salwar" | "palazzo", Section[]> = {
+const LEGS: Record<"jeans" | "fitted" | "salwar" | "palazzo", Section[]> = {
+  jeans: [[0.02, 0.088, -0.0135, 0.0595, 0.079], [0.075, 0.088, -0.0135, 0.0585, 0.0775], [0.12, 0.088, -0.0135, 0.0545, 0.0655], [0.3, 0.088, -0.015, 0.058, 0.067], [0.42, 0.089, -0.012, 0.064, 0.072], [0.51, 0.09, 0, 0.065, 0.071], [0.66, 0.092, 0.001, 0.078, 0.085], [0.8, 0.094, 0, 0.091, 0.099], [0.9, 0.094, -0.002, 0.092, 0.105], [0.98, 0.086, -0.002, 0.07, 0.086], [1.05, 0.07, 0, 0.02, 0.03]],
   fitted: [[0.02, 0.088, -0.01, 0.056, 0.064], [0.12, 0.088, -0.012, 0.053, 0.06], [0.3, 0.088, -0.015, 0.058, 0.067], [0.42, 0.089, -0.012, 0.064, 0.072], [0.51, 0.09, 0, 0.065, 0.071], [0.66, 0.092, 0.001, 0.078, 0.085], [0.8, 0.094, 0, 0.091, 0.099], [0.9, 0.094, -0.002, 0.092, 0.105], [0.98, 0.086, -0.002, 0.07, 0.086], [1.05, 0.07, 0, 0.02, 0.03]],
   salwar: [[0.055, 0.09, -0.01, 0.045, 0.052], [0.1, 0.094, -0.01, 0.07, 0.078], [0.3, 0.1, -0.01, 0.092, 0.102], [0.5, 0.101, -0.002, 0.095, 0.105], [0.7, 0.099, 0, 0.094, 0.106], [0.85, 0.096, 0, 0.093, 0.106], [0.95, 0.088, -0.002, 0.076, 0.092], [1.04, 0.07, 0, 0.02, 0.03]],
   palazzo: [[0.03, 0.118, 0, 0.112, 0.132], [0.3, 0.106, -0.004, 0.1, 0.115], [0.55, 0.099, 0, 0.094, 0.104], [0.75, 0.096, 0, 0.092, 0.103], [0.88, 0.094, -0.002, 0.092, 0.106], [0.97, 0.086, -0.002, 0.072, 0.09], [1.05, 0.07, 0, 0.02, 0.03]],
@@ -93,11 +96,11 @@ export const TOP_CUTS: Record<TopCut, TopSpec> = {
 };
 function bodice(f: boolean, loose: number, skirt: boolean, clear = CLEAR): Sdf {
   const skin = bodyField(f);
-  const rows = [...(skirt ? SKIRT : []), ...(f ? BODICE_F : BODICE_M)], slim = f ? 0.87 : 1;
+  const rows = [...(skirt ? SKIRT : []), ...(f ? BODICE_F : BODICE_M)], slim = f ? 0.87 : 1, arm = f ? SLEEVE_F : SLEEVE;
   return (x, y, z) => {
     const ax = Math.abs(x); let d = loft(rows, x, y, z) - loose;
     if (y > 1.22 && y < 1.64) d = smin(d, rod(ax, y, z, [0.035, 1.482, -0.022], [0.155, 1.442, -0.012], 0.05 * slim + loose / 2, 0.059 * slim + loose / 2), 0.04);
-    if (y > 0.84 && y < 1.64 && ax > 0.05) { const t = armT(ax, y), u = armU(ax, y); d = smin(d, loft(SLEEVE, u / slim, t, (z + 0.01) / slim) * slim - loose * 0.6 - crush(t, z), 0.028); }
+    if (y > 0.84 && y < 1.64 && ax > 0.05) { const t = armT(ax, y), u = armU(ax, y); d = smin(d, loft(arm, u / slim, t, (z + 0.01) / slim) * slim - loose * 0.6 - crush(t, z), 0.028); }
     return smin(d - folds(x, y, z), skin(x, y, z) - clear, 0.012);
   };
 }
@@ -143,7 +146,7 @@ function makeBottom(cut: BottomCut, f: boolean, detail: number) {
     const fold = (x: number, y: number, z: number) => { const a = Math.atan2(x, z), front = ease(0.02, 0.08, z) * (1 - ease(0.05, 0.085, Math.abs(x - 0.01))); return (0.007 * Math.cos((x - 0.01) * 165) * front + 0.005 * Math.sin(a * 5 + y * 7) * (1 - front)) * (1 - ease(0.82, 1, y)); };
     return toGeometry(sheet((x, y, z) => clearOf(loft(SAREE, x, y, z) - fold(x, y, z), x, y, z), (x, y) => Math.max(y - 1.05, 0.028 - y, Math.abs(x) - 0.26), [-0.28, 0, -0.24], [0.28, 1.08, 0.24], 0.0128 / detail), shaded(fold), skirtWeights, clothUv);
   }
-  const rows = cut === "salwar" ? LEGS.salwar : cut === "palazzo" ? LEGS.palazzo : LEGS.fitted, loose = cut === "cargo" ? 0.013 : cut === "leggings" ? -0.0065 : cut === "jeans" ? 0 : 0.002, hem = cut === "salwar" ? 0.07 : cut === "leggings" ? 0.085 : 0.034, wide = cut === "palazzo" || cut === "salwar";
+  const rows = cut === "salwar" ? LEGS.salwar : cut === "palazzo" ? LEGS.palazzo : cut === "leggings" ? LEGS.fitted : LEGS.jeans, loose = cut === "cargo" ? 0.013 : cut === "leggings" ? -0.0065 : cut === "jeans" ? 0 : 0.002, hem = cut === "salwar" ? 0.07 : cut === "leggings" ? 0.085 : cut === "palazzo" ? 0.034 : 0.058, wide = cut === "palazzo" || cut === "salwar";
   const fold = (x: number, y: number, z: number) => legFolds(Math.abs(x), y, z) * (cut === "leggings" ? 0.35 : 1) + (wide ? 0.005 * Math.sin(Math.atan2(Math.abs(x) - 0.1, z) * 7) * (1 - ease(0.7, 0.9, y)) : 0);
   const outer: Sdf = (x, y, z) => { const ax = Math.abs(x); let d = loft(rows, ax, y, z) - loose; if (y > 0.68) d = smin(d, loft(HIPS, x, y, z) - loose * 0.4, 0.032); if (cut === "cargo" && y > 0.4 && y < 0.8) d = smin(d, Math.max(Math.abs(ax - 0.168) - 0.022, Math.abs(y - 0.6) - 0.075, Math.abs(z) - 0.06), 0.012); return clearOf(d - fold(x, y, z), x, y, z); };
   return toGeometry(sheet(outer, (x, y) => Math.max(y - 1.034, hem - y, Math.abs(x) - 0.245), [-0.27, 0, -0.19], [0.27, 1.065, 0.18], 0.0135 / detail), shaded(fold), weigh, legUv);
@@ -168,13 +171,24 @@ function makeBand(kind: BandCut, cut: TopCut, f: boolean, detail: number) {
 }
 
 // ---- footwear ----
-const SOLE: Section[] = [[-0.09, 0.087, 0.034, 0.01, 0.01], [-0.08, 0.087, 0.03, 0.03, 0.018], [-0.04, 0.087, 0.028, 0.038, 0.019], [0.03, 0.089, 0.028, 0.041, 0.019], [0.1, 0.092, 0.028, 0.048, 0.019], [0.15, 0.094, 0.03, 0.043, 0.018], [0.185, 0.095, 0.034, 0.027, 0.014], [0.2, 0.095, 0.037, 0.008, 0.008]];
+/** Outline of the sole seen from above: heel, waist, ball and toe as one rounded shape. */
+const outline = (ax: number, z: number) => smin(smin(rod(ax, 0, z, [0.087, 0, -0.046], [0.0868, 0, 0.018], 0.0365, 0.0335), rod(ax, 0, z, [0.0868, 0, 0.018], [0.0925, 0, 0.1], 0.0335, 0.0445), 0.012), rod(ax, 0, z, [0.0925, 0, 0.1], [0.0915, 0, 0.143], 0.0445, 0.0365), 0.012);
+/** The toe turns up a little. */
+const spring = (z: number) => 0.0075 * ease(0.105, 0.185, z);
+const LACE = { from: 0.022, gap: 0.0168, n: 5 };
+const laceAt = (ax: number, z: number) => { const i = Math.round((z - LACE.from) / LACE.gap); return i < 0 || i >= LACE.n ? 0 : Math.exp(-(((z - LACE.from - i * LACE.gap + (Math.abs(ax - 0.089) - 0.008) * 0.16) / 0.0038) ** 2)) * ease(0.0205, 0.0165, Math.abs(ax - 0.089)); };
 function makeShoes(cut: ShoeCut, detail: number) {
-  const skin = bodyField(false);
-  const top = cut === "boots" ? 0.27 : cut === "juttis" ? 0.075 : 0.112;
-  const outer: Sdf = (x, y, z) => { const ax = Math.abs(x); let d = smin(rod(ax, y, z, [0.087, 0.066, -0.035], [0.091, 0.058, 0.07], 0.045, 0.041), rod(ax, y, z, [0.091, 0.055, 0.06], [0.094, 0.048, 0.142], 0.041, 0.034), 0.03); if (cut !== "juttis") d = smin(d, rod(ax, y, z, [0.087, 0.075, -0.018], [0.087, cut === "boots" ? 0.3 : 0.125, -0.014], 0.05, cut === "boots" ? 0.056 : 0.045), 0.03); else d = smin(d, ball(ax, y, z, 0.094, 0.066, 0.18, 0.012), 0.03); return Math.min(smin(d, loft(SOLE, ax, z, y), 0.006), skin(x, y, z) - 0.006); };
-  const paint: Paint = (_x, y, _z, o) => { o.setScalar(y < 0.024 ? 0.35 : y < 0.034 ? 0.7 : 1); };
-  return toGeometry(sheet(outer, (_x, y) => Math.max(y - top, 0.004 - y), [-0.17, -0.01, -0.12], [0.17, top + 0.03, 0.22], 0.0098 / detail), paint, weigh);
+  const skin = bodyField(false), top = cut === "boots" ? 0.27 : cut === "juttis" ? 0.075 : 0.112, flatSole = cut === "juttis" ? 0.011 : cut === "boots" ? 0.029 : 0.0275;
+  const outer: Sdf = (x, y, z) => {
+    const ax = Math.abs(x), lift = spring(z), h = y - lift; let d = smin(rod(ax, y, z, [0.087, 0.062, -0.036], [0.0905, 0.054, 0.062], 0.0425, 0.0385), rod(ax, y, z, [0.0905, 0.051, 0.055], [0.0925, 0.0415, 0.138], 0.0385, 0.0315), 0.026);
+    if (cut !== "juttis") d = smin(d, rod(ax, y, z, [0.087, 0.075, -0.02], [0.087, cut === "boots" ? 0.3 : 0.125, -0.015], 0.048, cut === "boots" ? 0.056 : 0.0455), 0.03); else d = smin(d, ball(ax, y, z, 0.094, 0.066, 0.18, 0.012), 0.03);
+    d = Math.max(d, 0.012 - y); if (cut !== "juttis" && y > 0.05) d -= 0.0028 * laceAt(ax, z);
+    const base = smax(outline(ax, z) - (cut === "juttis" ? -0.003 : 0.0015), Math.abs(h - flatSole / 2 - 0.003) - flatSole / 2, 0.005);
+    return Math.min(smin(d, base, 0.0035), skin(x, y, z) - 0.006);
+  };
+  // the seam over the sole, the gaps between the laces, the line of the toe cap and the collar
+  const paint: Paint = (x, y, z, o) => { const ax = Math.abs(x), h = y - spring(z); if (cut === "juttis") { o.setScalar(h < 0.014 ? 0.45 : 1); return; } const sole = h < flatSole + 0.0028, seam = Math.exp(-(((h - flatSole - 0.0048) / 0.0034) ** 2)), mouth = y > 0.05 && z > 0.008 && z < 0.103 && Math.abs(ax - 0.089) < 0.018, cap = Math.exp(-(((z - 0.117 + (ax - 0.092) ** 2 * 9) / 0.0034) ** 2)) * ease(0.04, 0.05, h); o.setScalar(sole ? (h < 0.007 ? 0.42 : cut === "boots" ? 0.5 : 0.96) : Math.max(0.42, (mouth ? 0.5 + 0.62 * laceAt(ax, z) : 1) - 0.5 * seam - 0.36 * cap - 0.25 * ease(top - 0.012, top, y))); };
+  return toGeometry(sheet(outer, (_x, y) => Math.max(y - top, 0.0035 - y), [-0.17, -0.01, -0.12], [0.17, top + 0.03, 0.22], (detail >= 1 ? 0.005 : 0.0096) / detail), paint, weigh);
 }
 
 const cache = new Map<string, THREE.BufferGeometry>();
@@ -192,7 +206,9 @@ function thread(weave: Weave, px: number, py: number, N: number): [number, numbe
   if (weave === "denim") { const twill = (px + py) % 6 < 3 ? 1 : 0; return [0.72 + twill * 0.12 + n * 0.2 + slub * 0.2, twill * 0.6 + n * 0.3]; }
   if (weave === "check") { const p = (px * 6 / N) % 1, q = (py * 6 / N) % 1; let b = base; if (p < 0.36) b *= 0.82; if (q < 0.36) b *= 0.82; if (Math.abs(p - 0.68) < 0.03) b *= 0.55; if (Math.abs(q - 0.68) < 0.03) b *= 0.55; return [b, cotton]; }
   if (weave === "stripe") return [(px * 8 / N) % 1 < 0.14 ? base * 0.58 : base, cotton];
-  if (weave === "print" || weave === "silk") { const k = weave === "print" ? 5 : 4, row = Math.floor(v * k), p = (u * k + (row % 2) * 0.5) % 1 - 0.5, q = (v * k) % 1 - 0.5, r = Math.hypot(p, q), petal = 0.17 + 0.07 * Math.cos(Math.atan2(q, p) * 5); return [(r < petal ? 1.02 : r < petal + 0.05 ? 0.6 : 0.8) + n * 0.05, weave === "silk" ? 0.5 + (px % 3 === 0 ? 0.12 : 0) : cotton]; }
+  if (weave === "print" || weave === "silk") { // small block-printed flowers on cotton, larger woven ones on silk
+    const k = weave === "print" ? 8 : 4, row = Math.floor(v * k), p = (u * k + (row % 2) * 0.5) % 1 - 0.5, q = (v * k) % 1 - 0.5, r = Math.hypot(p, q), petal = 0.15 + 0.065 * Math.cos(Math.atan2(q, p) * 5 + row), leaf = weave === "print" ? Math.hypot((p - 0.27) * 2.6 + q * 0.9, q + 0.2) : 1; if (weave === "print") return [(r < 0.045 ? 0.66 : r < petal ? 1.12 : r < petal + 0.035 ? 0.62 : leaf < 0.075 ? 1.05 : 0.8) + n * 0.05 + slub * 0.06, cotton];
+    return [(r < petal + 0.02 ? 1.02 : r < petal + 0.07 ? 0.6 : 0.8) + n * 0.05, 0.5 + (px % 3 === 0 ? 0.12 : 0)]; }
   if (weave === "leather") { const c = tileFbm(u, v, 26, 3, 15); return [0.86 + (c - 0.5) * 0.3, c]; }
   if (weave === "knit") return [base, (px % 6 < 3 ? 0.6 : 0.4) + ((py + (px % 6 < 3 ? 0 : 2)) % 4 < 2 ? 0.1 : 0)];
   return [base, cotton];

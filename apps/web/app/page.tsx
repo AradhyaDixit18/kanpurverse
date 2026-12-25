@@ -1,34 +1,26 @@
 import Link from "next/link";
-import { LANDMARKS, MISSIONS } from "@kanpurverse/shared";
-import { Logo, Skyline } from "../src/ui/Brand";
+import { MISSIONS, STORY_CHAPTERS, VEHICLE_SPECS } from "@kanpurverse/shared";
+import { Title } from "../src/ui/Brand";
+import { LandingScene } from "../src/ui/LandingScene";
+
+const boats = Object.values(VEHICLE_SPECS).filter(v => v.cls === "boat").length, wheels = Object.keys(VEHICLE_SPECS).length - boats, side = MISSIONS.length - STORY_CHAPTERS.length;
+const FACTS: [string, string, string][] = [
+  ["असली सड़कें", "Real streets", `मॉल रोड, बड़ा चौराहा, रेलवे लाइनें और फाटक, मेट्रो और गंगा, सब नक्शे के हिसाब से अपनी जगह पर। ज़ेड स्क्वायर, कानपुर सेंट्रल, ग्रीन पार्क, लाल इमली, जेके मंदिर, मोती झील और परमट घाट अलग-अलग गढ़े गए हैं।`],
+  ["खेली जाने वाली कहानी", "A story you play", `${STORY_CHAPTERS.length} अध्याय और ${side} साइड मिशन: पैदल, गाड़ी और नाव से पीछा, दबे पाँव घुसना, लड़ाई, फ़ोटो, सवारी, गली क्रिकेट और मेले का निशाना।`],
+  ["चलाओ जो मन करे", "Drive anything", `साइकिल रिक्शा से बस तक ${wheels} तरह की गाड़ियाँ, ${boats} तरह की नावें, और बड़ा चौराहा से मेट्रो।`],
+  ["सब कुछ कोड से", "Made of code", "एक भी तस्वीर, मॉडल या रिकॉर्डिंग नहीं। लोग, इमारतें, आसमान और आवाज़ें चलते-चलते बनती हैं, इसलिए कुछ डाउनलोड नहीं करना पड़ता।"],
+];
 
 export default function Landing() {
-  return (
-    <main className="landing">
-      <header className="l-hero"><Skyline />
-        <Logo size={44} />
-        <h1>कानपुर की कहानी अभी बाकी है।</h1>
-        <p className="l-sub">कनुप्रिया टॉमी चार साल बाद कानपुर लौटी है, और गंगा मेला ख़तरे में है। <strong>असली कानपुर की सड़कों</strong> पर बनी एक अकेले खेलने वाली कहानी: मॉल रोड, रेलवे फाटक, नवीन मार्केट, परमट घाट. <br /><span className="muted">A single-player story game on the real streets of Kanpur. Your progress saves on this device. No download, no account.</span></p>
-        <div className="l-cta"><Link className="btn btn-accent big" href="/play">खेलो · Play</Link><a className="btn" href="#how">क्या है खेल में</a></div>
-        <p className="muted small">Works on desktop and phones with WebGL. Best in Brave, Chrome or Safari.</p>
-      </header>
-
-
-      <section className="l-grid" id="how">
-        <div className="l-card"><h3>असली कानपुर · Real Kanpur</h3><p>OpenStreetMap की असली सड़कें, रेलवे और 49 फाटक, कानपुर सेंट्रल, नाना राव पार्क, फूल बाग़ — {LANDMARKS.filter(l => l.kind !== "park").map(l => l.nameHi).slice(0, 5).join(", ")}। Streets © OpenStreetMap contributors.</p></div>
-        <div className="l-card"><h3>कनपुरिया बोली · Kanpuriya first</h3><p>हर किरदार कनपुरिया हिंदी में बोलता है, सबटाइटल के साथ। अंग्रेज़ी सिर्फ़ एक विकल्प है, सेटिंग्स में।</p></div>
-        <div className="l-card"><h3>18 तरह की गाड़ियाँ · Drive</h3><p>हैचबैक, SUV, बुलेट-स्टाइल बाइक, स्कूटर, ऑटो, ई-रिक्शा, साइकिल रिक्शा, स्कूल बस, छोटा हाथी और ट्रक — हर गाड़ी अलग चलती है।</p></div>
-        <div className="l-card"><h3>8 अध्याय की कहानी · Story</h3><p>कनुप्रिया टॉमी, लालटेन सेठ और गंगा मेले की रात। साथ में {MISSIONS.length - 8} साइड मिशन और खुला शहर।</p></div>
-        <div className="l-card"><h3>अकेले खेलो · Single-player</h3><p>सिर्फ़ एक खिलाड़ी का खेल। कोई लॉगिन, चैट या ऑनलाइन सर्वर नहीं; सेव इसी डिवाइस पर।</p></div>
-        <div className="l-card"><h3>Safe by design</h3><p>साफ़ भाषा मोड, कोई असली पैसा नहीं, कोई ट्रैकिंग नहीं।</p></div>
-      </section>
-
-      <section className="l-note">
-        <h2>About the map</h2>
-        <p>Streets, railways, parks and building footprints come from OpenStreetMap (ODbL). Buildings without mapped footprints, facades, interiors and landmark styling are approximations — never claimed as exact replicas. The new sweet shop is fictional and does not represent or endorse a real business. Built by <strong>Velto Studios</strong>, Kanpur.</p>
-        <p className="muted small">Status: public preview. Expect rough edges. Report issues from the in-game menu.</p>
-      </section>
-      <footer className="l-foot">© {new Date().getFullYear()} Velto Studios · <Link href="/play">Play</Link></footer>
-    </main>
-  );
+  return <main className="lp">
+    <section className="lp-hero m3"><LandingScene /><div className="m3-veil" />
+      <div className="lp-head"><Title /><p className="lp-line">कानपुर की कहानी अभी बाकी है।</p>
+        <p className="lp-sub">चार साल बाद कनुप्रिया टॉमी घर लौटी है, और कोई गंगा मेले के नकली पास बेच रहा है।<span>A single-player story on the real streets of Kanpur. Free, in the browser, nothing to download.</span></p>
+        <Link className="lp-play" href="/play">खेलो · Play</Link></div>
+    </section>
+    <section className="lp-facts">{FACTS.map(([hi, en, text]) => <div key={en}><h2>{hi}<small>{en}</small></h2><p>{text}</p></div>)}</section>
+    <section className="lp-note"><p>The streets, railways and building outlines are the real ones, taken from open maps. Landmarks are modelled one by one; ordinary buildings stand in the right place and shape but their fronts are invented, as are all shops, people and events. It is a work in progress and gets closer to the city with every update.</p>
+      <p className="small">Map © OpenStreetMap contributors · building outlines © Microsoft · both under the ODbL · no login, no tracking, no real money</p></section>
+    <footer className="lp-foot"><span>© {new Date().getFullYear()} Velto Studios, Kanpur</span><Link href="/play">Play</Link></footer>
+  </main>;
 }

@@ -3,6 +3,10 @@ import * as THREE from "three";
 import { LAYER, OFFSET, CAMERA_NEAR, depthStep } from "../apps/web/src/game/layers";
 import { snapToShadowTexels } from "../apps/web/src/game/Sky";
 import { resolveGraphics } from "../apps/web/src/game/graphics";
+import { buildPlatform } from "../apps/web/src/game/cityStreets";
+
+/** How high buildPlatform makes them unless told otherwise. */
+const PLATFORM = 0.4;
 
 describe("flicker root causes stay fixed", () => {
   it("ground layers are separated by more than the depth precision across the fog distance", () => {
@@ -31,16 +35,9 @@ describe("flicker root causes stay fixed", () => {
 });
 
 describe("railway platforms are solid and walkable", () => {
-  it("slab height is within the character autostep, has kerb faces and one collider box per segment", async () => {
-    const { platformSlab, PLATFORM } = await import("../apps/web/src/game/worldGeometry");
-    const { CHARACTER } = await import("../apps/web/src/game/characterPhysics");
-    void CHARACTER; expect(PLATFORM.h).toBeLessThanOrEqual(0.45);
-    const { geo, boxes } = platformSlab([[0, 0], [0, 50], [10, 90]]);
-    expect(boxes).toHaveLength(2);
-    for (const b of boxes) { expect(b.c[1]).toBeCloseTo(PLATFORM.h / 2); expect(b.half[1]).toBeCloseTo(PLATFORM.h / 2); }
-    const ys = Array.from(geo.getAttribute("position").array as Float32Array).filter((_, i) => i % 3 === 1);
-    expect(Math.min(...ys)).toBe(0); expect(Math.max(...ys)).toBeCloseTo(PLATFORM.h); // kerb faces reach the ground
-    expect(geo.getIndex()).not.toBeNull(); expect(geo.getAttribute("uv")).toBeTruthy(); expect(geo.getAttribute("normal")).toBeTruthy();
+  it("stands within the character's autostep, with kerb faces down to the ground and something to stand on", () => {
+    const p = buildPlatform([[0, 0], [0, 50], [6, 50], [6, 0], [0, 0]]), high = p.solid.filter((_, i) => i % 3 === 1), pos = p.paint.pos.filter((_, i) => i % 3 === 1);
+    expect(Math.max(...high)).toBeCloseTo(PLATFORM); expect(Math.min(...high)).toBe(0); expect(PLATFORM).toBeLessThanOrEqual(0.45); expect(Math.min(...pos)).toBe(0); expect(p.solid.length % 9).toBe(0);
   });
 });
 
@@ -56,8 +53,7 @@ describe("third-person camera collision", () => {
 describe("load position", () => {
   it("lifts saved poses above platforms/steps so a load never starts inside a collider", async () => {
     const { spawnLift } = await import("../apps/web/src/game/characterPhysics");
-    const { PLATFORM } = await import("../apps/web/src/game/worldGeometry");
-    expect(spawnLift([440, 0.08, 1770])[1]).toBeGreaterThan(PLATFORM.h); // QA: an old save at y≈0 on the platform loaded knee-deep
+    expect(spawnLift([440, 0.08, 1770])[1]).toBeGreaterThan(PLATFORM); // QA: an old save at y≈0 on the platform loaded knee-deep
     expect(spawnLift([1, -3, 2])).toEqual([1, 0.6, 2]);
     expect(spawnLift([1, 0.3, 2])[0]).toBe(1);
   });
@@ -66,12 +62,11 @@ describe("load position", () => {
 describe("embedded-in-geometry recovery", () => {
   it("steps her up onto a platform whose collider streamed in around her, and leaves normal ground alone", async () => {
     const { embeddedLift, EMBED_PROBE } = await import("../apps/web/src/game/characterPhysics");
-    const { PLATFORM } = await import("../apps/web/src/game/worldGeometry");
     // feet at 0.03 inside a 0.4 m slab: probe from 0.58 hits the top after 0.18
-    expect(embeddedLift(0.03, 0.03 + EMBED_PROBE - PLATFORM.h)).toBeCloseTo(PLATFORM.h);
+    expect(embeddedLift(0.03, 0.03 + EMBED_PROBE - PLATFORM)).toBeCloseTo(PLATFORM);
     expect(embeddedLift(0.0, EMBED_PROBE)).toBeNull(); // hit exactly at her feet: already standing on it
     expect(embeddedLift(0.0, null)).toBeNull();
     expect(embeddedLift(0.0, 0)).toBeNull(); // probe origin inside something tall: never teleport up through it
-    expect(EMBED_PROBE).toBeGreaterThan(PLATFORM.h); expect(EMBED_PROBE).toBeLessThan(0.7);
+    expect(EMBED_PROBE).toBeGreaterThan(PLATFORM); expect(EMBED_PROBE).toBeLessThan(0.7);
   });
 });

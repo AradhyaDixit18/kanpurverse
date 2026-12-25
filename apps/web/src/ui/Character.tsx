@@ -1,45 +1,50 @@
 "use client";
 /**
- * Kanupriya's look: name, skin and hair, plus her outfit chosen from the clothes she owns. The outfit is the same
- * `game.outfit` the game, the shops and the save use (final QA found this screen had its own disconnected top/bottom/
- * shoes swatches that the in-game model ignored).
+ * Who you play and how they look. The person stands in the street behind the menu and changes as you choose: drag to turn them, close-up for face
+ * and hair, full length for clothes. The outfit is the same `game.outfit` the game, the shops and the save use.
  */
-import { useState } from "react";
-import { Canvas } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { useEffect, useRef, useState } from "react";
 import { isValidName, sanitizeOutfit, wardrobeFor, type Appearance, type AnimState, type Outfit } from "@kanpurverse/shared";
-import { Avatar, SKIN, HAIR_COLORS } from "../game/Avatar";
+import { SKIN, HAIR_COLORS } from "../game/avatarPalette";
 import { readSoloSave, writeSoloSave } from "../state/soloSave";
 import { useStore, PROTAGONIST_LOOK } from "../state/store";
+import { useDressing } from "./dressing";
 import { sfx } from "../audio/sfx";
 
-export function CharacterCreator({ onDone }: { onDone: () => void }) {
-  const s = useStore(); const [a, setA] = useState<Appearance>(s.appearance); const [name, setName] = useState(s.name); const [err, setErr] = useState(""); const [anim, setAnim] = useState<AnimState>("idle");
-  const [saved] = useState(() => readSoloSave()); const game = saved?.game ?? s.game; const [outfit, setOutfit] = useState<Outfit>(() => sanitizeOutfit(game, game.outfit));
-  const lang = s.settings.lang; const t = (en: string, hi: string) => lang === "english" ? en : hi;
-  const Opt = ({ label, k, n, colors }: { label: string; k: keyof Appearance; n: number; colors?: number[] }) => <div className="opt"><span>{label}</span><div className="swatches">{Array.from({ length: n }, (_, i) => <button key={i} type="button" className={`sw ${a[k] === i ? "on" : ""}`} style={colors ? { background: "#" + colors[i].toString(16).padStart(6, "0") } : undefined} onClick={() => { setA({ ...a, [k]: i }); sfx.ui(); }}>{colors ? "" : i + 1}</button>)}</div></div>;
+const POSES: [AnimState, string, string][] = [["idle", "Stand", "खड़े"], ["highfive", "Namaste", "नमस्ते"], ["laugh", "Laugh", "हँसी"], ["dance", "Dance", "नाच"]];
+/** Hair styles offered, by the number the save keeps. */
+const HAIR: Record<"f" | "m", [number, string, string][]> = { f: [[5, "Plait", "चोटी"], [4, "Open", "खुले"], [3, "Bun", "जूड़ा"]], m: [[1, "Side parting", "माँग"], [0, "Short", "छोटे"], [3, "With beard", "दाढ़ी"]] };
+const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
+
+export function CharacterPage({ onDone }: { onDone: () => void }) {
+  const s = useStore(), t = (en: string, hi: string) => s.settings.lang === "english" ? en : hi;
+  const [saved] = useState(() => readSoloSave()), game = saved?.game ?? s.game;
+  const [a, setA] = useState<Appearance>(s.appearance), [outfit, setOutfit] = useState<Outfit>(() => sanitizeOutfit(game, game.outfit)), [name, setName] = useState(s.name), [err, setErr] = useState("");
+  const { anim, close } = useDressing();
+  useEffect(() => { useDressing.setState({ on: { look: a, outfit } }); }, [a, outfit]);
+  useEffect(() => { useDressing.setState({ anim: "idle", close: false, turn: 0 }); return () => useDressing.setState({ on: null, anim: "idle", close: false, turn: 0 }); }, []);
+  const look = (p: Partial<Appearance>, near = true) => { setA({ ...a, ...p }); useDressing.setState({ close: near }); sfx.ui(); };
+  const wear = (p: Partial<Outfit>) => { setOutfit({ ...outfit, ...p }); useDressing.setState({ close: false }); sfx.ui(); };
   const save = () => { const v = isValidName(name.trim()); if (!v.ok) { setErr(v.reason!); sfx.error(); return; } const o = sanitizeOutfit(game, outfit); s.set({ appearance: a, name: name.trim(), game: { ...s.game, outfit: o } }); s.saveLocal(); if (saved) writeSoloSave({ ...saved, game: { ...saved.game, outfit: o } }); sfx.ui(); onDone(); };
-  const random = () => { const r = (n: number) => Math.floor(Math.random() * n); setA({ ...a, skin: r(6), hair: r(6), hairColor: r(5) }); sfx.ui(); };
-  return <div className="screen creator">
-    <div className="creator-preview"><Canvas camera={{ position: [0, 1.4, 3.4], fov: 38 }} shadows><color attach="background" args={["#15131a"]} /><ambientLight intensity={0.55} /><hemisphereLight args={["#ffd9c0", "#2a2030", 0.6]} /><spotLight position={[2.5, 5, 3]} angle={0.5} penumbra={0.6} intensity={40} castShadow color="#fff2e0" /><spotLight position={[-3, 3, -2]} angle={0.6} penumbra={0.8} intensity={14} color="#ff5a3c" /><pointLight position={[0, 1, -2.5]} intensity={6} color="#3d8bff" />
-            <group position={[0, -0.9, 0]}><Avatar appearance={a} anim={anim} protagonist outfit={outfit} /></group>
-            <mesh position={[0, -0.97, 0]} receiveShadow><cylinderGeometry args={[1.25, 1.35, 0.14, 48]} /><meshStandardMaterial color="#2a2b33" metalness={0.4} roughness={0.5} /></mesh>
-            <mesh position={[0, -0.895, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[1.15, 1.25, 48]} /><meshBasicMaterial color="#ff5a3c" /></mesh>
-            <OrbitControls enablePan={false} target={[0, 0.15, 0]} minDistance={2} maxDistance={5} autoRotate autoRotateSpeed={0.6} /></Canvas>
-      <div className="anim-row">{(["idle", "walk", "wave", "dance", "celebrate"] as AnimState[]).map(x => <button key={x} className={`btn-sm ${anim === x ? "accent" : ""}`} onClick={() => setAnim(x)}>{x}</button>)}</div></div>
-    <div className="creator-form">
-      {/* Two leads share the story: Kanupriya Tommy and her brother Kartik Tommy, an original Velto Studios character. */}
-      <div className="opt"><span>{t("Lead", "नायक")}</span><div className="swatches"><button className={`sw wide ${a.body === "f" ? "on" : ""}`} onClick={() => setA({ ...a, body: "f" })}>{t("Kanupriya", "कनुप्रिया")}</button><button className={`sw wide ${a.body === "m" ? "on" : ""}`} onClick={() => setA({ ...a, body: "m" })}>{t("Kartik", "कार्तिक")}</button></div></div>
-      {a.body === "m"
-        ? <><h1>{t("Kartik Tommy", "कार्तिक टॉमी")}</h1><p className="muted bio">{t("27. Kanupriya's elder brother. Ran a transport booking counter at Ghantaghar, knows every mechanic, chai stall and shortcut between the Mall Road and the ghat, and has never backed down from a fair fight. Style his look below. The story's dialogue is still written for Kanupriya.", "27 साल। कनुप्रिया का बड़ा भाई। घंटाघर पे ट्रांसपोर्ट बुकिंग का काउंटर चलाता था; मॉल रोड से घाट तक हर मिस्त्री, चाय की टपरी और शॉर्टकट जानता है, और सही बात पे कभी पीछे नहीं हटता। नीचे उसका रूप सजाओ। कहानी के संवाद अभी कनुप्रिया के हिसाब से लिखे हैं।")}</p></>
-        : <><h1>{t("Kanupriya Tommy", "कनुप्रिया टॉमी")}</h1><p className="muted bio">{t("24. Grew up near Parmat Ghat, left for Delhi to work as a video journalist and courier rider, and is back in Kanpur after four years. Everyone calls her Tommy because she never lets go of a story. Style her look below.", "24 साल। परमट घाट के पास पली-बढ़ी, दिल्ली में वीडियो पत्रकार और कूरियर राइडर बनी, और चार साल बाद कानपुर लौटी है। सब उसे टॉमी कहते हैं क्योंकि वो कहानी का पीछा कभी नहीं छोड़ती। नीचे उसका रूप सजाओ।")}</p></>}
-      <label className="field"><span>{t("Save-slot name (3–16, letters/numbers/_)", "सेव का नाम (3–16 अक्षर/अंक/_)")}</span><input value={name} onChange={e => { setName(e.target.value); setErr(""); }} maxLength={16} placeholder="Kanupriya" /></label>{err && <div className="err">{err}</div>}
-      <Opt label={t("Skin", "त्वचा")} k="skin" n={6} colors={SKIN} /><Opt label={t("Hair style", "बाल")} k="hair" n={6} /><Opt label={t("Hair colour", "बालों का रंग")} k="hairColor" n={5} colors={HAIR_COLORS} />
+  const random = () => { const r = (n: number) => Math.floor(Math.random() * n); look({ skin: r(6), hair: HAIR[a.body][r(3)][0], hairColor: r(5) }); };
+  const drag = useRef<number | null>(null), him = a.body === "m";
+  const Colours = ({ label, k, list }: { label: string; k: "skin" | "hairColor"; list: number[] }) => <div className="opt"><span>{label}</span><div className="swatches">{list.map((c, i) => <button key={c} type="button" aria-label={`${label} ${i + 1}`} aria-pressed={a[k] === i} className={`sw ${a[k] === i ? "on" : ""}`} style={{ background: hex(c) }} onClick={() => look({ [k]: i })} />)}</div></div>;
+  return <>
+    <div className="m3-turn" onPointerDown={e => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={e => { if (drag.current === null) return; const dx = e.clientX - drag.current; drag.current = e.clientX; useDressing.setState(d => ({ turn: d.turn + dx * 0.011 })); }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
+    <div className="m3-poses"><button className={close ? "on" : ""} onClick={() => useDressing.setState({ close: !close })}>{close ? t("Full length", "पूरा") : t("Close-up", "क़रीब से")}</button>{POSES.map(([k, en, hi]) => <button key={k} className={anim === k ? "on" : ""} onClick={() => useDressing.setState({ anim: k })}>{t(en, hi)}</button>)}</div>
+    <div className="m3-side dress"><div className="m3-panel">
+      <h2>{him ? t("Kartik Tommy", "कार्तिक टॉमी") : t("Kanupriya Tommy", "कनुप्रिया टॉमी")}</h2>
+      <p className="bio">{him ? t("27, her elder brother. Ran the booking counter at Ghantaghar and knows every mechanic and shortcut. The story still speaks to Kanupriya.", "27, कनुप्रिया का बड़ा भाई। घंटाघर पर बुकिंग काउंटर चलाता था, हर मिस्त्री और शॉर्टकट जानता है। कहानी के संवाद कनुप्रिया के हिसाब से हैं।") : t("24, from Parmat Ghat. A video journalist back from Delhi after four years, who never lets go of a story.", "24, परमट घाट की। चार साल बाद दिल्ली से लौटी वीडियो पत्रकार, जो कहानी का पीछा नहीं छोड़ती।")}</p>
+      <div className="opt"><span>{t("Play as", "कौन खेलोगे")}</span><div className="swatches"><button className={`sw wide ${him ? "" : "on"}`} onClick={() => look({ body: "f", hair: 5 }, false)}>{t("Kanupriya", "कनुप्रिया")}</button><button className={`sw wide ${him ? "on" : ""}`} onClick={() => look({ body: "m", hair: 1 }, false)}>{t("Kartik", "कार्तिक")}</button></div></div>
+      <Colours label={t("Skin", "त्वचा")} k="skin" list={SKIN} />
+      <div className="opt"><span>{t("Hair", "बाल")}</span><div className="swatches">{HAIR[a.body].map(([i, en, hi]) => <button key={i} type="button" aria-pressed={a.hair === i} className={`sw wide ${a.hair === i ? "on" : ""}`} onClick={() => look({ hair: i })}>{t(en, hi)}</button>)}</div></div>
+      <Colours label={t("Hair colour", "बालों का रंग")} k="hairColor" list={HAIR_COLORS} />
       {(["top", "bottom", "shoes", "acc"] as const).map(slot => <div key={slot} className="opt"><span>{({ top: t("Top", "ऊपर"), bottom: t("Bottom", "नीचे"), shoes: t("Shoes", "जूते"), acc: t("Accessory", "एक्सेसरी") })[slot]}</span><div className="swatches">
-        {slot === "acc" && <button type="button" className={`sw wide ${!outfit.acc ? "on" : ""}`} onClick={() => setOutfit({ ...outfit, acc: undefined })}>{t("None", "कुछ नहीं")}</button>}
-        {wardrobeFor(game, slot).map(it => <button key={it.id} type="button" className={`sw wide ${outfit[slot] === it.id ? "on" : ""}`} style={{ borderBottom: `3px solid #${it.clothing!.color.toString(16).padStart(6, "0")}` }} onClick={() => { setOutfit({ ...outfit, [slot]: it.id }); sfx.ui(); }}>{t(it.name, it.nameHi)}</button>)}</div></div>)}
-      <p className="muted">{t("Only clothes in her wardrobe are shown. Buy more at Rangrez Fashion House in the city.", "यहाँ सिर्फ़ अलमारी के कपड़े दिखते हैं। नए कपड़े शहर में रंगरेज़ फ़ैशन हाउस से खरीदो।")}</p>
-      <div className="row"><button className="btn" onClick={() => { setA(PROTAGONIST_LOOK); setOutfit(sanitizeOutfit(game, {})); }}>{t("Signature look", "असली रूप")}</button><button className="btn" onClick={random}>{t("Randomise", "रैंडम")}</button><button className="btn btn-accent" onClick={save}>{t("Save & continue", "सेव करो")}</button></div>
-    </div>
-  </div>;
+        {slot === "acc" && <button type="button" className={`sw wide ${!outfit.acc ? "on" : ""}`} onClick={() => wear({ acc: undefined })}>{t("None", "कुछ नहीं")}</button>}
+        {wardrobeFor(game, slot).map(it => <button key={it.id} type="button" className={`sw wide ${outfit[slot] === it.id ? "on" : ""}`} style={{ borderBottom: `3px solid ${hex(it.clothing!.color)}` }} onClick={() => wear({ [slot]: it.id })}>{him ? t(it.name.replace(/kurti/i, "shirt"), it.nameHi.replace("कुर्ती", "शर्ट")) : t(it.name, it.nameHi)}</button>)}</div></div>)}
+      <p className="muted small">{t("These are the clothes you own. Rangrez Fashion House, inside Z Square, sells more.", "ये अलमारी के कपड़े हैं। ज़ेड स्क्वायर के अंदर रंगरेज़ फ़ैशन हाउस में और मिलेंगे।")}</p>
+      <label className="field"><span>{t("Name on your save (3 to 16 letters or digits)", "सेव का नाम (3 से 16 अक्षर या अंक)")}</span><input value={name} onChange={e => { setName(e.target.value); setErr(""); }} maxLength={16} placeholder="Kanupriya" /></label>{err && <div className="err">{err}</div>}
+      <div className="row"><button className="btn btn-accent" onClick={save}>{t("Save", "सेव करो")}</button><button className="btn" onClick={() => { sfx.back(); onDone(); }}>{t("Back", "वापस")}</button><button className="btn" onClick={() => { setA(PROTAGONIST_LOOK); setOutfit(sanitizeOutfit(game, {})); sfx.ui(); }}>{t("Signature look", "असली रूप")}</button><button className="btn" onClick={random}>{t("Surprise me", "कुछ भी")}</button></div>
+    </div></div>
+  </>;
 }

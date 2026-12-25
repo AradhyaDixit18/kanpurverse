@@ -140,7 +140,10 @@ export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weap
 
 // ---- dressing a person ----
 const SKIN_SCALE = [1.32, 1.18, 1.0, 0.86, 0.72, 0.55];
-const HAIR_NAMES = ["Hair_Buzzed", "Hair_SimpleParted", "Hair_Long", "Hair_Buns", "Hair_Long", "Hair_SimpleParted"];
+/** Appearance.hair by number, for men and for women. */
+const HAIR_M = ["Hair_Buzzed", "Hair_SimpleParted", "Hair_SimpleParted", "Hair_SimpleParted", "Hair_SimpleParted", "Hair_SimpleParted"], HAIR_F = ["Hair_Buns", "Hair_Plait", "Hair_Long", "Hair_Buns", "Hair_Long", "Hair_Plait"];
+/** A hair colour as the hair itself shows it. */
+const hairTint = (hex: number, c: THREE.Color) => { c.setHex(hex).multiplyScalar(1.9); c.r += 0.034; c.g += 0.028; c.b += 0.025; return c; };
 const tints = new Map<string, THREE.MeshStandardMaterial>();
 const tinted = (key: string, base: THREE.Material, tint: (c: THREE.Color) => void) => { let m = tints.get(key); if (!m) { m = (base as THREE.MeshStandardMaterial).clone(); m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; tint(m.color); tints.set(key, m); } return m; };
 const shapes = new Map<string, THREE.BufferGeometry>();
@@ -157,35 +160,38 @@ function dressedBody(key: string, body: THREE.BufferGeometry, hidden: (x: number
 }
 const at = (g: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0) => { if (rx) g.rotateX(rx); return g.translate(x, y, z); };
 const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0, rx = 0) => at(new THREE.BoxGeometry(w, h, d), x, y, z, rx);
+/** A thin block with rounded corners and soft edges, lying in the yz plane: `long` along z, `high` along y, `deep` along x. */
+const slab = (long: number, high: number, deep: number, r: number, x: number, y: number, z: number) => { const a = long / 2 - 0.003, b = high / 2 - 0.003, q = Math.min(r, a, b), s = new THREE.Shape(); s.moveTo(-a + q, -b); s.lineTo(a - q, -b); s.quadraticCurveTo(a, -b, a, -b + q); s.lineTo(a, b - q); s.quadraticCurveTo(a, b, a - q, b); s.lineTo(-a + q, b); s.quadraticCurveTo(-a, b, -a, b - q); s.lineTo(-a, -b + q); s.quadraticCurveTo(-a, -b, -a + q, -b); const d = Math.max(0.0005, deep - 0.006), g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2, curveSegments: 5 }); g.translate(0, 0, -d / 2); g.rotateY(Math.PI / 2); return g.translate(x, y, z); };
 const frames = () => shape("frames", () => { const ring = (x: number) => { const g = new THREE.TorusGeometry(0.0225, 0.0016, 6, 22); g.scale(1, 0.84, 1); return g.translate(x, 0, 0); }; return mergeGeometries([ring(-0.0325), ring(0.0325), box(0.016, 0.0024, 0.0024, 0, 0.004, 0.001), box(0.0022, 0.0032, 0.095, -0.0585, 0.004, -0.046), box(0.0022, 0.0032, 0.095, 0.0585, 0.004, -0.046)])!; });
 const lenses = () => shape("lenses", () => { const lens = (x: number) => { const g = new THREE.CircleGeometry(0.0222, 22); g.scale(1, 0.84, 1); return g.translate(x, 0, 0.0004); }; return mergeGeometries([lens(-0.0325), lens(0.0325)])!; });
 
 export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: Outfit, kit?: PersonKit, /** How finely: the crowd is drawn a little coarser than Kanupriya (graphics.ts). */ detail = 1) {
   const f = app.body === "f", root = cloneSkinned(humanBody(f, detail).scene) as THREE.Group;
   const body = root.getObjectByName("Body") as THREE.SkinnedMesh, eyes = root.getObjectByName("Eyes") as THREE.SkinnedMesh, brows = root.getObjectByName("Eyebrows") as THREE.SkinnedMesh, figure = body.parent!, skeleton = body.skeleton;
-  body.material = tinted("skin" + app.skin + f + (detail >= 0.5), body.material as THREE.Material, c => c.setScalar(SKIN_SCALE[app.skin] ?? 1)); body.castShadow = true; body.receiveShadow = true;
+  const hairColour = HAIR_COLORS[app.hairColor] ?? 0x1a1a1a, skin = tinted("skin" + app.skin + f + (detail >= 0.5) + hairColour, body.material as THREE.Material, c => c.setScalar(SKIN_SCALE[app.skin] ?? 1)); skin.userData.roots ??= hairTint(hairColour, new THREE.Color()).multiplyScalar(0.42);
+  body.material = skin; body.castShadow = true; body.receiveShadow = true;
   for (const m of [eyes, brows]) m.bind(skeleton, body.bindMatrix); // one skeleton to update, not three
   const wear = (geo: THREE.BufferGeometry, mat: THREE.Material, cast = protagonist) => { const m = new THREE.SkinnedMesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; figure.add(m); m.bind(skeleton, body.bindMatrix); };
   /** Fix something rigid to a bone, at a position given in the standing figure's own coordinates. */
   const attach = (bone: string, obj: THREE.Object3D, x: number, y: number, z: number) => { const i = skeleton.bones.findIndex(b => b.name === bone); if (i < 0) return; obj.position.set(x, y, z); obj.updateMatrix(); obj.matrix.premultiply(skeleton.boneInverses[i]).decompose(obj.position, obj.quaternion, obj.scale); skeleton.bones[i].add(obj); };
 
   // hair, beard and moustache in one colour
-  const hairColour = HAIR_COLORS[app.hairColor] ?? 0x1a1a1a, style = protagonist ? (f ? "Hair_Long" : app.hair === 0 ? "Hair_Buzzed" : "Hair_SimpleParted") : HAIR_NAMES[app.hair] ?? "Hair_SimpleParted";
+  const style = (f ? HAIR_F : HAIR_M)[app.hair] ?? (f ? "Hair_Long" : "Hair_SimpleParted");
   for (const name of [style, ...(!f && (kit?.beard || app.hair === 3) ? ["Hair_Beard"] : []), ...(!f && kit?.moustache ? ["Hair_Moustache"] : [])]) {
     const grown = humanHair(name, detail).scene.getObjectByName(name) as THREE.SkinnedMesh;
-    wear(grown.geometry, tinted("hair" + hairColour, grown.material as THREE.Material, c => { c.setHex(hairColour).multiplyScalar(1.9); c.r += 0.034; c.g += 0.028; c.b += 0.025; }));
+    wear(grown.geometry, tinted("hair" + hairColour, grown.material as THREE.Material, c => { hairTint(hairColour, c); }));
   }
 
   // Kanupriya wears her wardrobe (economy catalogue); everyone else is dressed by their kit or their appearance
   const own = (id?: string) => (protagonist && id ? item(id)?.clothing : undefined), pt = own(outfit?.top), pb = own(outfit?.bottom), ps = own(outfit?.shoes), acc = own(outfit?.acc)?.cut;
-  const top: TopCut = protagonist ? (pt?.cut === "jacket" || pt?.cut === "tee" || pt?.cut === "shirt" ? pt.cut : "kurti") : kit?.cut ?? (app.top === 7 ? "jacket" : app.top === 6 ? "tee" : f ? "kurti" : app.top === 5 ? "kurta" : "shirt");
+  const top: TopCut = protagonist ? (pt?.cut === "jacket" || pt?.cut === "tee" || pt?.cut === "shirt" ? pt.cut : f ? "kurti" : "shirt") : kit?.cut ?? (app.top === 7 ? "jacket" : app.top === 6 ? "tee" : f ? "kurti" : app.top === 5 ? "kurta" : "shirt");
   const legs: BottomCut = protagonist ? (pb?.cut === "palazzo" || pb?.cut === "cargo" ? pb.cut : "jeans") : kit?.legs ?? (f ? "leggings" : top === "kurta" ? "salwar" : "jeans");
   const topColour = pt?.color ?? (protagonist ? 0x1f6f78 : kit?.top ?? TOPS[app.top] ?? 0xc8102e), legColour = pb?.color ?? (protagonist ? 0x2b4f7e : kit?.bottom ?? BOTTOMS[app.bottom] ?? 0x1c1d22), shoeColour = ps?.color ?? (protagonist ? 0xf2f0ea : kit?.shoes ?? SHOES[app.shoes] ?? 0x111111);
   const weave: Weave = protagonist ? (top === "jacket" ? (pt?.color === 0x2a2220 ? "leather" : "denim") : top === "tee" ? "knit" : top === "kurti" ? "print" : "plain") : kit?.weave ?? (top === "jacket" ? "leather" : "plain");
   const saree = legs === "saree"; body.geometry = dressedBody([f, detail, top].join(), body.geometry, hides(top, f));
   wear(topGeometry(top, f, detail), cloth(saree ? kit?.dupatta ?? 0x5a1f2e : topColour, saree ? "plain" : weave), true);
   wear(bottomGeometry(legs, f, detail), cloth(saree ? topColour : legColour, saree ? "silk" : legs === "jeans" && !kit?.uniform ? "denim" : legs === "leggings" ? "knit" : "plain"), true);
-  const shoes: ShoeCut = ps?.cut === "boots" ? "boots" : ps?.cut === "juttis" || (!protagonist && (f || top === "kurta")) ? "juttis" : "std"; wear(shoeGeometry(shoes, detail), cloth(shoeColour, "leather"));
+  const shoes: ShoeCut = ps?.cut === "boots" ? "boots" : ps?.cut === "juttis" || (!protagonist && (f || top === "kurta")) ? "juttis" : "std"; wear(shoeGeometry(shoes, detail), cloth(shoeColour, protagonist && shoes === "std" ? "plain" : "leather"));
   if (saree) wear(bandGeometry("pallu", "blouse", f, detail), cloth(topColour, "silk")); else if (kit && kit.dupatta !== null && top === "kurti") wear(bandGeometry("dupatta", top, f, detail), cloth(kit.dupatta, "plain"));
   if (top === "tucked") wear(bandGeometry("belt", top, f, detail), cloth(0x1b1511, "leather"));
 
@@ -202,7 +208,8 @@ export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: O
   if (protagonist) {
     // video journalist: camera bag on a cross-body strap
     wear(bandGeometry("strap", top, f, detail), cloth(0x3b2a1e, "leather"));
-    attach("pelvis", new THREE.Mesh(shape("camera-bag", () => mergeGeometries([box(0.075, 0.15, 0.2), box(0.02, 0.07, 0.13, 0.044, -0.025, 0), at(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 16), 0, 0.03, 0.112, Math.PI / 2)])!), solid(0x33251b, 0.55)), -0.235, 0.93, 0.02);
+    const bag = new THREE.Group(); bag.add(new THREE.Mesh(shape("camera-bag", () => mergeGeometries([slab(0.2, 0.145, 0.062, 0.022, 0, 0, 0), slab(0.13, 0.075, 0.02, 0.014, 0.036, -0.026, 0)])!), solid(0x2b2019, 0.62)), new THREE.Mesh(shape("camera-bag-flap", () => mergeGeometries([slab(0.206, 0.096, 0.012, 0.024, 0.036, 0.03, 0), slab(0.202, 0.012, 0.07, 0.005, 0.002, 0.076, 0), slab(0.022, 0.07, 0.006, 0.004, 0.0445, -0.004, 0.058), slab(0.022, 0.07, 0.006, 0.004, 0.0445, -0.004, -0.058)])!), solid(0x4a3323, 0.5)), new THREE.Mesh(shape("camera-bag-metal", () => mergeGeometries([slab(0.026, 0.016, 0.004, 0.003, 0.049, -0.03, 0.058), slab(0.026, 0.016, 0.004, 0.003, 0.049, -0.03, -0.058), slab(0.014, 0.022, 0.008, 0.004, 0, 0.08, 0.1), slab(0.014, 0.022, 0.008, 0.004, 0, 0.08, -0.1)])!), solid(0xb79a62, 0.3, 0.9))); bag.scale.x = -1; bag.children.forEach(o => { o.castShadow = true; });
+    attach("pelvis", bag, -0.236, 0.925, 0.02);
   }
   if (kit?.bag === "backpack") { wear(bandGeometry("straps", top, f, detail), cloth(kit.bagColor, "plain")); attach("spine_03", new THREE.Mesh(shape("backpack", () => mergeGeometries([new THREE.BoxGeometry(0.28, 0.38, 0.13, 3, 3, 2), box(0.21, 0.16, 0.045, 0, -0.08, -0.08), box(0.06, 0.025, 0.02, 0, 0.2, 0.03)])!), solid(kit.bagColor, 0.85)), 0, 1.23, -0.205); }
   if (kit?.bag === "jhola") { wear(bandGeometry("strap", top, f, detail), cloth(kit.bagColor, "plain")); attach("pelvis", new THREE.Mesh(shape("jhola", () => mergeGeometries([new THREE.BoxGeometry(0.07, 0.27, 0.25, 1, 2, 2), box(0.076, 0.07, 0.255, 0, 0.1, 0)])!), solid(kit.bagColor, 0.92)), -0.24, 0.85, 0); }

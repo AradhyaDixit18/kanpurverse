@@ -1,14 +1,17 @@
 "use client";
-/** One controls reference used by the main menu and the in-game help panel: on foot, driving, gamepad, story. */
+/** The one list of controls, shown by the start menu and the help panel in the game. Kept in step with docs/CONTROLS.md. */
 import { useEffect, useState } from "react";
 import { useStore } from "../state/store";
 import { gamepad } from "../game/input";
 
 type Row = [string, string, string];
-const FOOT: Row[] = [["W A S D / arrows", "move", "चलो"], ["Shift", "sprint", "दौड़ो"], ["Space", "jump", "कूदो"], ["Mouse (click to lock)", "look", "कैमरा"], ["E", "talk · enter vehicle · story action", "बात · गाड़ी में बैठो · कहानी"], ["1–6", "emotes", "इमोट"], ["Q (hold)", "look back", "पीछे देखो"]];
-const DRIVE: Row[] = [["W / ↑", "accelerate", "रफ़्तार"], ["S / ↓", "brake, then reverse", "ब्रेक, फिर रिवर्स"], ["A D / ← →", "steer", "स्टीयर"], ["Space", "handbrake (slide)", "हैंडब्रेक"], ["F or E", "exit vehicle (when stopped)", "उतरो (रुककर)"], ["H", "horn", "हॉर्न"], ["L", "headlights: auto / on / off", "हेडलाइट: ऑटो / चालू / बंद"], ["Z / X / B", "left / right indicator / hazards", "बायाँ / दायाँ इंडिकेटर / हैज़र्ड"], ["C", "camera: chase / close / far / first-person", "कैमरा: पीछे / पास / दूर / ड्राइवर"], ["R", "reset vehicle when stuck", "फँसी गाड़ी रीसेट"]];
-const GAME: Row[] = [["Esc", "pause", "रोको"], ["M", "map", "नक्शा"], ["J", "story & missions", "कहानी और मिशन"], ["I", "inventory", "इन्वेंटरी"], ["P", "photo mode", "फ़ोटो मोड"], ["F1", "this help", "मदद"], ["E / Space · Esc", "cutscene: next · skip", "कटसीन: आगे · छोड़ो"]];
-const PAD: Row[] = [["Left stick", "move / steer", "चलो / स्टीयर"], ["RT / LT", "accelerate / brake-reverse", "रफ़्तार / ब्रेक"], ["Right stick", "camera", "कैमरा"], ["A", "jump · handbrake", "कूदो · हैंडब्रेक"], ["X", "interact · enter", "बात · बैठो"], ["B", "exit vehicle", "उतरो"], ["Y", "camera mode", "कैमरा मोड"], ["LB · RB", "horn · headlights", "हॉर्न · हेडलाइट"], ["D-pad ← → ↑", "indicators · reset", "इंडिकेटर · रीसेट"], ["Start · Back", "pause · map", "रोको · नक्शा"]];
+const FOOT: Row[] = [["W A S D", "walk (arrow keys work too)", "चलो (ऐरो भी चलेंगे)"], ["Shift", "run", "दौड़ो"], ["Alt", "stroll", "टहलो"], ["X", "sneak", "दबे पाँव"], ["Space", "jump, climb, vault", "कूदो, चढ़ो, फाँदो"], ["Mouse", "look (click once to lock it)", "देखो (एक क्लिक से लॉक)"], ["E", "talk, enter, take", "बात, बैठो, उठाओ"], ["E (hold)", "open, load, sit", "खोलो, लादो, बैठो"], ["1–6", "gestures", "इशारे"], ["C", "camera", "कैमरा"], ["Q (hold)", "look back", "पीछे देखो"]];
+const FIGHT: Row[] = [["Click / K", "strike, or shoot while aiming", "मारो, या निशाना लेकर चलाओ"], ["Right click / Z", "guard, or aim", "बचाव, या निशाना"], ["Tab", "weapon wheel", "हथियार चुनो"], ["T", "next weapon", "अगला हथियार"], ["R", "reload", "फिर से भरो"]];
+const DRIVE: Row[] = [["W S A D", "accelerate, brake, steer", "रफ़्तार, ब्रेक, स्टीयर"], ["Space", "handbrake", "हैंडब्रेक"], ["F", "get out", "उतरो"], ["H", "horn", "हॉर्न"], ["L", "headlamps", "हेडलाइट"], ["Z X B", "indicators, hazard lights", "इंडिकेटर, हैज़र्ड"], ["Y", "fill up at the pump", "पंप पर तेल भरो"], ["R", "back on its wheels", "गाड़ी सीधी करो"], ["C", "camera", "कैमरा"]];
+const TASK: Row[] = [["Click · F", "photo: take it · put the camera away", "फ़ोटो: खींचो · कैमरा रखो"], ["Click · A D", "cricket: swing · lean", "क्रिकेट: घुमाओ · झुको"], ["Space · Esc", "scenes: next · skip", "सीन: आगे · छोड़ो"]];
+const GAME: Row[] = [["M", "map", "नक्शा"], ["J", "story and missions", "कहानी और मिशन"], ["I", "inventory", "इन्वेंटरी"], ["P", "photo mode", "फ़ोटो मोड"], ["F1", "this list", "यह सूची"], ["Esc", "pause", "रोको"]];
+const TOUCH: Row[] = [["Left stick", "walk or steer; push it all the way to run", "चलो या मोड़ो; पूरा धकेलो तो दौड़"], ["Drag", "look around", "चारों तरफ़ देखो"], ["Buttons", "strike, guard, jump; whatever is near shows its own", "मारो, बचो, कूदो; पास की चीज़ का बटन ख़ुद आएगा"]];
+const PAD: Row[] = [["Left stick", "walk or steer", "चलो या मोड़ो"], ["Right stick", "look", "देखो"], ["RT · LT", "strike or accelerate · aim or brake", "मारो या रफ़्तार · निशाना या ब्रेक"], ["A", "jump, handbrake", "कूदो, हैंडब्रेक"], ["X · B", "use, enter · get out", "काम, बैठो · उतरो"], ["Y", "camera", "कैमरा"], ["LB · RB", "horn · headlamps", "हॉर्न · हेडलाइट"], ["Start · Back", "pause · map", "रोको · नक्शा"]];
 
 export function ControlsGuide() {
   const en = useStore(s => s.settings.lang === "english"); const [pad, setPad] = useState(false);
@@ -16,9 +19,12 @@ export function ControlsGuide() {
   const Section = ({ title, rows }: { title: string; rows: Row[] }) => <section className="ctl-sec"><h3>{title}</h3><div className="help-grid">{rows.map(([k, a, h]) => <div key={k}><kbd>{k}</kbd> {en ? a : h}</div>)}</div></section>;
   return <div className="controls-guide">
     <Section title={en ? "On foot" : "पैदल"} rows={FOOT} />
-    <Section title={en ? "Driving" : "गाड़ी चलाना"} rows={DRIVE} />
+    <Section title={en ? "Fighting" : "लड़ाई"} rows={FIGHT} />
+    <Section title={en ? "Driving and boats" : "गाड़ी और नाव"} rows={DRIVE} />
+    <Section title={en ? "Tasks" : "काम"} rows={TASK} />
     <Section title={en ? "Game" : "गेम"} rows={GAME} />
+    <Section title={en ? "Phone" : "फ़ोन"} rows={TOUCH} />
     <Section title={`${en ? "Gamepad" : "गेमपैड"}${pad ? (en ? " · connected" : " · जुड़ा है") : ""}`} rows={PAD} />
-    <p className="muted small">{en ? "Each vehicle class handles differently: scooters are nimble, SUVs feel planted, buses and trucks need wide turns, the e-rickshaw is slow and steady." : "हर गाड़ी अलग चलती है: स्कूटर फुर्तीला, SUV भारी, बस-ट्रक को चौड़ा मोड़ चाहिए, ई-रिक्शा धीमा और स्थिर।"}</p>
+    <p className="muted small">{en ? "Every vehicle handles its own way: scooters are nimble, buses and trucks need room to turn, a rowing boat takes its time." : "हर गाड़ी अलग चलती है: स्कूटर फुर्तीला, बस-ट्रक को मोड़ने की जगह चाहिए, चप्पू वाली नाव आराम से चलती है।"}</p>
   </div>;
 }

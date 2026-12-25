@@ -20,11 +20,11 @@ import { metroPlan, metroZones, taken } from "./metroPlan";
 import { LIVE_ZONES } from "./propPlacement";
 import { Landmarks } from "./Landmarks";
 import { Boundary } from "./Boundary";
-import { useGraphics } from "../state/store";
+import { tl, useGraphics, useStore } from "../state/store";
 import { playerPos } from "./refs";
 
-/** Hook: load the map once; null while loading or if it is missing. */
-export function useGeo() { const [g, setG] = useState<GeoData | null>(getGeo()); useEffect(() => { let on = true; loadGeo().then(d => { if (on) setG(d); }); return () => { on = false; }; }, []); return g; }
+/** Hook: load the map once; null while loading. Without a map there is no city, so a failure goes back to the start screen, which offers another try. */
+export function useGeo() { const [g, setG] = useState<GeoData | null>(getGeo()); useEffect(() => { let on = true; loadGeo().then(d => { if (!on) return; if (d) setG(d); else useStore.getState().set({ screen: "error", errorText: tl("शहर का नक्शा नहीं मिल पाया। इंटरनेट देखो और फिर कोशिश करो।", "The map of the city could not be loaded. Check the connection and try again.") }); }); return () => { on = false; }; }, []); return g; }
 /** Called every frame by NightLights with the 0..1 night factor. */
 export function setCityNight(k: number) { facadeUniforms.uNight.value = k; facadeUniforms.uWet.value = weatherNow.wet; fabric().signMat.emissiveIntensity = k * 0.55; }
 export { city };

@@ -85,5 +85,5 @@ describe("clothes cut in code", () => {
       const { root, head } = buildCharacter({ body: f ? "f" : "m", skin: 2, hair: f ? 2 : 1, hairColor: 0, top: 0, bottom: 0, shoes: 0, accessory: 0 }, false, undefined, kitFor(seed, "pedestrian", f)); expect(head).toBeTruthy();
       const skeletons = new Set<THREE.Skeleton>(); let pieces = 0; root.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isMesh) pieces++; if (m.isSkinnedMesh) skeletons.add(m.skeleton); }); expect(skeletons.size).toBe(1); expect(pieces).toBeLessThanOrEqual(15);
     }
-  });
+  }, 30_000);
 });

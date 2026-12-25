@@ -264,12 +264,31 @@ function browsGeometry(f: boolean, detail: number) {
 // ---- hair ----
 /** Lowest point hair grows from, by how far forward the point is: high on the forehead, above the ears, down to the nape. */
 const hairline = (z: number) => 1.618 + 0.078 * ease(-0.085, -0.035, z) + 0.05 * ease(0.004, 0.05, z);
+/** How far (m) a point on the head lies above the edge of the hair. The painted roots on the forehead (faceArt.ts) follow the same line. */
+export const rootAbove = (ax: number, y: number, z: number, f: boolean) => y - hairline(z) + (f ? 0.003 - 0.012 * (1 - ease(0, 0.05, ax)) * ease(0.03, 0.055, z) : -0.007 * ease(0.004, 0.03, ax) * ease(0.03, 0.055, z));
 /** Thickness of hair: under the skin below the hairline, thin at it, full a few centimetres above, so there is no helmet edge. */
-const grown = (x: number, y: number, z: number, full: number, f = false) => { const a = y - hairline(z) + (f ? 0.003 - 0.012 * (1 - ease(0, 0.05, Math.abs(x))) * ease(0.03, 0.055, z) : -0.007 * ease(0.004, 0.03, Math.abs(x)) * ease(0.03, 0.055, z)); return full * ease(0, 0.05, a) - 0.005 * (1 - ease(-0.004, 0.012, a)); };
-const groove = (x: number, y: number, at: number, depth: number) => depth * Math.exp(-(((x - at) / 0.0042) ** 2)) * ease(1.758, 1.782, y);
+const grown = (x: number, y: number, z: number, full: number, f = false) => { const a = rootAbove(Math.abs(x), y, z, f); return full * ease(0, 0.05, a) - 0.005 * (1 - ease(-0.004, 0.012, a)); };
+/** The valley of a parting; the line of scalp in it is drawn by the shader, finer than any mesh. */
+const groove = (x: number, y: number, at: number, depth: number) => depth * Math.exp(-(((x - at) / 0.0075) ** 2)) * ease(1.758, 1.782, y);
+/** Where each style is parted (m from the middle). */
+const PARTING: Record<string, number> = { Hair_Long: 0, Hair_Buns: 0, Hair_Plait: 0, Hair_SimpleParted: -0.03 };
 /** Hair lies in locks, not in one sheet: ridges that run from the crown down the back and wander a little. The front, combed from the parting, stays smooth. */
 const locks = (x: number, y: number, z: number, k: number) => { const back = ease(-0.012, -0.07, z) * (1 - ease(1.7, 1.77, y)); if (back <= 0) return 0; const a = Math.atan2(x, z + 0.035) * 9.5, w = 0.9 * Math.sin(y * 21 + a * 0.35); return k * back * (0.0019 * Math.sin(a * 2.3 + w) + 0.0013 * Math.sin(a * 4.9 - w * 1.7 + 1.3) + 0.0006 * Math.sin(a * 9.1 + w * 2.2)); };
 const HAIR_FALL: Section[] = [[1.33, 0, -0.15, 0.07, 0.012], [1.42, 0, -0.145, 0.088, 0.02], [1.52, 0, -0.105, 0.094, 0.034], [1.6, 0, -0.066, 0.092, 0.05], [1.68, 0, -0.046, 0.089, 0.06], [1.745, 0, -0.036, 0.07, 0.056], [1.775, 0, -0.03, 0.03, 0.03]];
+/** A plait: lobes laid left and right in turn, each tucked under the next, hanging from the nape down the spine to a tie and a loose end. */
+const PLAIT = { top: 1.606, tie: 1.235, step: 0.0172 };
+const plaitZ = (y: number) => -0.1 - 0.05 * ease(1.62, 1.5, y) - 0.02 * ease(1.52, 1.38, y) + 0.012 * ease(1.36, 1.2, y);
+/** One lobe in its own directions: along its strands, and across them. */
+const lobe = (i: number, x: number, y: number) => { const k = Math.min(1, (i * PLAIT.step) / (PLAIT.top - PLAIT.tie)), w = 0.0295 - 0.011 * k, side = i % 2 ? 1 : -1, dx = x - side * w * 0.46, dy = y - (PLAIT.top - i * PLAIT.step), c = Math.cos(0.62), s = side * Math.sin(0.62); return { k, w, side, u: dx * c + dy * s, v: dy * c - dx * s }; };
+function plait(x: number, y: number, z: number) {
+  if (y > 1.68 || y < 1.12) return 0.2; let d = rod(x, y, z, [0, 1.65, plaitZ(1.65) + 0.012], [0, 1.596, plaitZ(1.596)], 0.036, 0.024);
+  const n = Math.round((PLAIT.top - y) / PLAIT.step), last = Math.floor((PLAIT.top - PLAIT.tie) / PLAIT.step);
+  for (let i = Math.max(0, n - 2); i <= Math.min(last, n + 2); i++) {
+    const { k, w, u, v } = lobe(i, x, y); d = smin(d, egg(u, v, z - plaitZ(PLAIT.top - i * PLAIT.step), 0, 0, 0, w * 0.92, 0.0152 - 0.0034 * k, w * 0.68), 0.0026);
+  }
+  d = Math.min(d, Math.max(Math.hypot(x, z - plaitZ(PLAIT.tie)) - 0.0125, Math.abs(y - PLAIT.tie + 0.008) - 0.0075)); // the tie
+  return smin(d, egg(x, y, z, 0, PLAIT.tie - 0.058, plaitZ(1.2) - 0.001, 0.0165, 0.052, 0.012), 0.004);
+}
 const ragged = (ax: number, y: number) => 0.0011 * Math.sin(ax * 2300 + y * 700) + 0.0008 * Math.sin(ax * 5100 - y * 400);
 const beardMask = (ax: number, y: number, z: number) => ease(-0.004, 0.01, 1.63 + 0.05 * ease(0.045, 0.06, ax) - y + ragged(ax, y)) * ease(0.0095, 0.014, Math.sqrt((ax * 0.6) ** 2 + (y - 1.6225) ** 2)) * ease(-0.02, 0, z) * ease(1.572, 1.584, y);
 const tacheMask = (ax: number, y: number, z: number) => { const mid = 1.6386 - 0.0052 * Math.pow(ease(0.002, 0.03, ax), 1.4), half = 0.0036 * (1 - 0.72 * ease(0.007, 0.028, ax)) * (0.7 + 0.3 * ease(0, 0.0035, ax)); return ease(1.05, 0.4, Math.abs(y - mid + ragged(ax, y) * 0.55) / half) * ease(0.0295, 0.0255, ax) * ease(0.05, 0.06, z); };
@@ -277,9 +296,10 @@ export interface HairStyle { field: Sdf; min: V3; max: V3; cell?: number; keep: 
 const outside = (f: boolean) => (x: number, y: number, z: number) => (z < 0.03 || y > hairline(z) - 0.009) && headField(Math.abs(x), y, z, f) > -0.0035;
 export const HAIR_STYLES: Record<string, HairStyle> = {
   Hair_Buzzed: { field: (x, y, z) => skull(Math.abs(x), y, z, false) - grown(x, y, z, 0.0055), min: [-0.1, 1.6, -0.13], max: [0.1, 1.83, 0.11], keep: outside(false) },
-  Hair_SimpleParted: { field: (x, y, z) => skull(Math.abs(x), y, z, false) - grown(x, y, z, 0.0105 + 0.014 * ease(1.715, 1.785, y) + 0.004 * ease(0, 0.06, z) * ease(1.745, 1.775, y) + 0.004 * ease(-0.03, 0.05, x)) + groove(x, y, -0.03, 0.008) - locks(x, y, z, 0.8), min: [-0.115, 1.59, -0.145], max: [0.115, 1.86, 0.13], keep: outside(false) },
-  Hair_Long: { field: (x, y, z) => smin(skull(Math.abs(x), y, z, true) - grown(x, y, z, 0.0125, true) + groove(x, y, 0, 0.007), loft(HAIR_FALL, x, y, z), 0.018) - locks(x, y, z, 1.15), min: [-0.125, 1.31, -0.2], max: [0.125, 1.84, 0.12], keep: outside(true) },
-  Hair_Buns: { field: (x, y, z) => smin(skull(Math.abs(x), y, z, true) - grown(x, y, z, 0.0105, true) + groove(x, y, 0, 0.005), ball(x, y, z, 0, 1.712, -0.132, 0.036), 0.014) - locks(x, y, z, 0.6), min: [-0.11, 1.59, -0.19], max: [0.11, 1.84, 0.12], keep: outside(true) },
+  Hair_SimpleParted: { field: (x, y, z) => skull(Math.abs(x), y, z, false) - grown(x, y, z, 0.0105 + 0.014 * ease(1.715, 1.785, y) + 0.004 * ease(0, 0.06, z) * ease(1.745, 1.775, y) + 0.004 * ease(-0.03, 0.05, x)) + groove(x, y, -0.03, 0.0045) - locks(x, y, z, 0.8), min: [-0.115, 1.59, -0.145], max: [0.115, 1.86, 0.13], keep: outside(false) },
+  Hair_Long: { field: (x, y, z) => smin(skull(Math.abs(x), y, z, true) - grown(x, y, z, 0.0125, true) + groove(x, y, 0, 0.0036), loft(HAIR_FALL, x, y, z), 0.018) - locks(x, y, z, 1.15), min: [-0.125, 1.31, -0.2], max: [0.125, 1.84, 0.12], keep: outside(true) },
+  Hair_Buns: { field: (x, y, z) => smin(skull(Math.abs(x), y, z, true) - grown(x, y, z, 0.0105, true) + groove(x, y, 0, 0.0032), ball(x, y, z, 0, 1.712, -0.132, 0.036), 0.014) - locks(x, y, z, 0.6), min: [-0.11, 1.59, -0.19], max: [0.11, 1.84, 0.12], keep: outside(true) },
+  Hair_Plait: { field: (x, y, z) => smin(skull(Math.abs(x), y, z, true) - grown(x, y, z, 0.0108, true) + groove(x, y, 0, 0.0034) - locks(x, y, z, 0.5), plait(x, y, z), 0.012), min: [-0.11, 1.12, -0.21], max: [0.11, 1.84, 0.12], cell: 0.0042, keep: outside(true) },
   Hair_Beard: { field: (x, y, z) => { const ax = Math.abs(x); return headField(ax, y, z, false) - (0.0052 * beardMask(ax, y, z) - 0.0024); }, min: [-0.09, 1.56, -0.03], max: [0.09, 1.7, 0.12], cell: 0.0055, keep: (x, y, z) => beardMask(Math.abs(x), y, z) > 0.06 },
   Hair_Moustache: { field: (x, y, z) => { const ax = Math.abs(x); return headField(ax, y, z, false) - (0.0044 * tacheMask(ax, y, z) - 0.0016); }, min: [-0.04, 1.615, 0.05], max: [0.04, 1.655, 0.115], cell: 0.002, keep: (x, y, z) => tacheMask(Math.abs(x), y, z) > 0.1 },
 };
@@ -299,20 +319,26 @@ function strandMaps() {
 // ---- assembly ----
 const made = new Map<string, HumanAsset>();
 const once = (key: string, make: () => HumanAsset) => { let a = made.get(key); if (!a) { a = make(); made.set(key, a); } return a; };
-function rig(meshes: [string, THREE.BufferGeometry, THREE.Material][], scale: number): HumanAsset {
+function rig(meshes: [string, THREE.BufferGeometry, THREE.Material][], scale: number, narrow = 0): HumanAsset {
   const scene = new THREE.Group(), figure = new THREE.Group(); figure.name = "Figure"; const bones = makeBones(); figure.add(bones[0]); figure.updateMatrixWorld(true); const skeleton = new THREE.Skeleton(bones);
   for (const [name, geo, material] of meshes) { const m = new THREE.SkinnedMesh(geo, material); m.name = name; m.frustumCulled = false; figure.add(m); m.bind(skeleton, new THREE.Matrix4()); }
+  if (narrow) { bones[BONE.upperarm_l].position.x -= narrow; bones[BONE.upperarm_r].position.x += narrow; }
   figure.scale.setScalar(scale); scene.add(figure); return { scene, scenes: [scene], animations: [] };
 }
-/** Women stand a little shorter on the same skeleton. */
+/** Women stand a little shorter on the same skeleton, with the arms set closer. */
 export const FEMALE_SCALE = 0.945;
+const SHOULDERS_IN = 0.0125;
 /** Body, eyes and brows. Detail 1 is for close-ups; lower values are coarser, for the crowd. */
 export const humanBody = (f: boolean, detail = 1) => once(["body", f, detail].join(), () => rig([
   ["Body", toGeometry(bodyPatch(f, detail), skinPaint(f)), detail >= 0.5 ? skinMaterial(f) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58 })],
   ["Eyes", eyesGeometry(detail), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06 })],
   ["Eyebrows", browsGeometry(f, detail), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })],
-], f ? FEMALE_SCALE : 1));
+], f ? FEMALE_SCALE : 1, f ? SHOULDERS_IN : 0));
 export const humanHair = (name: string, detail = 1) => once(["hair", name, detail].join(), () => {
   const h = HAIR_STYLES[name] ?? HAIR_STYLES.Hair_SimpleParted, uv = (x: number, y: number, z: number): [number, number] => [Math.abs(Math.atan2(x, z + 0.012)) * 0.9, y * 3];
-  return rig([[name, toGeometry(polygonise(h.field, h.min, h.max, (h.cell ?? (detail >= 1 ? 0.0048 : 0.0068)) / detail, h.keep), (_x, _y, _z, o) => { o.setRGB(1, 1, 1); }, hairWeights, uv), hairMaterial(strandMaps())]], 1);
+  const geo = toGeometry(polygonise(h.field, h.min, h.max, (h.cell ?? (detail >= 1 ? 0.0048 : 0.0068)) / detail, h.keep), (_x, _y, _z, o) => { o.setRGB(1, 1, 1); }, hairWeights, uv);
+  const P = geo.getAttribute("position"), at = PARTING[name], part = new Float32Array(P.count); for (let i = 0; i < P.count; i++) part[i] = at === undefined ? 9 : P.getX(i) - at;
+  if (name === "Hair_Plait") { const U = geo.getAttribute("uv"); for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i); if (y > PLAIT.top || y < PLAIT.tie + 0.004 || P.getZ(i) > -0.07) continue; const n = Math.round((PLAIT.top - y) / PLAIT.step); let best = lobe(Math.max(0, n - 1), x, y); for (const j of [n, n + 1]) { const q = lobe(j, x, y); if (Math.hypot(q.u / 2.2, q.v) < Math.hypot(best.u / 2.2, best.v)) best = q; } U.setXY(i, best.v * 11 + best.side, best.u * 3); part[i] = best.side; } } // strands lie along each lobe
+  geo.setAttribute("part", new THREE.BufferAttribute(part, 1));
+  return rig([[name, geo, hairMaterial(strandMaps())]], 1);
 });

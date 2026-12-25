@@ -31,7 +31,7 @@ export const stepsFor = ({ herself, figures }: { herself: number; figures: numbe
   () => { humanClips(); halfClips(); },
   () => faceArt(true), () => faceArt(false),
   // Kanupriya
-  () => humanBody(true, herself), () => humanHair("Hair_Long", herself), () => topGeometry("kurti", true, herself), () => bottomGeometry("jeans", true, herself), () => shoeGeometry("std", herself), () => bandGeometry("strap", "kurti", true, herself),
+  () => humanBody(true, herself), () => humanHair("Hair_Plait", herself), () => topGeometry("kurti", true, herself), () => bottomGeometry("jeans", true, herself), () => shoeGeometry("std", herself), () => bandGeometry("strap", "kurti", true, herself),
   // everyone else, and the same people coarser, across the street or riding in the traffic
   ...[...new Set([figures, ...RIDER_DETAIL])].flatMap(folk),
   // every vehicle, near and far
@@ -44,11 +44,12 @@ let ready: Promise<void> | null = null;
 /** Run every step once, reporting 0..1. Later calls share the same promise. */
 export function prepareWorld(report: (fraction: number) => void = () => undefined): Promise<void> {
   return (ready ??= (async () => {
-    let last = performance.now(); const steps = [...stepsFor(graphicsNow()), ...cast()];
+    let last = performance.now(); const things = stepsFor(graphicsNow()), steps = [...things, ...cast()], rest = (ms: number) => new Promise(r => setTimeout(r, ms));
     for (let i = 0; i < steps.length; i++) {
+      while (haste.gentle && i >= things.length) { await rest(80); last = performance.now(); } // dressing people is the heavy part: it waits for Play
       steps[i]();
-      if (haste.gentle) { await new Promise(r => setTimeout(r, 55)); last = performance.now(); continue; }
-      if (performance.now() - last > 12) { report((i + 1) / steps.length); await new Promise(r => setTimeout(r, 0)); last = performance.now(); }
+      if (haste.gentle) { await rest(80); last = performance.now(); continue; }
+      if (performance.now() - last > 12) { report((i + 1) / steps.length); await rest(0); last = performance.now(); }
     }
     report(1);
   })());

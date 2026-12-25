@@ -37,7 +37,7 @@ const DEFAULT_SETTINGS: Settings = { atmosphere: "cycle", cleanLanguage: true, l
   touch: typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0) };
 
 /** Kanupriya Tommy's signature look (editable in the character studio). */
-export const PROTAGONIST_LOOK: Appearance = { ...DEFAULT_APPEARANCE, body: "f", skin: 2, hair: 4, hairColor: 0, top: 2, bottom: 1, shoes: 2, accessory: 1 };
+export const PROTAGONIST_LOOK: Appearance = { ...DEFAULT_APPEARANCE, body: "f", skin: 2, hair: 5, hairColor: 0, top: 2, bottom: 1, shoes: 2, accessory: 1 };
 
 export const useStore = create<Store>((set, get) => {
   const local = typeof window !== "undefined" ? loadLocal() : {};

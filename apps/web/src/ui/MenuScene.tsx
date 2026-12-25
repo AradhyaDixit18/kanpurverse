@@ -30,6 +30,7 @@ import { playerPos } from "../game/refs";
 import { Boundary } from "../game/Boundary";
 import { graphicsNow, useGraphics, useStore } from "../state/store";
 import { readSoloSave } from "../state/soloSave";
+import { useDressing } from "./dressing";
 
 type P2 = [number, number];
 /** Where the lens stands, on the south footpath of The Mall, and the way it looks: across the road to the mall. */
@@ -39,12 +40,12 @@ const PARKED: { kind: VehicleKind; x: number; z: number; yaw: number; color: num
 const FLOW: { kind: VehicleKind; color: number; v: number }[] = [{ kind: "auto", color: 0x2e8b57, v: 7.5 }, { kind: "sedan", color: 0xe8e8e8, v: 10.5 }, { kind: "bike", color: 0x9a1f1f, v: 9.5 }, { kind: "erickshaw", color: 0x2f6fb0, v: 5.6 }, { kind: "compactsuv", color: 0x2b6cb0, v: 10 }, { kind: "scooter", color: 0xc9a227, v: 8.2 }, { kind: "auto", color: 0x2e8b57, v: 7 }, { kind: "bus", color: 0x2f7d4f, v: 8 }, { kind: "taxi", color: 0xf2c230, v: 9.6 }, { kind: "bike", color: 0x1f2f6b, v: 10.4 }];
 
 /** The evening runs from low sun to lamplight in three and a half minutes, then back again. */
-function Evening() { const since = useRef(0); useFrame((_, dt) => { since.current += Math.min(dt, 0.1); const k = (since.current / 210) % 2, t = k < 1 ? k : 2 - k; renderWorldTime.v = (17.35 + 1.75 * t * t * (3 - 2 * t)) / 24; }, -5); return null; }
+function Evening() { const since = useRef(0), hour = useRef(17.35); useFrame((_, dt) => { const d = Math.min(dt, 0.1), on = !!useDressing.getState().on; if (!on) since.current += d; const k = (since.current / 210) % 2, t = k < 1 ? k : 2 - k, want = on ? 16.7 : 17.35 + 1.75 * t * t * (3 - 2 * t); hour.current += (want - hour.current) * (1 - Math.exp(-d * 1.5)); renderWorldTime.v = hour.current / 24; }, -5); return null; } // clothes are chosen in good light
 
 function Town({ geo, ready }: { geo: GeoData; ready: () => void }) {
-  const g = useGraphics(), yard = useMemo(() => new TileYard(cityStream, { reach: 1, close: g.tiles > 1 ? 1 : 0, near: g.trims * 0.8, mask: g.groundMask, shadows: g.shadows !== "off", small: false, pace: 2 }, null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const g = useGraphics(), yard = useMemo(() => new TileYard(cityStream, { reach: 1, close: g.tiles > 1 ? 1 : 0, near: g.trims * 0.8, mask: g.groundMask, shadows: g.shadows !== "off", small: false, pace: 2, skip: (tx, tz) => tx < 1 || tz > -2 }, null), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { yard.open(); city.yard = yard; return () => { if (city.yard === yard) city.yard = null; yard.dispose(); }; }, [yard]);
-  const told = useRef(0); useFrame((_, dt) => { yard.update(LENS.x, LENS.z, false); if (told.current >= 0 && yard.settled) { told.current += dt; if (told.current > 0.9) { told.current = -1; ready(); } } });
+  const told = useRef(0); useFrame((_, dt) => { yard.update(LENS.x, LENS.z, told.current >= 0); if (told.current >= 0 && yard.settled) { told.current += Math.min(dt, 0.1); if (told.current > 0.6) { told.current = -1; ready(); } } });
   return <><primitive object={yard.root} /><Boundary name="trees"><Trees yard={yard} physics={null} /></Boundary><Boundary name="landmarks"><Landmarks geo={geo} solid={false} /></Boundary></>;
 }
 
@@ -61,13 +62,27 @@ function Traffic({ geo }: { geo: GeoData }) {
   if (!ways.length) return null; return <>{FLOW.slice(0, n).map((f, i) => { const w = ways[i % ways.length], lane = i % 4 < 2 ? 1 : Math.min(2, w.lanes - 1), off = w.w / 2 - ((lane + 0.5) * (w.w / 2 + w.right)) / w.lanes; return <Passer key={i} way={{ pts: w.pts, from: w.from, to: w.to, off }} start={w.from + ((i * 0.37 + 0.12) % 1) * (w.to - w.from)} seed={i} {...f} />; })}</>;
 }
 
-function Her() { const live = useStore(s => s.game.outfit), look = useStore(s => s.appearance), outfit = useMemo(() => (readSoloSave()?.game?.outfit as Outfit | undefined) ?? live, [live]), [x, z] = at(2.95, 0.92); return <group position={[x, 0, z]} rotation={[0, Math.atan2(LENS.x - x, LENS.z - z) + 0.3, 0]}><HumanAvatar appearance={look} anim="idle" protagonist outfit={outfit} /></group>; }
+const HER = at(2.95, 0.92), FACING = Math.atan2(LENS.x - HER[0], LENS.z - HER[1]);
+function Her() {
+  const live = useStore(s => s.game.outfit), own = useStore(s => s.appearance), trying = useDressing(s => s.on), anim = useDressing(s => s.anim), kept = useMemo(() => (readSoloSave()?.game?.outfit as Outfit | undefined) ?? live, [live, trying === null]), box = useRef<THREE.Group>(null); // eslint-disable-line react-hooks/exhaustive-deps
+  useFrame((_, dt) => { const g = box.current; if (!g) return; const d = useDressing.getState(), want = FACING + (d.on ? 0.12 : 0.3) + d.turn; g.rotation.y += (want - g.rotation.y) * (1 - Math.exp(-dt * 9)); });
+  return <group ref={box} position={[HER[0], 0, HER[1]]} rotation={[0, FACING + 0.3, 0]}><HumanAvatar appearance={trying?.look ?? own} anim={trying ? anim : "idle"} protagonist outfit={trying?.outfit ?? kept} /></group>;
+}
 
-/** A slow drift, and a little of the pointer's movement. */
+/** A slow drift, and a little of the pointer's movement. On the character page the lens walks up to her and sets her in the free part of the screen. */
 function Lens() {
-  const eye = useRef({ x: 0, y: 0 }), look = useMemo(() => new THREE.Vector3(), []);
-  useFrame(({ camera, clock, pointer }, dt) => { const t = clock.elapsedTime, k = 1 - Math.exp(-dt * 1.6), calm = useStore.getState().settings.reduceMotion ? 0 : 1, cam = camera as THREE.PerspectiveCamera, tall = cam.aspect < 1; eye.current.x += (pointer.x * 0.22 - eye.current.x) * k; eye.current.y += (pointer.y * 0.09 - eye.current.y) * k;
-    const side = (Math.sin(t * 0.07) * 0.34 + eye.current.x) * calm, up = (Math.sin(t * 0.09 + 1) * 0.07 + eye.current.y) * calm, fore = Math.sin(t * 0.05) * 0.16 * calm - (tall ? 0.8 : 0); const p = at(fore, side + (tall ? 0.75 : 0)); cam.position.set(p[0], LENS.y + up, p[1]); const a = at(20, side * 0.2 + (tall ? 1.4 : 0)); look.set(a[0], LENS.y + 20 * Math.tan(LENS.rise), a[1]); cam.lookAt(look); const fov = tall ? 58 : 43; if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); } });
+  const eye = useRef({ x: 0, y: 0, k: 0, near: 0 }), look = useMemo(() => new THREE.Vector3(), []), mix = THREE.MathUtils.lerp;
+  useFrame(({ camera, clock, pointer, size }, dt) => {
+    const t = clock.elapsedTime, k = 1 - Math.exp(-dt * 1.6), calm = useStore.getState().settings.reduceMotion ? 0 : 1, cam = camera as THREE.PerspectiveCamera, tall = cam.aspect < 1, e = eye.current, d = useDressing.getState(); e.x += (pointer.x * 0.22 - e.x) * k; e.y += (pointer.y * 0.09 - e.y) * k;
+    const go = 1 - Math.exp(-dt * 4.5); e.k += ((d.on ? 1 : 0) - e.k) * go; e.near += ((d.close ? 1 : 0) - e.near) * go; if (!d.on && e.k < 0.002) e.k = 0;
+    const side = (Math.sin(t * 0.07) * 0.34 + e.x) * calm, up = (Math.sin(t * 0.09 + 1) * 0.07 + e.y) * calm, fore = Math.sin(t * 0.05) * 0.16 * calm - (tall ? 0.8 : 0), p = at(fore, side + (tall ? 0.75 : 0)), a = at(20, side * 0.2 + (tall ? 1.4 : 0));
+    // how much of her must fit, and into what share of the height
+    const fov = mix(tall ? 58 : 43, tall ? 60 : 32, e.k), room = mix(2.3, 0.7, e.near) / (tall ? 0.42 : 1), away = room / (2 * Math.tan(((tall ? 60 : 32) * Math.PI) / 360)), eyes = mix(1.02, 1.5, e.near), mid = mix(0.74, 1.46, e.near);
+    cam.position.set(mix(p[0], HER[0] + Math.sin(FACING) * away, e.k), mix(LENS.y + up, eyes, e.k), mix(p[1], HER[1] + Math.cos(FACING) * away, e.k));
+    look.set(mix(a[0], HER[0], e.k * e.k), mix(LENS.y + 20 * Math.tan(LENS.rise), mid, e.k), mix(a[1], HER[1], e.k * e.k)); cam.lookAt(look);
+    if (e.k > 0) cam.setViewOffset(size.width, size.height, tall ? 0 : (-Math.min(600, size.width * 0.55) / 2) * e.k, tall ? 0.27 * size.height * e.k : 0, size.width, size.height); else if (cam.view?.enabled) cam.clearViewOffset();
+    if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  });
   return null;
 }
 /** The scene is lit and shaded round the spot where the player stands; here that is the lens. */
