@@ -20,7 +20,7 @@ import { Sitter } from "./seating";
 import { bandGeometry, bottomGeometry, cloth, hides, shoeGeometry, solid, topGeometry, type BottomCut, type ShoeCut, type TopCut, type Weave } from "./proceduralClothes";
 
 /** What a seated person is sitting on, which decides the driving pose. */
-export type Ride = "car" | "bike" | "boat";
+export type Ride = "car" | "bike" | "boat" | "oars";
 
 /** Gameplay state to clip. Walking and running blend by speed instead (see locomotion); their entry here names the main gait. */
 export function clipFor(anim: AnimState, ride: Ride = "car"): { clip: string; timeScale: number; once?: boolean } {
@@ -31,7 +31,7 @@ export function clipFor(anim: AnimState, ride: Ride = "car"): { clip: string; ti
     case "jump": return { clip: "Jump_Loop", timeScale: 1 };
     case "fall": return { clip: "Jump_Loop", timeScale: 0.8 };
     case "sit": return { clip: "Sitting_Idle_Loop", timeScale: 1 };
-    case "drive": return { clip: ride === "bike" ? "Riding_Loop" : ride === "boat" ? "Rowing_Loop" : "Driving_Loop", timeScale: 1 };
+    case "drive": return { clip: ride === "bike" ? "Riding_Loop" : ride === "boat" ? "Rowing_Loop" : ride === "oars" ? "Sitting_Idle_Loop" : "Driving_Loop", timeScale: 1 };
     case "dance": case "celebrate": return { clip: "Dance_Loop", timeScale: 1 };
     case "talk": case "laugh": case "spit": return { clip: "Idle_Talking_Loop", timeScale: 1 };
     case "wave": case "highfive": return { clip: "Interact", timeScale: 1 };

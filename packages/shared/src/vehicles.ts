@@ -3,7 +3,7 @@ export interface VehicleSpec {
   accel: number; max: number; turn: number; size: [number, number, number]; seats: number; wheelR: number;
   wheelBase: number; steerLock: number; brake: number; grip: number; drag: number; response: number; steerFade: number;
   /** Visual/handling family. */
-  cls: "car" | "two" | "three" | "heavy" | "pedal";
+  cls: "car" | "two" | "three" | "heavy" | "pedal" | "boat";
 }
 type S = Omit<VehicleSpec, "turn" | "seats" | "drag"> & { drag?: number; seats?: number };
 const v = (s: S): VehicleSpec => ({ turn: 2, seats: 2, drag: s.cls === "two" ? 0.0022 : s.cls === "heavy" ? 0.0026 : 0.0016, ...s });
@@ -26,7 +26,10 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   van:        v({ cls: "heavy", accel: 6,   max: 22,  size: [1.55, 1.85, 3.8], wheelR: 0.33, wheelBase: 2.25, steerLock: 0.58, brake: 10, grip: 0.78, response: 5.5, steerFade: 14 }),
   schoolbus:  v({ cls: "heavy", accel: 4.5, max: 20,  size: [2.4, 2.9, 8.0],   wheelR: 0.45, wheelBase: 4.6,  steerLock: 0.52, brake: 10, grip: 0.65, response: 3.5, steerFade: 14 }),
   bus:        v({ cls: "heavy", accel: 4.2, max: 22,  size: [2.5, 3.1, 10.5],  wheelR: 0.5,  wheelBase: 6.0,  steerLock: 0.5,  brake: 10, grip: 0.62, response: 3.2, steerFade: 14 }),
-  truck:      v({ cls: "heavy", accel: 4.5, max: 22,  size: [2.4, 2.8, 7.5],   wheelR: 0.5,  wheelBase: 4.2,  steerLock: 0.52, brake: 10, grip: 0.62, response: 3.4, steerFade: 14 }),
+  truck: v({ cls: "heavy", accel: 4.5, max: 22, size: [2.4, 2.8, 7.5], wheelR: 0.5, wheelBase: 4.2, steerLock: 0.52, brake: 10, grip: 0.62, response: 3.4, steerFade: 14 }),
+  // Boats float at half height: `size[1] / 2` is how far their middle sits above the waterline.
+  rowboat: v({ cls: "boat", accel: 1.5, max: 2.7, size: [1.7, 1.0, 6.2], wheelR: 0.3, wheelBase: 3, steerLock: 0.6, brake: 1.2, grip: 0.4, response: 3, steerFade: 6 }),
+  motorboat: v({ cls: "boat", accel: 3.4, max: 12.5, size: [2.0, 1.1, 5.2], wheelR: 0.3, wheelBase: 2.6, steerLock: 0.5, brake: 2.5, grip: 0.4, response: 3, steerFade: 9 }),
 };
 
 /**
@@ -52,8 +55,12 @@ export const VEHICLE_INFO: Record<VehicleKind, { name: string; nameHi: string; c
   schoolbus: { name: "Peeli School Bus", nameHi: "पीली स्कूल बस", cls: "School bus", clsHi: "स्कूल बस" },
   bus: { name: "Nagar Sewa Bus", nameHi: "नगर सेवा बस", cls: "City bus", clsHi: "सिटी बस" },
   truck: { name: "Horn OK Truck", nameHi: "हॉर्न ओके ट्रक", cls: "Goods truck", clsHi: "ट्रक" },
+  rowboat: { name: "Nishad Naav", nameHi: "निषाद नाव", cls: "Rowing boat", clsHi: "चप्पू वाली नाव" },
+  motorboat: { name: "Ganga Lehar", nameHi: "गंगा लहर", cls: "Motor boat", clsHi: "मोटर बोट" },
 };
 export const TWO_WHEELERS: readonly VehicleKind[] = ["bike", "cruiser", "sportbike", "scooter"];
+/** Everything that runs on the road. */
+export const LAND_KINDS = (Object.keys(VEHICLE_SPECS) as VehicleKind[]).filter(k => VEHICLE_SPECS[k].cls !== "boat");
 
 
 export type VehicleSeat = "driver" | "passenger";
@@ -78,6 +85,9 @@ export function vehicleSeats(kind: VehicleKind): { driver: SeatPlace; rest: Seat
     case "auto": return { driver: at(0, 0.72, 0.2, 0.1, [0.15, 0.495, 0.42], [0.34, 1.005, 0.3]), rest: [0.33, -0.33].map(x => at(x, 0.79, -0.68, -0.1, [0.09, 0.495, 0.44])) };
     case "erickshaw": return { driver: at(0, 0.84, 0.46, 0.1, [0.14, 0.555, 0.4], [0.32, 1.065, 0.21]), rest: [...[0.3, -0.3].map(x => at(x, 0.81, -1.14, -0.08, [0.09, 0.555, 0.44])), ...[0.3, -0.3].map(x => at(x, 0.81, 0.08, -0.05, [0.09, 0.555, 0.44], null, Math.PI))] };
     case "cyclerickshaw": return { driver: at(0, 0.965, 0.17, 0.44, [0.14, 0.5, 0.17], [0.29, 1.025, 0.45]), rest: [0.22, -0.22].map(x => at(x, 0.84, -0.6, -0.1, [0.08, 0.52, 0.44])) };
+    // Heights in a boat are from the waterline. A rower sits with their back to the bow.
+    case "rowboat": return { driver: at(0, 0.24, 0.02, 0, [0.16, 0.06, 0.62], [0.2, 0.7, 0.42], Math.PI), rest: [at(0, 0.28, 1.6, -0.05, [0.12, 0.04, 0.42], null, Math.PI)] };
+    case "motorboat": return { driver: at(-0.45, 0.41, 0.08, -0.05, [0.1, 0.12, 0.62], [0.16, 0.86, 0.36]), rest: [at(0.45, 0.41, 0.08, -0.08, [0.1, 0.12, 0.58])] };
     case "van": return { driver: at(-w * 0.24, 0.8, 0.98, 0, [0.1, 0.58, 0.58], [0.17, 1.12, 0.42]), rest: [at(w * 0.24, 0.8, 0.98, 0, [0.1, 0.58, 0.58])] };
     default: { const lorry = kind === "truck", y = lorry ? 1.3 : 1.2, z = lorry ? 2.7 : l / 2 - 1.15; return { driver: at(-w * 0.25, y, z, 0, [0.1, y - 0.3, 0.52], [0.2, y + 0.34, 0.44]), rest: [at(w * 0.25, y, lorry ? z : z - 1.3, 0, [0.1, y - 0.3, 0.42])] }; }
   }

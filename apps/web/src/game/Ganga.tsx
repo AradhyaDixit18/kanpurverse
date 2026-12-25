@@ -23,6 +23,8 @@ type P2 = [number, number];
 const HALF = GEO_WORLD_SIZE / 2, EDGE = HALF - 60; export const RIVER_Y = WATER_Y;
 /** Walls that keep people and cars out of the water belong to this group, so boats can ignore them. */
 export const SHORE_GROUP = 6;
+/** Steps that run on under the surface: solid for a hull, no place to stand. */
+export const SHALLOWS_GROUP = 7;
 /** Parmat Ghat frame: centre on the bank, along-bank unit vector and the unit normal pointing into the river. */
 export const GHAT = { c: [-314.4, -1942.2] as P2, along: [0.86, 0.51] as P2, into: [0.51, -0.86] as P2, width: 110 };
 /** Ghat-local (x along the bank, z toward the water) → world, matching the group rotation below. */
@@ -86,7 +88,7 @@ export function diyaField(count = 54, width = GHAT.width) {
   return out;
 }
 const clay = new THREE.MeshStandardMaterial({ color: 0x9a5a34, roughness: 0.9 }), flame = new THREE.MeshBasicMaterial({ color: 0xffb24a, toneMapped: false });
-const MOORED: [x: number, z: number, turn: number, kind: 0 | 1, paint: number][] = [[-50, 7.4, 0.3, 0, 0x2f5f86], [-38, 9.6, 1.7, 1, 0x1c1d20], [-27, 6.6, -0.3, 0, 0x8a3a26], [-8, 7.2, 0.25, 0, 0x2f6b4a], [2, 10.4, 1.5, 1, 0x20242a], [11, 6.8, -0.2, 0, 0x35608a], [28, 7.4, 0.35, 0, 0xb07a2a], [48, 9.4, 1.75, 1, 0x1a1c1e]];
+const MOORED: [x: number, z: number, turn: number, kind: 0 | 1, paint: number][] = [[-50, 7.4, 0.3, 0, 0x2f5f86], [-38, 9.6, 1.7, 1, 0x1c1d20], [-27, 6.6, -0.3, 0, 0x8a3a26], [2, 10.4, 1.5, 1, 0x20242a], [28, 7.4, 0.35, 0, 0xb07a2a], [48, 9.4, 1.75, 1, 0x1a1c1e]];
 
 function ParmatGhat() {
   const W = GHAT.width, boats = useRef<THREE.Group>(null), afloat = useRef<THREE.Group>(null);
@@ -96,6 +98,7 @@ function ParmatGhat() {
   useFrame(({ clock }) => { const t = clock.elapsedTime, k = nightFactor(); flame.color.setRGB(1 + k * 1.6, 0.62 + k * 0.7, 0.22 + k * 0.1); if (afloat.current) { afloat.current.position.y = RIVER_Y + Math.sin(t * 1.1) * 0.012; afloat.current.position.x = Math.sin(t * 0.07) * 0.6; } boats.current?.children.forEach((b, i) => { b.position.y = RIVER_Y + 0.06 + Math.sin(t * 1.3 + i) * 0.045; b.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.03; b.rotation.x = Math.sin(t * 0.7 + i) * 0.012; }); });
   return <group position={[GHAT.c[0], 0, GHAT.c[1]]} rotation={[0, ghatYaw, 0]} name="parmat-ghat">
     <RigidBody type="fixed" colliders={false}>
+      <CuboidCollider collisionGroups={interactionGroups(SHALLOWS_GROUP)} args={[W / 2, 0.3, 1.35]} position={[0, 0.3, 1.45]} />
       <CuboidCollider args={[W / 2, TOP / 2, 5]} position={[0, TOP / 2, -STEPS * STEP_D - 5]} />
       {Array.from({ length: STEPS }, (_, i) => { const y = TOP - ((i + 1) * (TOP - 0.22)) / STEPS; return <CuboidCollider key={i} args={[W / 2, y / 2, STEP_D / 2]} position={[0, y / 2, -STEPS * STEP_D + i * STEP_D + STEP_D / 2]} />; })}
       {Array.from({ length: 6 }, (_, i) => { const y = ((i + 1) * TOP) / 7; return <CuboidCollider key={"l" + i} args={[W / 2, y / 2, 0.25]} position={[0, y / 2, -19 + i * 0.5]} />; })}

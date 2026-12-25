@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { VEHICLE_SPECS, VEHICLE_SPAWNS, vehicleSeatPose, type VehicleKind } from "@kanpurverse/shared";
+import { LAND_KINDS, VEHICLE_SPECS, VEHICLE_SPAWNS, vehicleSeatPose, type VehicleKind } from "@kanpurverse/shared";
 import { plateText } from "../apps/web/src/game/vehicleModels";
 import { kitGeometry, wheelLayout, wheelMesh } from "../apps/web/src/game/vehicleKit";
 import { carField, carGeometry, DESIGNS } from "../apps/web/src/game/carBody";
 
-const kinds = Object.keys(VEHICLE_SPECS) as VehicleKind[];
+const kinds = LAND_KINDS as VehicleKind[];
 describe("vehicle detail", () => {
   it("registration plates use the Kanpur Nagar code in the Indian layout", () => {
     const seen = new Set<string>(); for (const v of VEHICLE_SPAWNS) { const t = plateText(v.kind, v.color); expect(t).toMatch(/^UP 78 [A-HJ-NPR-Z]{2} \d{4}$/); seen.add(t); }

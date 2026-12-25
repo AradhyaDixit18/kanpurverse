@@ -2,19 +2,19 @@
 /** In-game overlay: stats, mission tracker, interaction prompt, subtitles, toasts, minimap, mobile controls, menus. */
 import { useShallow } from "zustand/react/shallow";
 import { useEffect, useRef, useState } from "react";
-import { LANDMARKS, MISSIONS, SHOP_ITEMS, VEHICLE_SPECS, chapterFor, storyUnlocked, sideMissionsOpen, type AnimState } from "@kanpurverse/shared";
-import { getRoads, roadsNear } from "../game/roads";
+import { LANDMARKS, MISSIONS, SHOP_ITEMS, VEHICLE_SPECS, chapterFor } from "@kanpurverse/shared";
 import { camYaw } from "../game/input";
-import { useStore, tl } from "../state/store";
+import { useStore } from "../state/store";
 import { net } from "../net/client";
-import { playerPos, playerYaw } from "../game/refs";
-import { input, touchPress, once } from "../game/input";
+import { playerPos } from "../game/refs";
+import { input, touchPress } from "../game/input";
 import { sfx } from "../audio/sfx";
 import { DialoguePanel } from "./Dialogue";
 import { Cutscene, Credits } from "./Story";
 import { ControlsGuide } from "./Controls";
 import { Minimap, Guidance, WorldMap } from "./MapUI";
 import { ShopPanel } from "./ShopPanel";
+import { MetroPanel } from "./MetroPanel";
 import { StatusBars, VehicleNotice, KnockOut, InventoryPanel } from "./StatusHud";
 import { vehicleTelemetry } from "../game/refs";
 import { fuelTelemetry } from "../game/fuelRuntime";
@@ -64,7 +64,7 @@ export function HUD() {
       {/* interaction prompt */}
       {s.nearby && !s.dialogue && !(s.inVehicle && s.nearby.kind === "vehicle") && <div className="hud-prompt"><kbd>E</kbd> {s.nearby.label}</div>}
       {s.inVehicle && s.seat === "driver" && <Speedo />}
-      {s.inVehicle && <Timed key={s.inVehicle} ms={7000}><div className="hud-vehicle">{t("W/S throttle · brake · A/D steer · Space handbrake · L lights · H horn · F exit", "W/S रफ़्तार · ब्रेक · A/D मोड़ो · Space हैंडब्रेक · L लाइट · H हॉर्न · F उतरो")}</div></Timed>}
+      {s.inVehicle && <Timed key={s.inVehicle} ms={7000}><div className="hud-vehicle">{VEHICLE_SPECS[useStore.getState().vehicles[s.inVehicle]?.kind]?.cls === "boat" ? t("W row or throttle · S back · A/D turn · F step ashore near a bank or pier", "W खेओ या रफ़्तार · S पीछे · A/D मोड़ो · किनारे या घाट के पास F से उतरो") : t("W/S throttle · brake · A/D steer · Space handbrake · L lights · H horn · F exit", "W/S रफ़्तार · ब्रेक · A/D मोड़ो · Space हैंडब्रेक · L लाइट · H हॉर्न · F उतरो")}</div></Timed>}
       {/* subtitles */}
       {sub && s.settings.subtitles && <div className="hud-sub"><b>{sub.speaker}:</b> {sub.text}{sub.roman && s.settings.englishSubs && <div className="roman">{sub.roman}</div>}</div>}
       {/* toasts */}
@@ -74,6 +74,7 @@ export function HUD() {
       {!s.settings.touch && !panel && <Timed ms={12000}><div className="hud-hint muted">{t("Esc menu · M map · 1-6 emotes · F1 help", "Esc मेन्यू · M नक्शा · 1-6 इमोट · F1 मदद")}</div></Timed>}
       <DialoguePanel />
       <ShopPanel />
+      <MetroPanel />
       <StatusBars />
       <VehicleNotice />
       <KnockOut />
@@ -180,7 +181,6 @@ function GaragePanel({ close }: { close: () => void }) {
   return <><h2>{t("Rawatpur Garage", "रावतपुर गैराज")}</h2><p>{t("All city vehicles are available for solo exploration. Your own scooter is registered from the start; finish Laddoo Ka Chakkar to earn the hatchback.", "शहर की गाड़ियाँ अकेले चलाओ। स्कूटर अपना है; लड्डू का चक्कर पूरा करने पर हैचबैक मिलेगी।")}</p>
     <p>{t("Owned vehicles", "अपनी गाड़ियाँ")}: {s.ownedVehicles.join(", ")}</p><p className="muted">{t("Vehicle colours and upgrades: planned, not in this build.", "गाड़ी के रंग और अपग्रेड: योजना में, इस बिल्ड में नहीं।")}</p><button className="btn" onClick={close}>{t("Close", "बंद")}</button></>;
 }
-void once; void (0 as unknown as AnimState);
 
 /** Tank gauge, range, low-fuel warning and the refuel prompt. Reads fuelTelemetry on a timer; pedal vehicles show nothing. */
 function FuelGauge() {

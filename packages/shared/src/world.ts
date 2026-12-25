@@ -112,6 +112,10 @@ export const NPCS: NpcDef[] = [
 export const VEHICLE_HEIGHT = Object.fromEntries(Object.entries(VEHICLE_SPECS).map(([k, v]) => [k, v.size[1]])) as Record<VehicleKind, number>;
 export interface VehicleSpawn { id: string; kind: VehicleKind; p: [number, number]; ry: number; color: number }
 export const VEHICLE_SPAWNS: VehicleSpawn[] = [
+  // boats, moored where a walker can step in: two at Parmat Ghat, one at the Moti Jheel pier
+  { id: "v_boat_1", kind: "rowboat", p: [-319.3, -1949.6], ry: 1.036, color: 0x2f5f86 },
+  { id: "v_motorboat_1", kind: "motorboat", p: [-307.2, -1942.6], ry: 1.036, color: 0xb3231d },
+  { id: "v_boat_2", kind: "rowboat", p: [-3249, -731.6], ry: 1.57, color: 0x8a3a26 },
   { id: "v_auto_1", kind: "auto", p: [551.3, -283.9], ry: -1.922, color: 0x2e8b57 },
   { id: "v_hatch_1", kind: "hatchback", p: [493.1, -305.3], ry: -1.922, color: 0xc8102e },
   { id: "v_scooter_1", kind: "scooter", p: [501.1, -299.7], ry: 2.79, color: 0x3d8bff },

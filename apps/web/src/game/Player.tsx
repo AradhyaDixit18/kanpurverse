@@ -18,7 +18,7 @@ import { sfx } from "../audio/sfx";
 import { puff } from "./Dust";
 import { findClearVehicleExit } from "./vehicleExit";
 import { CHARACTER, createCharacterController, moveCharacter, turnLean, placeCharacter, cameraClampDistance, embeddedLift, stepVelocity, EMBED_PROBE } from "./characterPhysics";
-import { npcPositions, vehicleRuntime, playerPhysicsTelemetry, drivenRender, vehicleTelemetry, playerMotion } from "./refs";
+import { npcPositions, vehicleRuntime, playerPhysicsTelemetry, drivenRender, vehicleTelemetry, playerMotion, metroStops } from "./refs";
 import { stepBoom, newBoom, chaseTarget } from "./chaseCamera";
 
 /** Metres per second: a stroll (Alt or a light stick), out of breath, the normal jog, and a sprint. */
@@ -49,7 +49,7 @@ export function Player() {
     const spitting = action?.action === "spit" && elapsed < 450;
     if (action?.action === "spit" && lastStreet.current !== action.at) { lastStreet.current = action.at; window.dispatchEvent(new CustomEvent("kv:spit")); }
     if (consuming && lastStreet.current !== action?.at) { lastStreet.current = action!.at; sfx.packet(); vel.current = { x: 0, z: 0 }; }
-    const paused = s.paused || !!s.dialogue || !!s.cutscene || !!s.credits || !!s.shop || !!s.dead || consuming || spitting; const sens = s.settings.sensitivity * (s.settings.invertY ? -1 : 1);
+    const paused = s.paused || !!s.dialogue || !!s.cutscene || !!s.credits || !!s.shop || !!s.metro || !!s.dead || consuming || spitting; const sens = s.settings.sensitivity * (s.settings.invertY ? -1 : 1);
     // camera orbit
     const look = consumeLook(); if (!paused) { camYaw.v -= look.dx * 0.0025 * s.settings.sensitivity; camYaw.pitch = THREE.MathUtils.clamp(camYaw.pitch + look.dy * 0.0025 * sens, -0.6, 1.1); }
     camYaw.dist = THREE.MathUtils.clamp(camYaw.dist + consumeZoom() * 0.6, 2.5, 12);
@@ -192,16 +192,18 @@ export function Player() {
   function probe(s: ReturnType<typeof useStore.getState>, p: { x: number; z: number }) {
     let best: typeof s.nearby | undefined; let bd = 3.2;
     for (const n of NPCS) { const q = npcPositions.get(n.id) ?? { x: n.path[0][0], z: n.path[0][1] }; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = { kind: "npc", id: n.id, label: s.settings.lang === "english" ? `Talk to ${n.name}` : `${n.nameHi} से बात करो` }; } }
-    for (const v of Object.values(s.vehicles)) { const d = Math.hypot(v.p[0] - p.x, v.p[2] - p.z); if (d < Math.max(bd, 4.5) && !best) { bd = d; best = { kind: "vehicle", id: v.id, label: v.driver ? (s.settings.lang === "english" ? "Ride along" : "सवारी बनो") : (s.settings.lang === "english" ? `Drive the ${VEHICLE_INFO[v.kind].name} (${VEHICLE_INFO[v.kind].cls})` : `${VEHICLE_INFO[v.kind].nameHi} चलाओ (${VEHICLE_INFO[v.kind].clsHi})`) }; } }
+    for (const v of Object.values(s.vehicles)) { const d = Math.hypot(v.p[0] - p.x, v.p[2] - p.z); if (d < (VEHICLE_SPECS[v.kind].cls === "boat" ? 5.9 : Math.max(bd, 4.5)) && !best) { bd = d; best = { kind: "vehicle", id: v.id, label: v.driver ? (s.settings.lang === "english" ? "Ride along" : "सवारी बनो") : (s.settings.lang === "english" ? `${VEHICLE_SPECS[v.kind].cls === "boat" ? "Take out" : "Drive"} the ${VEHICLE_INFO[v.kind].name} (${VEHICLE_INFO[v.kind].cls})` : `${VEHICLE_INFO[v.kind].nameHi} चलाओ (${VEHICLE_INFO[v.kind].clsHi})`) }; } }
     const m = s.mission; if (m && (m.def.kind === "photo" || m.def.kind === "social")) { const cp = m.def.checkpoints[m.index]; if (cp && Math.hypot(cp[0] - p.x, cp[1] - p.z) < m.def.radius) best = { kind: "checkpoint", id: m.def.id, label: m.def.id === "laddoo_chakkar" ? (s.settings.lang === "english" ? "Story action" : "कहानी आगे बढ़ाओ") : m.def.kind === "photo" ? (s.settings.lang === "english" ? "Take photo" : "फ़ोटो लो") : (s.settings.lang === "english" ? "Sit together" : "साथ बैठो") }; }
     if (!best) { for (const l of LANDMARKS) if (l.kind !== "park" && l.kind !== "ghat" && Math.hypot(l.p[0] - p.x, l.p[1] - p.z) < Math.min(l.r, 12) + 2) { best = { kind: "landmark", id: l.id, label: s.settings.lang === "english" ? l.name : l.nameHi }; break; } }
     for (const sh of SHOPS) { const [cx, cz] = shopCounterPoint(sh); if (Math.hypot(cx - p.x, cz - p.z) < 2.2) best = { kind: "shop", id: sh.id, label: s.settings.lang === "english" ? `Talk to ${sh.keeper.name}` : `${sh.keeper.nameHi} से बात करो` }; }
+    for (const st of metroStops) if (Math.hypot(st.p[0] - p.x, st.p[1] - p.z) < 3.6) best = { kind: "metro", id: st.id, label: s.settings.lang === "english" ? `Take the metro from ${st.name}` : `${st.nameHi} से मेट्रो पकड़ो` };
     if (Math.hypot(p.x - SETS.rest.x - 1, p.z - SETS.rest.z + 2.7) < 3) best = {kind:"checkpoint",id:"safehouse",label:"विश्राम / Save & heal"};
     if (best?.id !== s.nearby?.id || best?.label !== s.nearby?.label) s.set({ nearby: best });
   }
   function interact(s: ReturnType<typeof useStore.getState>) {
     const n = s.nearby; if (!n) return;
     if(n.id === "safehouse") { s.set({health:100}); if(net.save()) s.toast("सुरक्षित · Game saved", "reward"); return; }
+    if (n.kind === "metro") { s.set({ metro: n.id }); sfx.ui(); if (document.pointerLockElement) document.exitPointerLock(); return; }
     if (n.kind === "shop") { s.set({ shop: n.id }); if (document.pointerLockElement) document.exitPointerLock(); return; }
     if (n.kind === "npc") { s.set({ dialogue: { npc: n.id, lineId: "" } }); if (document.pointerLockElement) document.exitPointerLock(); }
     else if (n.kind === "vehicle") { if (s.vehicleTransition) return; s.set({ vehicleTransition: "entering" }); const v = s.vehicles[n.id]; net.send({ t: "vehicle.enter", id: n.id, seat: v?.driver ? "passenger" : "driver" }); sfx.doorOpen(); }

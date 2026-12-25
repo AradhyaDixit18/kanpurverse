@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it, afterEach } from "vitest";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { VEHICLE_SPECS, vehicleExitCandidates, DEFAULT_APPEARANCE, type VehicleSnapshot } from "../packages/shared/src/index";
+import { LAND_KINDS, VEHICLE_SPECS, vehicleExitCandidates, DEFAULT_APPEARANCE, type VehicleSnapshot } from "../packages/shared/src/index";
 import { CHARACTER, createCharacterController, moveCharacter, placeCharacter } from "../apps/web/src/game/characterPhysics";
 import { findClearVehicleExit } from "../apps/web/src/game/vehicleExit";
 beforeAll(async () => { await RAPIER.init(); });
 describe("safe exits in the actual Rapier scene", () => {
-  for (const [kind, spec] of Object.entries(VEHICLE_SPECS)) {
+  for (const kind of LAND_KINDS) {
+    const spec = VEHICLE_SPECS[kind];
     const fixture = () => {
       const world = new RAPIER.World({ x: 0, y: -18, z: 0 });
       world.createCollider(RAPIER.ColliderDesc.cuboid(100, 1, 100).setTranslation(0, -1, 0));

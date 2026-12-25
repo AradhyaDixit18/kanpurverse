@@ -22,7 +22,9 @@ interface Store {
   name: string; appearance: Appearance; token?: string; settings: Settings;
   connected: boolean; selfId?: string; profile?: PlayerProfile; players: Record<string, PlayerSnapshot>; vehicles: Record<string, VehicleSnapshot>; worldTime: number;
   subtitle?: Subtitle; toasts: { id: number; text: string; kind: string }[]; mission?: MissionState;
-  dialogue?: { npc: string; lineId: string }; nearby?: { kind: "npc" | "vehicle" | "landmark" | "checkpoint" | "shop"; id: string; label: string };
+  dialogue?: { npc: string; lineId: string }; nearby?: { kind: "npc" | "vehicle" | "landmark" | "checkpoint" | "shop" | "metro"; id: string; label: string };
+  /** Metro station whose ticket window is open. */
+  metro?: string;
   streetAction?: { action: "consume" | "spit"; at: number };
   paused: boolean; fps: number; renderScale?: number; inVehicle?: string; seat?: "driver" | "passenger"; vehicleTransition?: "entering" | "exiting"; errorText?: string; loadStage?: "engine" | "connecting" | "auth" | "joining" | "done"; loadProgress?: number;
   set: (p: Partial<Store>) => void; saveLocal: () => void; toast: (text: string, kind?: string) => void;

@@ -12,7 +12,7 @@ import { vehicleImpulse, PEOPLE_GROUP } from "./vehicleHits";
 /** Vehicles collide with everything except people on foot, who react to the car instead (vehicleHits.ts). */
 const VEHICLE_GROUPS = interactionGroups(0, Array.from({ length: 16 }, (_, i) => i).filter(i => i !== PEOPLE_GROUP));
 import * as THREE from "three";
-import { VEHICLE_SPAWNS, type VehicleKind, type VehicleSnapshot, vehicleSeatPose } from "@kanpurverse/shared";
+import { VEHICLE_SPAWNS, type VehicleKind, type VehicleSnapshot, vehicleSeatPose, vehicleSeats, type Hold } from "@kanpurverse/shared";
 import { useStore, tl } from "../state/store";
 import { net, vehicleBuf, vehicleCorrections } from "../net/client";
 import { input, pollKeys, once, camYaw } from "./input";
@@ -30,9 +30,10 @@ import { roadsNear, type Seg } from "./roads";
 import { crashDamage } from "./playerStatus";
 import { vehicleTelemetry, vehicleRuntime, playerYaw, drivenRender } from "./refs";
 import type { BodyPose } from "./suspension";
+import { BoatVehicle } from "./Boats";
 export { vehicleTelemetry };
 
-export function Vehicles() { const vehicles = useStore(s => s.vehicles); const selfId = useStore(s => s.selfId); return <>{Object.values(vehicles).map(v => <Vehicle key={v.id + ":" + (v.driver === selfId)} snap={v} />)}</>; }
+export function Vehicles() { const vehicles = useStore(s => s.vehicles); const selfId = useStore(s => s.selfId); return <>{Object.values(vehicles).map(v => SPECS[v.kind].cls === "boat" ? <BoatVehicle key={v.id} snap={v} /> : <Vehicle key={v.id + ":" + (v.driver === selfId)} snap={v} />)}</>; }
 
 function Vehicle({ snap }: { snap: VehicleSnapshot }) {
   const body = useRef<RapierRigidBody>(null); const vis = useRef<THREE.Group>(null); const selfId = useStore(s => s.selfId); const isDriver = snap.driver === selfId;
@@ -95,6 +96,7 @@ function Vehicle({ snap }: { snap: VehicleSnapshot }) {
       const p = rb.translation(); net.sendVehicle(snap.id, [p.x, p.y, p.z], [q.x, q.y, q.z, q.w], speed.current);
       sfx.engine(true, Math.abs(speed.current), spec.cls, kindEngine(snap.kind), Math.max(0, fwd)); vehicleTelemetry.speed = Math.abs(speed.current); vehicleTelemetry.kind = snap.kind; vehicleTelemetry.reverse = speed.current < -0.2; vehicleTelemetry.indicator = indicator.current; vehicleTelemetry.name = VEHICLE_INFO[snap.kind].name;
       if ((handbrake && Math.abs(speed.current) > 6) || Math.abs(slip.current) > 1.2) { if (Math.random() < 0.3) puff(p.x - Math.sin(yaw.current) * spec.size[2] * 0.35, p.y - spec.size[1] / 2, p.z - Math.cos(yaw.current) * spec.size[2] * 0.35, 1.2); }
+      if (surfaceRef.current < 1 && Math.abs(speed.current) > 4 && Math.random() < 0.25) puff(p.x - Math.sin(yaw.current) * spec.size[2] * 0.42 + (Math.random() - 0.5) * spec.size[0], p.y - spec.size[1] / 2, p.z - Math.cos(yaw.current) * spec.size[2] * 0.42, 1.6);
       if ((input.horn || once("KeyH")) && performance.now() - lastHorn.current > 600) { lastHorn.current = performance.now(); sfx.horn(); }
       if (once("KeyR")) { const p0 = rb.translation(); rb.setTranslation({ x: p0.x, y: spec.size[1] / 2 + 0.6, z: p0.z }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); speed.current = 0; s.toast(tl("गाड़ी सीधी कर दी", "Vehicle reset")); }
       playerYaw.v = yaw.current; // Final QA: the minimap/full-map arrow froze at the last on-foot heading while driving
@@ -145,19 +147,20 @@ export function VehicleMesh({ kind, color, state, wheelSpin, stoppedRef, poseRef
 function lerpAngle(a: number, b: number, t: number) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; }
 
 /** Occupants share the vehicle's predicted/interpolated parent transform; no duplicate body collider. */
-function VehicleOccupants({ vehicle }: { vehicle: VehicleSnapshot }) {
+export function VehicleOccupants({ vehicle, hold }: { vehicle: VehicleSnapshot; /** Overrides where a driver holds on, for controls that move. */ hold?: Hold }) {
   const players = useStore(s => s.players); const selfId = useStore(s => s.selfId);
   return <>{(["driver", "passenger"] as const).map(seat => {
     const id = vehicle[seat], player = id ? players[id] : undefined; if (!player || !id) return null;
     const pose = vehicleSeatPose(vehicle.kind, seat);
-    return <SeatedOccupant key={id} id={id} self={id === selfId} seat={seat} pose={pose} appearance={player.appearance} ride={TWO_WHEELERS.includes(vehicle.kind) || vehicle.kind === "cyclerickshaw" ? "bike" : "car"} />;
+    return <SeatedOccupant key={id} id={id} self={id === selfId} seat={seat} pose={pose} appearance={player.appearance} ride={vehicle.kind === "rowboat" ? "oars" : TWO_WHEELERS.includes(vehicle.kind) || vehicle.kind === "cyclerickshaw" ? "bike" : "car"} hold={seat === "driver" && hold ? hold : pose.hold} turn={seatTurn(vehicle.kind, seat)} />;
   })}</>;
 }
-function SeatedOccupant({ id, self, seat, pose, appearance, ride }: { id: string; self: boolean; seat: "driver" | "passenger"; pose: ReturnType<typeof vehicleSeatPose>; appearance: import("@kanpurverse/shared").Appearance; ride: import("./HumanAvatar").Ride }) {
+const seatTurn = (kind: VehicleKind, seat: "driver" | "passenger") => { const s = vehicleSeats(kind); return (seat === "driver" ? s.driver : s.rest[0]).turn ?? 0; };
+function SeatedOccupant({ id, self, seat, pose, appearance, ride, hold, turn }: { hold: Hold; turn: number; id: string; self: boolean; seat: "driver" | "passenger"; pose: ReturnType<typeof vehicleSeatPose>; appearance: import("@kanpurverse/shared").Appearance; ride: import("./HumanAvatar").Ride }) {
   const outfit = useStore(s => s.game.outfit);
   const group = useRef<THREE.Group>(null);
   useFrame(() => { if (group.current) group.current.visible = !self || camYaw.mode !== 3; });
-  return <group name={`occupant:${id}:${seat}`} ref={group} position={pose.p}><Avatar appearance={appearance} anim={seat === "driver" ? "drive" : "sit"} scale={pose.scale} protagonist={self} outfit={self ? outfit : undefined} ride={ride} hold={pose.hold} /></group>;
+  return <group name={`occupant:${id}:${seat}`} ref={group} position={pose.p} rotation={[0, turn, 0]}><Avatar appearance={appearance} anim={seat === "driver" ? "drive" : "sit"} scale={pose.scale} protagonist={self} outfit={self ? outfit : undefined} ride={ride} hold={hold} /></group>;
 }
 
 function kindEngine(kind: VehicleKind) { return kind === "erickshaw" ? "electric" : kind === "cruiser" ? "thump" : kind === "sportbike" ? "rev" : kind === "auto" ? "putt" : "std"; }

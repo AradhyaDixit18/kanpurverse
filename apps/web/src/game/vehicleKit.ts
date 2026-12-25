@@ -8,6 +8,7 @@ import { VEHICLE_SPECS, vehicleSeats, type VehicleKind } from "@kanpurverse/shar
 import { Mesher, archOutline } from "./mesher";
 import { axlesOf, DESIGNS } from "./carBody";
 import { facadeUniforms } from "./facadeMaterial";
+import { launch, rowBoat } from "./riverModels";
 
 type V3 = [number, number, number];
 /** Glow codes read by the vehicle material. */
@@ -120,13 +121,13 @@ const built = new Map<string, THREE.BufferGeometry>();
 /** Trim (cars) or whole body (everything else) for a kind, in the vehicle frame. */
 export function kitGeometry(kind: VehicleKind) {
   let g = built.get(kind); if (g) return g; const k = new Mesher(), H = VEHICLE_SPECS[kind].size[1];
-  k.at([0, -H / 2, 0], () => { if (DESIGNS[kind]) carTrim(k, kind); else if (kind === "bike" || kind === "cruiser" || kind === "sportbike") motorcycle(k, kind); else if (kind === "scooter") scooter(k); else if (kind === "auto") autoRickshaw(k); else if (kind === "erickshaw") eRickshaw(k); else if (kind === "cyclerickshaw") cycleRickshaw(k); else if (kind === "truck") truck(k); else if (kind === "van") loader(k); else bus(k, kind === "schoolbus"); });
+  k.at([0, -H / 2, 0], () => { if (DESIGNS[kind]) carTrim(k, kind); else if (kind === "bike" || kind === "cruiser" || kind === "sportbike") motorcycle(k, kind); else if (kind === "scooter") scooter(k); else if (kind === "auto") autoRickshaw(k); else if (kind === "erickshaw") eRickshaw(k); else if (kind === "cyclerickshaw") cycleRickshaw(k); else if (kind === "truck") truck(k); else if (kind === "van") loader(k); else if (kind === "rowboat") rowBoat(k, 0x2f5f86, 0xe8b52a); else if (kind === "motorboat") launch(k, 0xb3231d); else bus(k, kind === "schoolbus"); });
   g = k.geometry(); built.set(kind, g); return g;
 }
 export function wheelMesh(R: number, w: number, style: WheelStyle) { const key = [R, w, style].join(); let g = built.get(key); if (!g) { const k = new Mesher(); wheel(k, R, w, style); g = k.geometry(); built.set(key, g); } return g; }
 /** Where each wheel sits from the road up: x, z, whether it steers. */
 export function wheelLayout(kind: VehicleKind): { x: number; z: number; front: boolean; style: WheelStyle; width: number }[] {
-  const s = VEHICLE_SPECS[kind], W = s.size[0], a = axlesOf(kind); if (DESIGNS[kind]) { const style: WheelStyle = kind === "taxi" || kind === "hatchback" ? "steel" : "alloy", width = 0.21, x = W / 2 - 0.125; return [[1, a.front], [-1, a.front], [1, a.rear], [-1, a.rear]].map(([q, z], i) => ({ x: q * x, z, front: i < 2, style, width })); }
+  const s = VEHICLE_SPECS[kind], W = s.size[0], a = axlesOf(kind); if (s.cls === "boat") return []; if (DESIGNS[kind]) { const style: WheelStyle = kind === "taxi" || kind === "hatchback" ? "steel" : "alloy", width = 0.21, x = W / 2 - 0.125; return [[1, a.front], [-1, a.front], [1, a.rear], [-1, a.rear]].map(([q, z], i) => ({ x: q * x, z, front: i < 2, style, width })); }
   if (s.cls === "two") { const zf = kind === "scooter" ? s.wheelBase / 2 : s.wheelBase / 2 + 0.02, style: WheelStyle = kind === "sportbike" ? "sport" : kind === "scooter" ? "small" : "spoke"; return [{ x: 0, z: zf, front: true, style, width: kind === "scooter" ? 0.1 : 0.09 }, { x: 0, z: zf - s.wheelBase, front: false, style, width: kind === "sportbike" ? 0.14 : 0.11 }]; }
   if (kind === "auto") return [{ x: 0, z: 1, front: true, style: "small", width: 0.11 }, { x: 0.52, z: -0.95, front: false, style: "small", width: 0.11 }, { x: -0.52, z: -0.95, front: false, style: "small", width: 0.11 }];
   if (kind === "erickshaw") return [{ x: 0, z: 1.1, front: true, style: "small", width: 0.09 }, { x: 0.5, z: -0.9, front: false, style: "small", width: 0.09 }, { x: -0.5, z: -0.9, front: false, style: "small", width: 0.09 }]; if (kind === "cyclerickshaw") return [{ x: 0, z: 1.05, front: true, style: "spoke", width: 0.045 }, { x: 0.5, z: -0.65, front: false, style: "spoke", width: 0.045 }, { x: -0.5, z: -0.65, front: false, style: "spoke", width: 0.045 }];

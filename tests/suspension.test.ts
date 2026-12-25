@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import * as THREE from "three";
-import { VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
+import { LAND_KINDS, VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
 import { attitudeTarget, bodyPose, bodyMatrix, wheelLocalMatrix, archClosure, limitToArch, SUSPENSION, type SuspensionClass } from "../apps/web/src/game/suspension";
 import { roadWheelAngle, steerSpeedFactor, stepDriving } from "../apps/web/src/game/driving";
 
-const kinds = Object.keys(VEHICLE_SPECS) as VehicleKind[];
+const kinds = LAND_KINDS as VehicleKind[];
 const I = new THREE.Matrix4();
 /** Where a wheel anchor ends up in the vehicle frame once the chassis pose and the anchor's local matrix are applied. */
 function wheelInVehicle(cls: SuspensionClass, pitch: number, roll: number, h: number, rest: THREE.Vector3, steer = 0) {

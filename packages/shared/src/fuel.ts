@@ -48,6 +48,8 @@ export const FUEL_SPECS: Record<VehicleKind, FuelSpec> = {
   schoolbus:     { type: "diesel",   tank: 100, kmPerUnit: 5,  unit: "L" },
   bus:           { type: "diesel",   tank: 150, kmPerUnit: 4,  unit: "L" },
   truck:         { type: "diesel",   tank: 120, kmPerUnit: 4,  unit: "L" },
+  rowboat:       { type: "none",     tank: 0,   kmPerUnit: 0,  unit: "" },
+  motorboat:     { type: "petrol",   tank: 24,  kmPerUnit: 6,  unit: "L" },
 };
 
 /** In-game prices per unit (rupees). Fictional and constant. Petrol and diesel match the Velto Petroleum price totem. */
