@@ -9,7 +9,7 @@ import { signCell } from "./signAtlas";
 
 export type P2 = [number, number];
 export interface Outline { id: number; pts: P2[]; name?: string; kind?: string; levels: number; traced?: boolean }
-export interface BlockRoad { w: number; cls: string; name?: string; pts: P2[] }
+export interface BlockRoad { w: number; pw?: number; cls: string; name?: string; pts: P2[] }
 export interface ClearSpot { x: number; z: number; r: number }
 
 /** Bazaars where even the lanes are lined with shops (centre and radius in metres). */
@@ -145,6 +145,37 @@ function furnish(o: TileBlocks, p: Plot, cell: V[], area: number) {
 }
 function reachEdge(x: number, z: number, p: V[]) { let d = Infinity; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(x - a.x - dx * t, z - a.z - dz * t)); } return d; }
 
+/** Top of a wall 0.13 m or so thick, from outer face (a to b) inwards. */
+function coping(o: TileBlocks, ax: number, az: number, bx: number, bz: number, ix: number, iz: number, y: number, col: THREE.Color) {
+  const n = o.roofs.pos.length / 3; o.roofs.pos.push(ax, y, az, bx, y, bz, ax + ix, y, az + iz, bx + ix, y, bz + iz); for (let q = 0; q < 4; q++) { o.roofs.nor.push(0, 1, 0); o.roofs.uv.push(0, 0); o.roofs.face.push(0, 0, 0, 0); o.roofs.tint.push(col.r * 0.8, col.g * 0.8, col.b * 0.8); } o.roofs.idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+}
+/**
+ * Compound walls. Much of Kanpur is not street-front buildings but yards, schools, bungalows and offices behind a wall, so wherever a
+ * street has open land beside its footpath this puts up a wall with pillars, a coping and a gate. `free` says whether a wall may
+ * stand on a spot.
+ */
+export function* enclose(o: TileBlocks, roads: BlockRoad[], x0: number, z0: number, size: number, free: (x: number, z: number, road: BlockRoad) => boolean): Generator<void, void> {
+  const STEP = 3;
+  for (const r of roads) {
+    if (r.cls === "service" || r.cls === "pedestrian" || r.pts.length < 2) continue; const off = r.w / 2 + (r.pw ?? 2.2) + 0.4;
+    for (const side of [1, -1]) {
+      const run: { x: number; z: number; tx: number; tz: number }[] = [];
+      const flush = () => {
+        const n = run.length; if (n < 3) { run.length = 0; return; } const id = Math.round(run[0].x * 7 + run[0].z * 13), q = (k: number) => rnd(id, r.w | 0, k), kind = q(1), h = kind < 0.24 ? 1.05 : 1.75 + 0.7 * q(2), mat = kind < 0.24 ? WALL.painted : q(3) < 0.3 ? WALL.brick : q(3) < 0.52 ? WALL.cement : WALL.painted, col = new THREE.Color(pick(PAINTS, q(4))), gate = n > 6 ? 1 + Math.floor(q(5) * (n - 3)) : -1, seed = q(6);
+        for (let i = 0; i + 1 < n; i++) { let a = run[i], b = run[i + 1]; if (side > 0) [a, b] = [b, a]; const l = Math.hypot(b.x - a.x, b.z - a.z), tx = (b.x - a.x) / l, tz = (b.z - a.z) / l, ix = tz * 0.23, iz = -tx * 0.23; // the wall faces the street
+          for (const e of i === 0 ? [run[0], run[1]] : [run[i + 1]]) if (e === run[0] || (run.indexOf(e) % 2 === 0) || run.indexOf(e) === gate || run.indexOf(e) === gate + 1) { const up = run.indexOf(e) === gate || run.indexOf(e) === gate + 1 ? h + 0.45 : h + 0.16; o.boxes.add(e.x + ix / 2, up / 2, e.z + iz / 2, tx, tz, 0.4, up, 0.4, col); o.boxes.add(e.x + ix / 2, up + 0.05, e.z + iz / 2, tx, tz, 0.5, 0.1, 0.5, C.slab); }
+          if (i === gate) { if (q(7) < 0.72) { o.openings.quad(a.x, a.z, b.x, b.z, 0.06, Math.max(1.7, h), [0, 0, l, Math.max(1.7, h) - 0.06], OPENING.gate, 0.1 + 0.8 * seed, l, Math.max(1.7, h) - 0.06, new THREE.Color(pick(DOORS, q(8))), -0.08); o.openings.quad(b.x, b.z, a.x, a.z, 0.06, Math.max(1.7, h), [0, 0, l, Math.max(1.7, h) - 0.06], OPENING.gate, 0.1 + 0.8 * seed, l, Math.max(1.7, h) - 0.06, new THREE.Color(pick(DOORS, q(8))), 0.12); o.hull.push(a.x, 0, a.z, b.x, 0, b.z, a.x, 2, a.z, b.x, 0, b.z, b.x, 2, b.z, a.x, 2, a.z); } continue; }
+          o.walls.quad(a.x, a.z, b.x, b.z, 0, h, [i * STEP, 0, i * STEP + l, h], mat, seed, h, 3.2, col); o.walls.quad(b.x + ix, b.z + iz, a.x + ix, a.z + iz, 0, h, [i * STEP, 0, i * STEP + l, h], mat === WALL.painted ? WALL.cement : mat, seed + 0.3, h, 3.2, col); coping(o, a.x, a.z, b.x, b.z, ix, iz, h, col); o.hull.push(a.x, 0, a.z, b.x, 0, b.z, a.x, h, a.z, b.x, 0, b.z, b.x, h, b.z, a.x, h, a.z);
+          if (kind < 0.24) for (let k = 0; k < 3; k++) o.rails.add(a.x + tx * ((k + 0.5) * l) / 3 + ix / 2, h, a.z + tz * ((k + 0.5) * l) / 3 + iz / 2, tx, tz, l / 3, 1.05, 1, C.steel); }
+        run.length = 0;
+      };
+      for (let i = 0, d = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l; for (; d < l; d += STEP) { const x = a[0] + tx * d - tz * off * side, z = a[1] + tz * d + tx * off * side; if (x >= x0 && x < x0 + size && z >= z0 && z < z0 + size && free(x, z, r)) { const p = run[run.length - 1]; if (p && Math.hypot(p.x - x, p.z - z) > STEP * 1.7) flush(); if (!p || Math.hypot(p.x - x, p.z - z) > 1) run.push({ x, z, tx, tz }); } else flush(); } d -= l; }
+      flush();
+    }
+    yield;
+  }
+}
+
 const SOLID = /temple|church|mall|train_station|stadium/;
 /** Build every outline of a tile. Yields after each one; the return value is the finished tile. */
 export function* buildBlocks(outlines: Outline[], streets: StreetIndex, clear: ClearSpot[]): Generator<void, TileBlocks> {
@@ -167,7 +198,7 @@ export function* buildBlocks(outlines: Outline[], streets: StreetIndex, clear: C
         const ground = shops ? 3.55 : mill ? 4.6 : 3.15, storey = mill ? 4.4 : 3.05 + 0.25 * r(4), top = ground + (floors - 1) * storey, paint = new THREE.Color(pick(PAINTS, r(5))), rough = r(6), p: Plot = { id, floors, ground, storey, top, paint, accent: new THREE.Color(pick(PAINTS, r(7))).lerp(paint, 0.35), frame: new THREE.Color(pick(FRAMES, r(8))), wall: mill ? WALL.redbrick : rough < 0.1 ? WALL.brick : rough < 0.2 ? WALL.cement : WALL.painted, side: mill ? WALL.redbrick : r(9) < 0.38 ? WALL.brick : r(9) < 0.68 ? WALL.cement : WALL.painted, style: mill ? "mill" : office ? "office" : shops ? "shops" : ca < 24 ? "plain" : "house", balcony: r(10), window: r(11) < 0.42 ? OPENING.casement : r(11) < 0.72 ? OPENING.sliding : OPENING.louvred };
         o.plots++; const par = top < 5 && r(12) < 0.4 ? 0.35 : 0.85 + 0.25 * r(13), seed = r(14);
         edges.forEach((g, k) => { if (g.l < 0.08) return; const mat = g.v.cut ? (p.side === WALL.painted ? WALL.cement : p.side) : g.s ? p.wall : p.side; o.walls.quad(g.v.x, g.v.z, g.q.x, g.q.z, 0, top + par, [0, 0, g.l, top + par], mat, seed + k * 0.07, top + par, p.storey, paint);
-          if (g.l > 0.5) { const ix = g.tz * 0.13, iz = -g.tx * 0.13; o.walls.quad(g.q.x + ix, g.q.z + iz, g.v.x + ix, g.v.z + iz, top, top + par, [0, 6, g.l, 6 + par], WALL.cement, seed, 6 + par, p.storey, paint); const n = o.roofs.pos.length / 3; o.roofs.pos.push(g.v.x, top + par, g.v.z, g.q.x, top + par, g.q.z, g.v.x + ix, top + par, g.v.z + iz, g.q.x + ix, top + par, g.q.z + iz); for (let q = 0; q < 4; q++) { o.roofs.nor.push(0, 1, 0); o.roofs.uv.push(0, 0); o.roofs.face.push(0, 0, 0, 0); o.roofs.tint.push(paint.r * 0.8, paint.g * 0.8, paint.b * 0.8); } o.roofs.idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
+          if (g.l > 0.5) { const ix = g.tz * 0.13, iz = -g.tx * 0.13; coping(o, g.v.x, g.v.z, g.q.x, g.q.z, ix, iz, top + par, paint); o.walls.quad(g.q.x + ix, g.q.z + iz, g.v.x + ix, g.v.z + iz, top, top + par, [0, 6, g.l, 6 + par], WALL.cement, seed, 6 + par, p.storey, paint); }
           if (!g.v.cut && g.l > 1.5) dress(o, p, g.v.x, g.v.z, g.tx, g.tz, g.l, !!g.s, k); });
         o.roofs.cap(cell, top, new THREE.Color(pick(ROOF_TINTS, r(15))), seed); furnish(o, p, cell, ca);
         for (const g of edges) if (!g.v.cut && g.l > 0.3) o.hull.push(g.v.x, 0, g.v.z, g.q.x, 0, g.q.z, g.v.x, top + par, g.v.z, g.q.x, 0, g.q.z, g.q.x, top + par, g.q.z, g.v.x, top + par, g.v.z);
