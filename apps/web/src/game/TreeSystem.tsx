@@ -15,7 +15,7 @@ import { drivenCar, relation, slowCar } from "./vehicleHits";
 import { sfx } from "../audio/sfx";
 import * as THREE from "three";
 import { treeSites, blueprint, seasonFromMonth, SPECIES, type Season, type TreeSite } from "@kanpurverse/shared";
-import { foliageGeometry } from "./foliage";
+import { barkMaterial, coreGeometry, coreMaterial, sprayMaterial, stemGeometry } from "./treeModels";
 import { nearFade } from "./nearFade";
 import { useStore, useGraphics } from "../state/store";
 import { playerPos } from "./refs";
@@ -31,8 +31,9 @@ function treeHit(x: number, z: number, dx: number, dz: number, strength: number)
 const SAPLING_R = 0.16;
 
 function sway(mat: THREE.MeshStandardMaterial, kind: "crown" | "fruit" | "card" | "trunk") {
-  mat.onBeforeCompile = shader => {
-    shader.uniforms.uTime = uniforms.uTime; shader.uniforms.uWind = uniforms.uWind; shader.uniforms.uHit = uniforms.uHit; shader.uniforms.uHitDir = uniforms.uHitDir;
+  const own = mat.onBeforeCompile, name = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    own.call(mat, shader, renderer); shader.uniforms.uTime = uniforms.uTime; shader.uniforms.uWind = uniforms.uWind; shader.uniforms.uHit = uniforms.uHit; shader.uniforms.uHitDir = uniforms.uHitDir;
     const body = kind === "trunk" ? "" : kind === "crown"
       ? `float hf = clamp(position.y * 0.5 + 0.5, 0.0, 1.0);
          transformed.x += (sin(uTime * 1.25 + ph + position.y * 1.7) + 0.5 * sin(uTime * 2.9 + ph * 1.7 + position.z * 2.3)) * 0.05 * uWind * (0.25 + hf);
@@ -59,31 +60,16 @@ function sway(mat: THREE.MeshStandardMaterial, kind: "crown" | "fruit" | "card" 
       #endif
       ${body}`);
   };
-  mat.customProgramCacheKey = () => "tree-sway-" + kind;
+  mat.customProgramCacheKey = () => name() + "tree-sway-" + kind;
   return mat;
 }
 
-/** A cluster of leaves on a transparent background, drawn once on a canvas. Leaves are near-white so each card's instance
- *  colour sets the species' green; the darker veins and edges give the cluster depth. */
-function leafTexture() {
-  const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d")!; let seed = 7; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = 0; i < 95; i++) {
-    const cx = 128 + (r() - 0.5) * 200 * Math.sqrt(r()), cy = 128 + (r() - 0.5) * 200 * Math.sqrt(r()), a = r() * Math.PI * 2, len = 22 + r() * 20, w = len * (0.32 + r() * 0.12), l = Math.round(150 + r() * 105);
-    x.save(); x.translate(cx, cy); x.rotate(a); x.beginPath(); x.moveTo(-len / 2, 0); x.quadraticCurveTo(0, -w, len / 2, 0); x.quadraticCurveTo(0, w, -len / 2, 0); x.closePath();
-    x.fillStyle = `rgb(${l},${l},${l})`; x.fill(); x.strokeStyle = `rgba(40,40,40,0.35)`; x.lineWidth = 1.2; x.stroke(); x.beginPath(); x.moveTo(-len / 2, 0); x.lineTo(len / 2, 0); x.stroke(); x.restore();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-}
-let shared: { trunk: THREE.BufferGeometry; crown: THREE.BufferGeometry; card: THREE.BufferGeometry; fruit: THREE.BufferGeometry; bark: THREE.MeshStandardMaterial; leaves: THREE.MeshStandardMaterial; cards: THREE.MeshStandardMaterial; fruitMat: THREE.MeshStandardMaterial } | null = null;
+let shared: { trunk: THREE.BufferGeometry; limb: THREE.BufferGeometry; core: THREE.BufferGeometry; card: THREE.BufferGeometry; fruit: THREE.BufferGeometry; bark: THREE.MeshStandardMaterial; twig: THREE.MeshStandardMaterial; heart: THREE.MeshStandardMaterial; leaves: THREE.MeshStandardMaterial; fruitMat: THREE.MeshStandardMaterial } | null = null;
 function res() {
   if (shared) return shared;
-  const trunk = new THREE.CylinderGeometry(0.7, 1, 1, 7, 1); trunk.translate(0, 0.5, 0);
-  const fruit = new THREE.SphereGeometry(0.5, 8, 6);
   shared = {
-    trunk, crown: foliageGeometry(2), fruit, card: new THREE.PlaneGeometry(1, 1),
-    bark: sway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), "trunk"),
-    leaves: nearFade(sway(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95 }), "crown"), 1.4),
-    cards: nearFade(sway(new THREE.MeshStandardMaterial({ color: 0xffffff, map: leafTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 }), "card"), 1.4),
+    trunk: stemGeometry(true), limb: stemGeometry(false), core: coreGeometry(), fruit: new THREE.SphereGeometry(0.5, 8, 6), card: new THREE.PlaneGeometry(1, 1),
+    bark: sway(barkMaterial(true), "trunk"), twig: sway(barkMaterial(false), "trunk"), heart: nearFade(sway(coreMaterial(), "crown"), 1.4), leaves: nearFade(sway(sprayMaterial(), "card"), 1.4),
     fruitMat: nearFade(sway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42 }), "fruit"), 1.2),
   };
   return shared;
@@ -91,45 +77,47 @@ function res() {
 
 interface Trunk { key: string; x: number; z: number; r: number; h: number; small: boolean }
 interface Chunk { group: THREE.Group; fruit: THREE.InstancedMesh | null; cx: number; cz: number; trunks: Trunk[] }
-const _o = new THREE.Object3D(), _c = new THREE.Color(), _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
+const DUST = new THREE.Color("#8d8a68"), _o = new THREE.Object3D(), _c = new THREE.Color(), _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
 
 function buildChunk(sites: TreeSite[], season: Season, opts: { shadows: boolean; branches: boolean; fruit: boolean }): Chunk {
   const r = res(); const bps = sites.map(s => ({ s, b: blueprint(s.species, s.seed, season, s.scale) }));
-  const nTrunk = bps.reduce((n, x) => n + 1 + (opts.branches ? x.b.branches.length + x.b.roots.length : 0), 0);
-  const cardsPer = (r0: number) => Math.round(9 + 9 * r0 * r0);
+  const nTrunk = bps.length, nLimb = opts.branches ? bps.reduce((n, x) => n + x.b.branches.length + x.b.roots.length, 0) : 0;
+  const cardsPer = (r0: number) => Math.round((opts.branches ? 24 : 12) + (opts.branches ? 21 : 10) * r0 * r0);
   const nCard = bps.reduce((n, x) => n + x.b.blobs.reduce((m, bl) => m + cardsPer(bl.s[0]), 0), 0);
   const nCrown = bps.reduce((n, x) => n + x.b.blobs.length, 0), nFruit = opts.fruit ? bps.reduce((n, x) => n + x.b.fruit.length, 0) : 0;
-  const trunks = new THREE.InstancedMesh(r.trunk, r.bark, Math.max(1, nTrunk)), crowns = new THREE.InstancedMesh(r.crown, r.leaves, Math.max(1, nCrown));
+  const trunks = new THREE.InstancedMesh(r.trunk, r.bark, Math.max(1, nTrunk)), limbs = nLimb ? new THREE.InstancedMesh(r.limb, r.twig, nLimb) : null, crowns = new THREE.InstancedMesh(r.core, r.heart, Math.max(1, nCrown));
   const fruit = nFruit ? new THREE.InstancedMesh(r.fruit, r.fruitMat, nFruit) : null;
-  const cards = new THREE.InstancedMesh(r.card, r.cards, Math.max(1, nCard));
-  let ti = 0, ci = 0, fi = 0, ki = 0; const cr = (k: number) => { const v = Math.sin(k * 12.9898) * 43758.5453; return v - Math.floor(v); };
+  // each chunk needs its own copy of the card, because the way out of the crown is stored per spray
+  const card = r.card.clone(), out = new Float32Array(Math.max(1, nCard) * 3), outward = new THREE.InstancedBufferAttribute(out, 3); card.setAttribute("aOut", outward); const cards = new THREE.InstancedMesh(card, r.leaves, Math.max(1, nCard));
+  let li = 0, ti = 0, ci = 0, fi = 0, ki = 0; const cr = (k: number) => { const v = Math.sin(k * 12.9898) * 43758.5453; return v - Math.floor(v); };
   for (const { s, b } of bps) {
     const yaw = (s.seed % 6283) / 1000, cy = Math.cos(yaw), sy = Math.sin(yaw);
     const W = (p: [number, number, number]) => new THREE.Vector3(s.x + p[0] * cy + p[2] * sy, p[1], s.z - p[0] * sy + p[2] * cy);
     _o.position.set(s.x, 0, s.z); _o.quaternion.identity(); _o.scale.set(b.trunk.r, b.trunk.h, b.trunk.r); _o.updateMatrix(); trunks.setMatrixAt(ti, _o.matrix); trunks.setColorAt(ti++, _c.set(b.trunk.color));
-    if (opts.branches) {
-      for (const br of b.branches) { const a = W(br.from), e = W(br.to); _d.subVectors(e, a); const len = _d.length(); _o.position.copy(a); _o.quaternion.setFromUnitVectors(_up, _d.normalize()); _o.scale.set(br.r, len, br.r); _o.updateMatrix(); trunks.setMatrixAt(ti, _o.matrix); trunks.setColorAt(ti++, _c.set(b.trunk.color).multiplyScalar(0.9)); }
-      for (const rt of b.roots) { const a = W(rt.p); _o.position.copy(a); _o.quaternion.identity(); _o.scale.set(rt.r, rt.h, rt.r); _o.updateMatrix(); trunks.setMatrixAt(ti, _o.matrix); trunks.setColorAt(ti++, _c.set(b.trunk.color).multiplyScalar(0.85)); }
+    if (limbs) {
+      for (const br of b.branches) { const a = W(br.from), e = W(br.to); _d.subVectors(e, a); const len = _d.length(); _o.position.copy(a); _o.quaternion.setFromUnitVectors(_up, _d.normalize()); _o.scale.set(br.r, len, br.r); _o.updateMatrix(); limbs.setMatrixAt(li, _o.matrix); limbs.setColorAt(li++, _c.set(b.trunk.color).multiplyScalar(0.9)); }
+      for (const rt of b.roots) { const a = W(rt.p); _o.position.copy(a); _o.quaternion.identity(); _o.scale.set(rt.r * 0.6, rt.h, rt.r * 0.6); _o.updateMatrix(); limbs.setMatrixAt(li, _o.matrix); limbs.setColorAt(li++, _c.set(b.trunk.color).multiplyScalar(0.85)); }
     }
-    const greens = SPECIES[b.species].greens;
+    const greens = SPECIES[b.species].greens, mid = b.blobs.reduce((m, q) => m.add(W(q.p)), new THREE.Vector3()).divideScalar(Math.max(1, b.blobs.length)), low = Math.min(...b.blobs.map(q => q.p[1] - q.s[1])), tall = Math.max(1, Math.max(...b.blobs.map(q => q.p[1] + q.s[1])) - low);
     b.blobs.forEach((bl, bi) => {
       // Inner core: a smaller, darker mass that fills the gaps between leaf cards (the shaded inside of a canopy).
-      const centre = W(bl.p); _o.position.copy(centre); _o.quaternion.setFromAxisAngle(_up, yaw + bl.p[0]); _o.scale.set(bl.s[0] * 0.78, bl.s[1] * 0.78, bl.s[2] * 0.78); _o.updateMatrix(); crowns.setMatrixAt(ci, _o.matrix);
+      const centre = W(bl.p); _o.position.copy(centre); _o.quaternion.setFromAxisAngle(_up, yaw + bl.p[0]); _o.scale.set(bl.s[0] * 0.66, bl.s[1] * 0.66, bl.s[2] * 0.66); _o.updateMatrix(); crowns.setMatrixAt(ci, _o.matrix);
       const flower = !greens.some(gc => gc === bl.color) && !/^#[2-8]/.test(bl.color) ? bl.color : null; const leafCol = flower ? greens[bi % greens.length] : bl.color;
-      crowns.setColorAt(ci++, _c.set(leafCol).multiplyScalar(0.62));
+      crowns.setColorAt(ci++, _c.set(leafCol).multiplyScalar(0.5));
       // Leaf clusters: alpha-cut cards scattered through the outer shell of the mass, lighter on top, darker underneath.
       const n = cardsPer(bl.s[0]); for (let k = 0; k < n; k++) {
-        const q = s.seed * 0.001 + bi * 97 + k * 13.7, th = cr(q) * Math.PI * 2, u = cr(q + 1) * 2 - 1, rad = 0.62 + 0.42 * Math.pow(cr(q + 2), 0.5), st = Math.sqrt(1 - u * u);
+        const q = s.seed * 0.001 + bi * 97 + k * 13.7, th = cr(q) * Math.PI * 2, u = cr(q + 1) * 2 - 1, rad = 0.6 + 0.48 * Math.pow(cr(q + 2), 0.5), st = Math.sqrt(1 - u * u);
         const lx = Math.cos(th) * st * bl.s[0] * rad, ly = u * bl.s[1] * rad, lz = Math.sin(th) * st * bl.s[2] * rad;
-        _o.position.set(centre.x + lx, centre.y + ly, centre.z + lz); _o.rotation.set(cr(q + 3) * Math.PI, cr(q + 4) * Math.PI * 2, cr(q + 5) * Math.PI); const sz = (0.9 + cr(q + 6) * 0.7) * Math.max(0.8, bl.s[0] * 0.6); _o.scale.set(sz, sz, sz); _o.updateMatrix(); cards.setMatrixAt(ki, _o.matrix);
-        const light = 0.78 + 0.32 * (u * 0.5 + 0.5) + (cr(q + 7) - 0.5) * 0.14; const bloom = flower && cr(q + 8) < 0.62;
-        cards.setColorAt(ki++, _c.set(bloom ? flower! : leafCol).multiplyScalar(bloom ? 0.95 + 0.1 * u : light));
+        _o.position.set(centre.x + lx, centre.y + ly, centre.z + lz); _o.rotation.set(cr(q + 3) * Math.PI, cr(q + 4) * Math.PI * 2, cr(q + 5) * Math.PI); const sz = (0.72 + cr(q + 6) * 0.5) * Math.max(0.85, Math.min(1.5, bl.s[0] * 0.62)); _o.scale.set(sz, sz, sz); _o.updateMatrix(); cards.setMatrixAt(ki, _o.matrix); _d.set((_o.position.x - mid.x) * 0.45 + lx * 0.8, (_o.position.y - mid.y) * 0.45 + ly * 0.8 + bl.s[1] * 0.28, (_o.position.z - mid.z) * 0.45 + lz * 0.8).normalize(); out[ki * 3] = _d.x; out[ki * 3 + 1] = _d.y; out[ki * 3 + 2] = _d.z;
+        // the crown shades itself: darker low down and deep inside; a little dust greys the green
+        const light = (0.42 + 0.58 * Math.min(1, Math.max(0, (_o.position.y - low) / tall))) * (0.55 + 0.5 * Math.min(1, (rad - 0.6) / 0.4)) * (0.9 + cr(q + 7) * 0.34); const bloom = flower && cr(q + 8) < 0.62;
+        cards.setColorAt(ki++, _c.set(bloom ? flower! : leafCol).lerp(DUST, bloom ? 0 : 0.1 + 0.1 * cr(q + 9)).multiplyScalar(bloom ? 0.95 + 0.1 * u : light));
       }
     });
     if (fruit) for (const f of b.fruit) { const elong = b.species === "mango" ? 1.55 : b.species === "jamun" ? 1.3 : 1.05; _o.position.copy(W(f.p)); _o.quaternion.setFromAxisAngle(_d.set(1, 0, 1).normalize(), (f.stage - 0.5) * 0.5); _o.scale.set(f.size / elong, f.size, f.size / elong); _o.updateMatrix(); fruit.setMatrixAt(fi, _o.matrix); fruit.setColorAt(fi++, _c.set(f.color)); }
   }
   const group = new THREE.Group(); group.name = "tree-chunk";
-  for (const [m, n] of [[trunks, ti], [crowns, ci], [cards, ki], [fruit, fi]] as const) { if (!m) continue; m.count = n; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.castShadow = opts.shadows && m !== fruit; m.receiveShadow = true; group.add(m); }
+  for (const [m, n] of [[trunks, ti], [limbs, li], [crowns, ci], [cards, ki], [fruit, fi]] as const) { if (!m) continue; m.count = n; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.castShadow = opts.shadows && m !== fruit; m.receiveShadow = true; group.add(m); }
   const cx = sites.reduce((a, s) => a + s.x, 0) / Math.max(1, sites.length), cz = sites.reduce((a, s) => a + s.z, 0) / Math.max(1, sites.length);
   const trunkList: Trunk[] = bps.map(({ s, b }) => ({ key: `${s.x},${s.z}`, x: s.x, z: s.z, r: b.trunk.r, h: b.trunk.h, small: b.trunk.r < SAPLING_R }));
   return { group, fruit, cx, cz, trunks: trunkList };

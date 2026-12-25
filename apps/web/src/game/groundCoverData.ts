@@ -7,14 +7,14 @@ import { kerbDistance, clearOfReserved, type RoadLike } from "./propPlacement";
 
 export const COVER = {
   /** Grid pitch (m) of tuft cells and of patch cells. */
-  cell: 1.05, patchCell: 8,
+  cell: 0.72, patchCell: 8,
   /** Field radius (m) around the rebuild centre; the shader fades cover out between `fadeFrom` and `fadeTo` of the live centre. */
   radius: 46, fadeFrom: 23, fadeTo: 33,
   /** Rebuild when the live centre has moved this far. fadeTo + rebuildAfter must stay inside radius. */
   rebuildAfter: 12,
   /** Paved strip beside every carriageway that stays bare (m from the kerb). */
   pavement: 2.5,
-  maxTufts: 3600, maxStones: 420, maxPatches: 150,
+  maxTufts: 7200, maxStones: 700, maxPatches: 150,
 } as const;
 
 const hash2 = (x: number, z: number, k = 0) => { const s = Math.sin(x * 127.1 + z * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
@@ -42,7 +42,7 @@ export function groundCoverAround(cx: number, cz: number, roads: readonly RoadLi
   for (let ix = Math.floor((cx - radius) / c); ix <= Math.floor((cx + radius) / c); ix++) for (let iz = Math.floor((cz - radius) / c); iz <= Math.floor((cz + radius) / c); iz++) {
     const x = (ix + 0.15 + hash2(ix, iz, 1) * 0.7) * c, z = (iz + 0.15 + hash2(ix, iz, 2) * 0.7) * c;
     if ((x - cx) * (x - cx) + (z - cz) * (z - cz) > r2) continue;
-    const stone = hash2(ix, iz, 5) < 0.045; const g = growth(x, z); const grows = hash2(ix, iz, 3) < (g - 0.3) * 2.1 && (thin <= 1 || hash2(ix, iz, 6) < 1 / thin);
+    const stone = hash2(ix, iz, 5) < 0.03; const g = growth(x, z); const grows = hash2(ix, iz, 3) < (g - 0.3) * 2.1 && (thin <= 1 || hash2(ix, iz, 6) < 1 / thin);
     if (!stone && !grows) continue;
     const kerb = kerbDistance(x, z, roads);
     if (kerb < 0.5 || !clearOfReserved(x, z, 0.4) || blocked?.(x, z)) continue;

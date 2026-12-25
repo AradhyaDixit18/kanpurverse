@@ -57,7 +57,7 @@ export function Traffic() {
 let pool: { geo: THREE.PlaneGeometry; mat: THREE.MeshBasicMaterial } | null = null;
 /** The patch of road a pair of headlamps lights up. */
 function beam() {
-  if (!pool) { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d")!, g = x.createRadialGradient(64, 104, 4, 64, 60, 62); g.addColorStop(0, "rgba(255,238,200,0.85)"); g.addColorStop(0.45, "rgba(255,226,170,0.3)"); g.addColorStop(1, "rgba(255,220,160,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2); geo.rotateY(Math.PI); pool = { geo, mat: new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7, toneMapped: false }) }; }
+  if (!pool) { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d")!, g = x.createRadialGradient(64, 104, 4, 64, 60, 62); g.addColorStop(0, "rgba(255,238,200,0.85)"); g.addColorStop(0.45, "rgba(255,226,170,0.3)"); g.addColorStop(1, "rgba(255,220,160,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2); geo.rotateY(Math.PI); pool = { geo, mat: new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7, toneMapped: false }) }; }
   return pool;
 }
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YXZ");

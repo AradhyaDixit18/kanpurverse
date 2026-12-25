@@ -3,10 +3,8 @@
  * Street wildlife renderer: desi cattle, street dogs and goats on the ground; pigeons, crows and black kites in the air.
  * Where animals live and how they move is decided in wildlife.ts (pure, tested); this file only draws it.
  *
- * Every species is drawn with instanced part meshes (torso, head, legs, tail; body and two wings for birds), so the
- * whole system costs 15 draw calls however many animals are in range. The previous version built each cow from ~17
- * separate meshes (8 cows and 6 dogs were ~190 draw calls) and ran on the world clock, which froze every animal
- * whenever the atmosphere was fixed to day, sunset or night.
+ * Every species is drawn with instanced part meshes (torso, head, upper and lower legs, tail; body and two wings for
+ * birds), so the whole system costs 18 draw calls however many animals are in range. The parts are sculpted in animalModels.ts.
  *
  * Cost control: animals are drawn only inside WILDLIFE.draw[quality] metres and animated every frame only inside
  * WILDLIFE.active[quality]; between the two they are re-posed twice a second. Nothing is drawn beyond the range.
@@ -14,54 +12,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { roadsNear, roadsVersion, onRoadsChange } from "./roads";
 import { useStore } from "../state/store";
 import { playerPos, playerYaw } from "./refs";
 import { LAYER } from "./layers";
 import { streetPoles } from "./propPlacement";
+import { animalRigs, birdParts, coatMaterial, type Rig } from "./animalModels";
 import { WILDLIFE, wildlifeAround, grazerPose, dogPose, pigeonPose, kitePose, crowPose, gateStep, newGate, inFrontOf, hash, type Gate, type GroundPose, type BirdPose, type RoadQuery, type WildQuality, type Grazer, type Dog, type Flock } from "./wildlife";
 
-// ───────────────────────── geometry ─────────────────────────
 type V3 = [number, number, number];
-interface BoxSpec { s: V3; p: V3; c?: number; r?: V3 }
-const COAT = 0xffffff, HOOF = 0x3a3530, HORN = 0xe6d5b8, MUZZLE = 0xd8a7a0;
-function paint(g: THREE.BufferGeometry, hex: number) { const c = new THREE.Color(hex), n = g.getAttribute("position").count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute("color", new THREE.BufferAttribute(a, 3)); return g; }
-function boxes(list: BoxSpec[]) {
-  const parts = list.map(b => { const g = new THREE.BoxGeometry(b.s[0], b.s[1], b.s[2]); if (b.r) { g.rotateX(b.r[0]); g.rotateY(b.r[1]); g.rotateZ(b.r[2]); } g.translate(b.p[0], b.p[1], b.p[2]); return paint(g, b.c ?? COAT); });
-  const merged = mergeGeometries(parts); parts.forEach(g => g.dispose()); if (!merged) throw new Error("wildlife: could not merge part geometry"); return merged;
-}
-const pair = (s: V3, p: V3, c?: number, r?: V3): BoxSpec[] => [{ s, p, c, r }, { s, p: [-p[0], p[1], p[2]], c, r: r && [r[0], -r[1], -r[2]] }];
-
-/** Animal-local frame: +z forward, y = 0 at the ground when standing. Part pivots sit on the joints. */
-interface Rig { torso: THREE.BufferGeometry; head: THREE.BufferGeometry; leg: THREE.BufferGeometry; tail: THREE.BufferGeometry; hips: V3[]; neck: V3; tailAt: V3; /** how far the body lowers to lie down */ drop: number; swing: number; tailRest: number; tints: number[] }
-function buildRigs(): Record<"cattle" | "goat" | "dog", Rig> {
-  const hips = (x: number, y: number, zf: number, zr: number): V3[] => [[x, y, zf], [-x, y, zf], [x, y, zr], [-x, y, zr]];
-  return {
-    cattle: { // zebu: shoulder hump, dewlap, short up-swept horns
-      torso: boxes([{ s: [0.6, 0.66, 1.6], p: [0, 1.01, 0] }, { s: [0.3, 0.2, 0.42], p: [0, 1.42, 0.42] }, { s: [0.12, 0.3, 0.5], p: [0, 0.72, 0.55] }]),
-      head: boxes([{ s: [0.26, 0.34, 0.44], p: [0, -0.02, 0.16] }, { s: [0.28, 0.3, 0.42], p: [0, -0.06, 0.52] }, { s: [0.2, 0.18, 0.14], p: [0, -0.12, 0.78], c: MUZZLE }, ...pair([0.05, 0.26, 0.05], [0.13, 0.2, 0.4], HORN, [-0.3, 0, -0.35]), ...pair([0.2, 0.05, 0.1], [0.24, 0.04, 0.36])]),
-      leg: boxes([{ s: [0.14, 0.62, 0.16], p: [0, -0.31, 0] }, { s: [0.15, 0.08, 0.17], p: [0, -0.64, 0], c: HOOF }]),
-      tail: boxes([{ s: [0.05, 0.7, 0.05], p: [0, -0.35, 0] }, { s: [0.08, 0.16, 0.08], p: [0, -0.76, 0], c: HOOF }]),
-      hips: hips(0.2, 0.68, 0.58, -0.6), neck: [0, 1.2, 0.78], tailAt: [0, 1.28, -0.8], drop: 0.56, swing: 0.35, tailRest: 0.12, tints: [0xf2ede2, 0xd9c2a3, 0x9a8f86, 0x8b6b4a, 0xe8e4dc],
-    },
-    goat: {
-      torso: boxes([{ s: [0.26, 0.3, 0.68], p: [0, 0.53, 0] }]),
-      head: boxes([{ s: [0.13, 0.26, 0.14], p: [0, 0.1, 0.04] }, { s: [0.15, 0.17, 0.25], p: [0, 0.24, 0.14] }, ...pair([0.035, 0.17, 0.035], [0.05, 0.38, 0.06], 0x8a7a66, [-0.5, 0, 0]), ...pair([0.14, 0.04, 0.07], [0.13, 0.24, 0.08]), { s: [0.04, 0.1, 0.04], p: [0, 0.12, 0.22] }]),
-      leg: boxes([{ s: [0.07, 0.36, 0.08], p: [0, -0.18, 0] }, { s: [0.075, 0.05, 0.085], p: [0, -0.375, 0], c: 0x2e2a27 }]),
-      tail: boxes([{ s: [0.05, 0.12, 0.05], p: [0, 0.06, 0] }]),
-      hips: hips(0.1, 0.4, 0.24, -0.26), neck: [0, 0.64, 0.32], tailAt: [0, 0.68, -0.34], drop: 0.33, swing: 0.45, tailRest: -0.4, tints: [0x2b2623, 0xeee8dc, 0x7a5a3c, 0x55504a],
-    },
-    dog: { // Indian street dog: lean body, pricked ears, tail carried up
-      torso: boxes([{ s: [0.22, 0.24, 0.6], p: [0, 0.44, 0] }, { s: [0.2, 0.2, 0.2], p: [0, 0.42, 0.22] }]),
-      head: boxes([{ s: [0.14, 0.16, 0.18], p: [0, 0.03, 0.07] }, { s: [0.17, 0.16, 0.2], p: [0, 0.08, 0.22] }, { s: [0.09, 0.08, 0.14], p: [0, 0.04, 0.38], c: 0x6b5a4a }, ...pair([0.05, 0.1, 0.03], [0.07, 0.2, 0.16])]),
-      leg: boxes([{ s: [0.07, 0.34, 0.07], p: [0, -0.17, 0] }]),
-      tail: boxes([{ s: [0.04, 0.3, 0.04], p: [0, 0.15, 0] }]),
-      hips: hips(0.09, 0.34, 0.2, -0.22), neck: [0, 0.52, 0.3], tailAt: [0, 0.54, -0.3], drop: 0.27, swing: 0.6, tailRest: -0.7, tints: [0xc9a66b, 0x4a3b30, 0xe3dccf, 0x8b6b4a],
-    },
-  };
-}
-function wingGeometry(side: 1 | -1) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0.07, 0, 0, -0.09, 0.34 * side, 0, -0.03]), 3)); g.computeVertexNormals(); return paint(g, COAT); }
 
 // ───────────────────────── instanced drawing ─────────────────────────
 const _root = new THREE.Object3D(), _part = new THREE.Object3D(), _m = new THREE.Matrix4(), _zero = new THREE.Matrix4().makeScale(0, 0, 0), _c = new THREE.Color();
@@ -70,21 +29,22 @@ function instanced(geometry: THREE.BufferGeometry, material: THREE.Material, max
 function put(mesh: THREE.InstancedMesh, i: number, at: V3, rx: number, ry = 0, rz = 0, sx = 1) { _part.position.set(at[0], at[1], at[2]); _part.rotation.set(rx, ry, rz); _part.scale.set(sx, 1, 1); _part.updateMatrix(); mesh.setMatrixAt(i, _m.multiplyMatrices(_root.matrix, _part.matrix)); }
 
 class Herd {
-  readonly torso: THREE.InstancedMesh; readonly head: THREE.InstancedMesh; readonly leg: THREE.InstancedMesh; readonly tail: THREE.InstancedMesh; readonly meshes: THREE.InstancedMesh[];
+  readonly torso: THREE.InstancedMesh; readonly head: THREE.InstancedMesh; readonly upper: THREE.InstancedMesh; readonly lower: THREE.InstancedMesh; readonly tail: THREE.InstancedMesh; readonly meshes: THREE.InstancedMesh[];
   constructor(readonly rig: Rig, readonly max: number, material: THREE.Material) {
-    this.torso = instanced(rig.torso, material, max, true); this.head = instanced(rig.head, material, max, false); this.leg = instanced(rig.leg, material, max * 4, false); this.tail = instanced(rig.tail, material, max, false);
-    this.meshes = [this.torso, this.head, this.leg, this.tail];
+    this.torso = instanced(rig.torso, material, max, true); this.head = instanced(rig.head, material, max, true); this.upper = instanced(rig.upper, material, max * 4, true); this.lower = instanced(rig.lower, material, max * 4, true); this.tail = instanced(rig.tail, material, max, false);
+    this.meshes = [this.torso, this.head, this.upper, this.lower, this.tail];
   }
   /** New layout: `tints[i]` picks each animal's coat. Every slot starts hidden. */
-  reset(tints: number[]) { const n = Math.min(tints.length, this.max); this.torso.count = this.head.count = this.tail.count = n; this.leg.count = n * 4;
-    for (let i = 0; i < n; i++) { _c.set(this.rig.tints[tints[i] % this.rig.tints.length]); this.torso.setColorAt(i, _c); this.head.setColorAt(i, _c); this.tail.setColorAt(i, _c); for (let k = 0; k < 4; k++) this.leg.setColorAt(i * 4 + k, _c); this.hide(i); }
+  reset(tints: number[]) { const n = Math.min(tints.length, this.max); this.torso.count = this.head.count = this.tail.count = n; this.upper.count = this.lower.count = n * 4;
+    for (let i = 0; i < n; i++) { _c.set(this.rig.tints[tints[i] % this.rig.tints.length]); this.torso.setColorAt(i, _c); this.head.setColorAt(i, _c); this.tail.setColorAt(i, _c); for (let k = 0; k < 4; k++) { this.upper.setColorAt(i * 4 + k, _c); this.lower.setColorAt(i * 4 + k, _c); } this.hide(i); }
     for (const m of this.meshes) { if (m.instanceColor) m.instanceColor.needsUpdate = true; } this.flush(); }
-  hide(i: number) { this.torso.setMatrixAt(i, _zero); this.head.setMatrixAt(i, _zero); this.tail.setMatrixAt(i, _zero); for (let k = 0; k < 4; k++) this.leg.setMatrixAt(i * 4 + k, _zero); }
+  hide(i: number) { this.torso.setMatrixAt(i, _zero); this.head.setMatrixAt(i, _zero); this.tail.setMatrixAt(i, _zero); for (let k = 0; k < 4; k++) { this.upper.setMatrixAt(i * 4 + k, _zero); this.lower.setMatrixAt(i * 4 + k, _zero); } }
   pose(i: number, p: GroundPose, yaw: number, look: number, t: number) {
     const r = this.rig; _root.position.set(p.x, LAYER.pavement - r.drop * p.down, p.z); _root.rotation.set(0, yaw, 0); _root.scale.setScalar(1); _root.updateMatrix();
     this.torso.setMatrixAt(i, _root.matrix);
     put(this.head, i, r.neck, p.head, look);
-    for (let k = 0; k < 4; k++) { const diagonal = k === 0 || k === 3 ? 0 : Math.PI; const walk = Math.sin(p.phase + diagonal) * r.swing * p.gait; put(this.leg, i * 4 + k, r.hips[k], walk * (1 - p.down) - 1.45 * p.down); } // lying: legs folded forward under the body
+    for (let k = 0; k < 4; k++) { const diagonal = k === 0 || k === 3 ? 0 : Math.PI; const step = p.phase + diagonal, walk = Math.sin(step) * r.swing * p.gait, bend = Math.max(0, Math.cos(step)) * r.swing * 1.7 * p.gait, hip = walk * (1 - p.down) - 1.5 * p.down, fold = (k < 2 ? 1 : 0.9) * (bend * (1 - p.down) + 2.55 * p.down);
+      _part.position.set(...r.hips[k]); _part.rotation.set(hip, 0, 0); _part.scale.set(1, 1, 1); _part.updateMatrix(); _m.multiplyMatrices(_root.matrix, _part.matrix); this.upper.setMatrixAt(i * 4 + k, _m); _part.position.set(0, -r.knee, 0); _part.rotation.set(fold, 0, 0); _part.updateMatrix(); this.lower.setMatrixAt(i * 4 + k, _m.multiply(_part.matrix)); } // lying: legs folded under the body
     put(this.tail, i, r.tailAt, r.tailRest + Math.sin(t * 2.3 + i) * 0.12, 0, Math.sin(t * 1.7 + i * 2) * 0.28);
   }
   flush() { for (const m of this.meshes) m.instanceMatrix.needsUpdate = true; }
@@ -118,11 +78,10 @@ export function Animals() {
   const life = useMemo(() => wildlifeAround(center[0], center[1], WILDLIFE.draw[q] + 70, roadsNear as RoadQuery), [center, ver, q]);
 
   const gpu = useMemo(() => {
-    const rigs = buildRigs(); const fur = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }); const feather = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
-    const bird = { body: boxes([{ s: [0.09, 0.08, 0.22], p: [0, 0, 0] }, { s: [0.07, 0.07, 0.07], p: [0, 0.05, 0.13] }, { s: [0.07, 0.02, 0.12], p: [0, 0, -0.16] }]), left: wingGeometry(1), right: wingGeometry(-1) };
-    const herds = { cattle: new Herd(rigs.cattle, WILDLIFE.max.cattle, fur), goat: new Herd(rigs.goat, WILDLIFE.max.goat, fur), dog: new Herd(rigs.dog, WILDLIFE.max.dog, fur) };
+    const rigs = animalRigs(), fur = coatMaterial(true), hair = coatMaterial(false), feather = coatMaterial(false, true), bird = birdParts();
+    const herds = { cattle: new Herd(rigs.cattle, WILDLIFE.max.cattle, fur), goat: new Herd(rigs.goat, WILDLIFE.max.goat, hair), dog: new Herd(rigs.dog, WILDLIFE.max.dog, fur) };
     const birds = new Swarm(WILDLIFE.max.flocks * WILDLIFE.max.flock + MAX_CROWS + MAX_KITES, bird, feather);
-    const dispose = () => { for (const h of Object.values(herds)) h.dispose(); birds.dispose(); for (const r of Object.values(rigs)) { r.torso.dispose(); r.head.dispose(); r.leg.dispose(); r.tail.dispose(); } bird.body.dispose(); bird.left.dispose(); bird.right.dispose(); fur.dispose(); feather.dispose(); };
+    const dispose = () => { for (const h of Object.values(herds)) h.dispose(); birds.dispose(); for (const r of Object.values(rigs)) { r.torso.dispose(); r.head.dispose(); r.upper.dispose(); r.lower.dispose(); r.tail.dispose(); } bird.body.dispose(); bird.left.dispose(); bird.right.dispose(); fur.dispose(); hair.dispose(); feather.dispose(); };
     return { herds, birds, dispose };
   }, []);
   useEffect(() => gpu.dispose, [gpu]);

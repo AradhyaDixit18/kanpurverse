@@ -14,7 +14,7 @@ import { useStore } from "../state/store";
 
 /** Three crossed blade cards, base at the origin, normals up so the tuft is lit like the ground it stands on. */
 function tuftGeometry() {
-  const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = []; const w = 0.3, h = 0.46;
+  const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = []; const w = 0.21, h = 0.24;
   for (let k = 0; k < 3; k++) { const a = (k * Math.PI) / 3, cx = Math.cos(a) * w, cz = Math.sin(a) * w, o = k * 4;
     pos.push(-cx, 0, -cz, cx, 0, cz, cx, h, cz, -cx, h, -cz); uv.push(0, 0, 1, 0, 1, 1, 0, 1); nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
     // both windings, one material side: a double-sided material would flip the normal on back faces and shade half the cards black
@@ -24,8 +24,9 @@ function tuftGeometry() {
 /** A fan of tapered blades, lighter toward the tips, on a transparent card. */
 function bladeTexture() {
   const c = document.createElement("canvas"); c.width = 256; c.height = 256; const x = c.getContext("2d")!; let s = 11; const r = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
-  for (let i = 0; i < 26; i++) { const bx = 26 + r() * 204, top = 20 + r() * 150, lean = (r() - 0.5) * 90, half = 5 + r() * 6; const shade = 150 + Math.floor(r() * 70);
-    const grad = x.createLinearGradient(0, 256, 0, top); grad.addColorStop(0, `rgb(${Math.floor(shade * 0.62)},${Math.floor(shade * 0.66)},${Math.floor(shade * 0.52)})`); grad.addColorStop(1, `rgb(${shade},${shade},${Math.floor(shade * 0.86)})`);
+  x.fillStyle = "rgba(150,146,110,0.02)"; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 74; i++) { const bx = 40 + r() * 176, top = 12 + r() * r() * 190, lean = (r() - 0.5) * 120 + (bx - 128) * 0.35, half = 2 + r() * 2.6; const shade = 165 + Math.floor(r() * 80);
+    const grad = x.createLinearGradient(0, 256, 0, top); grad.addColorStop(0, `rgb(${Math.floor(shade * 0.74)},${Math.floor(shade * 0.72)},${Math.floor(shade * 0.58)})`); grad.addColorStop(1, `rgb(${shade},${shade},${Math.floor(shade * 0.84)})`);
     x.fillStyle = grad; x.beginPath(); x.moveTo(bx - half, 256); x.quadraticCurveTo(bx - half * 0.5 + lean * 0.35, (256 + top) / 2, bx + lean, top); x.quadraticCurveTo(bx + half * 0.5 + lean * 0.35, (256 + top) / 2, bx + half, 256); x.closePath(); x.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
@@ -36,9 +37,9 @@ function blotTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-const GRASS = [new THREE.Color("#8aa848"), new THREE.Color("#a5ad56"), new THREE.Color("#c4b66c")];
+const GRASS = [new THREE.Color("#7f9148"), new THREE.Color("#a39c5c"), new THREE.Color("#c2ab74")];
 const STONES = [new THREE.Color("#8d877c"), new THREE.Color("#a39a88"), new THREE.Color("#7a6a58"), new THREE.Color("#9c5f48")];
-const PATCH_GREEN = new THREE.Color("#5c7a36"), PATCH_EARTH = new THREE.Color("#8a6f4d");
+const PATCH_GREEN = new THREE.Color("#7c7f50"), PATCH_EARTH = new THREE.Color("#8f7a5c");
 
 export function GroundCover() { const quality = useStore(s => s.settings.quality); return quality === "low" ? null : <Field thin={quality === "medium" ? 2 : 1} />; }
 
@@ -59,9 +60,9 @@ function Field({ thin }: { thin: number }) {
     const stone = new THREE.IcosahedronGeometry(1, 0); stone.scale(1, 0.55, 0.8);
     const flat = new THREE.PlaneGeometry(2, 2); flat.rotateX(-Math.PI / 2);
     return { blades, blot, tuft: tuftGeometry(), stone, flat,
-      tuftMat: fade(new THREE.MeshLambertMaterial({ map: blades, alphaTest: 0.42 }), true),
+      tuftMat: fade(new THREE.MeshStandardMaterial({ map: blades, alphaTest: 0.34, roughness: 0.95 }), true),
       stoneMat: fade(new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), false),
-      patchMat: fade(new THREE.MeshLambertMaterial({ map: blot, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5 }), false) };
+      patchMat: fade(new THREE.MeshStandardMaterial({ map: blot, transparent: true, opacity: 0.6, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5 }), false) };
   }, [uniforms]);
   useEffect(() => () => { res.blades.dispose(); res.blot.dispose(); res.tuft.dispose(); res.stone.dispose(); res.flat.dispose(); res.tuftMat.dispose(); res.stoneMat.dispose(); res.patchMat.dispose(); }, [res]);
 

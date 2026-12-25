@@ -29,7 +29,9 @@ export function clearOfStandingPeople(x: number, z: number, radius: number, gap 
   for (const n of NPCS) if (n.speed === 0 && Math.hypot(n.path[0][0] - x, n.path[0][1] - z) < radius + gap) return false; return true;
 }
 /** Built sites (the fuel station forecourt) take no generated props or animals. */
-export function clearOfReserved(x: number, z: number, radius: number) { return Math.hypot(PETROL_PUMP.x - x, PETROL_PUMP.z - z) > PETROL_PUMP.r + radius; }
+/** Places taken once the map is loaded, such as metro entrances. */
+export const LIVE_ZONES: { x: number; z: number; r: number }[] = [];
+export function clearOfReserved(x: number, z: number, radius: number) { return Math.hypot(PETROL_PUMP.x - x, PETROL_PUMP.z - z) > PETROL_PUMP.r + radius && LIVE_ZONES.every(q => Math.hypot(q.x - x, q.z - z) > q.r + radius); }
 export function propSpotClear(x: number, z: number, radius: number, nearRoads: readonly RoadLike[]) {
   return clearOfCarriageways(x, z, radius, nearRoads) && clearOfParkedVehicles(x, z, radius) && clearOfStandingPeople(x, z, radius) && clearOfReserved(x, z, radius);
 }

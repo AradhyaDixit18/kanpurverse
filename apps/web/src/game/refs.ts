@@ -11,6 +11,9 @@ export const npcPositions = new Map<string, { x: number; z: number }>();
 export const crossingGates = new Map<string, { x: number; z: number; closed: boolean }>();
 /** Signalled junctions and the clock they run on, shared by the lamps and the traffic. */
 export const trafficSignals: { list: { x: number; z: number; r: number; axis: number }[]; time: number } = { list: [], time: 0 };
+/** Metro stations and the spot on the street where their entrance is. */
+export interface MetroStop { id: string; name: string; nameHi: string; p: [number, number] }
+export const metroStops: MetroStop[] = [];
 
 /** Predicted transforms and collider handles, independent of delayed network snapshots. */
 export const vehicleRuntime = new Map<string, { x: number; y: number; z: number; handle: number }>();

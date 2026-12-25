@@ -12,7 +12,6 @@ import * as THREE from "three";
 import { roadsNear, getRoads, segPoint, roadsVersion, onRoadsChange } from "./roads";
 import { polesAlong } from "./propPlacement";
 import { playerPos } from "./refs";
-import { useStore } from "../state/store";
 import { renderWorldTime } from "./syncedClock";
 import { setCityNight } from "./OsmCity";
 import { LAYER } from "./layers";
@@ -26,12 +25,11 @@ export function nightFactor(t = renderWorldTime.v) {
 let poolTex: THREE.Texture | null = null;
 function poolTexture() {
   if (poolTex) return poolTex; const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d")!;
-  const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, "rgba(255,214,150,0.95)"); g.addColorStop(0.35, "rgba(255,190,120,0.45)"); g.addColorStop(1, "rgba(255,170,90,0)");
+  const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); for (let i = 0; i <= 10; i++) { const d = (i / 10) * 2.1; g.addColorStop(i / 10, `rgba(255,${Math.round(206 - i * 3)},${Math.round(142 - i * 5)},${(((1 / (1 + d * d) ** 1.5 - 0.079) / 0.921) * 0.95).toFixed(3)})`); } // light falls off with distance from a lamp overhead
   x.fillStyle = g; x.fillRect(0, 0, 128, 128); poolTex = new THREE.CanvasTexture(c); poolTex.colorSpace = THREE.SRGBColorSpace; return poolTex;
 }
 
 export function NightLights() {
-  const effects = useStore(s => s.settings.quality);
   const [ver, setVer] = useState(roadsVersion()); useEffect(() => onRoadsChange(() => setVer(roadsVersion())), []);
   const [center, setCenter] = useState<[number, number]>([playerPos.x, playerPos.z]);
   useFrame(() => { if (Math.hypot(playerPos.x - center[0], playerPos.z - center[1]) > 140) setCenter([playerPos.x, playerPos.z]); });
@@ -56,13 +54,13 @@ export function NightLights() {
       const dx = l.road[0] - l.p[0], dz = l.road[1] - l.p[1]; const yaw = Math.atan2(dx, dz);
       o.position.set(l.p[0] + dx * 0.32, 7.0, l.p[1] + dz * 0.32); o.rotation.set(0, yaw, 0); o.scale.set(1, 1, 1); o.updateMatrix(); arm.current?.setMatrixAt(i, o.matrix);
       o.position.set(l.p[0] + dx * 0.62, 6.92, l.p[1] + dz * 0.62); o.updateMatrix(); head.current?.setMatrixAt(i, o.matrix);
-      o.position.set(l.road[0], LAYER.decal, l.road[1]); o.rotation.set(0, l.rot, 0); o.scale.set(13, 1, 13); o.updateMatrix(); pools.current?.setMatrixAt(i, o.matrix);
+      o.position.set(l.road[0], LAYER.decal, l.road[1]); o.rotation.set(0, l.rot, 0); o.scale.set(21, 1, 21); o.updateMatrix(); pools.current?.setMatrixAt(i, o.matrix);
     });
     for (const m of [arm.current, head.current, pools.current]) if (m) { m.count = n; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }
   }, [lamps]);
 
   useFrame(() => {
-    const k = nightFactor(); setCityNight(k); mats.head.emissiveIntensity = 0.2 + k * 4.5; mats.pool.opacity = k * (effects === "low" ? 0.35 : 0.55);
+    const k = nightFactor(); setCityNight(k); mats.head.emissiveIntensity = k * 5; mats.pool.opacity = k * 0.2;
     if (pools.current) pools.current.visible = k > 0.02;
   });
   const cap = 150;
