@@ -16,7 +16,11 @@ export function along(p: P2[], s: number) { let i = 0, d = 0, l = 0; for (; i + 
 /** Flat paint and small upright strips, with a colour per corner. */
 export class Paint {
   pos: number[] = []; nor: number[] = []; col: number[] = []; idx: number[] = [];
-  private corner(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: number) { this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.col.push(c, c, c * 0.95); }
+  /** Hue multiplied into the grey value given to each part. */
+  tone: [number, number, number] = [1, 1, 0.95];
+  private corner(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: number) { this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.col.push(c * this.tone[0], c * this.tone[1], c * this.tone[2]); }
+  /** Level polygon facing up. */
+  sheet(pts: P2[], y: number, c: number) { const n = this.pos.length / 3; for (const p of pts) this.corner(p[0], y, p[1], 0, 1, 0, c); for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], -p[1])), [])) { const k = (pts[b][0] - pts[a][0]) * (pts[d][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[d][0] - pts[a][0]); if (k > 0) this.idx.push(n + a, n + d, n + b); else this.idx.push(n + a, n + b, n + d); } }
   /** Rectangle on the road centred at (x, z), `l` along (tx, tz) and `w` across. */
   flat(x: number, z: number, tx: number, tz: number, l: number, w: number, y = 0.012, c = 0.82) { const n = this.pos.length / 3, a = (tx * l) / 2, b = (tz * l) / 2, e = (-tz * w) / 2, f = (tx * w) / 2; this.corner(x - a - e, y, z - b - f, 0, 1, 0, c); this.corner(x + a - e, y, z + b - f, 0, 1, 0, c); this.corner(x - a + e, y, z - b + f, 0, 1, 0, c); this.corner(x + a + e, y, z + b + f, 0, 1, 0, c); this.idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); }
   /** Raised block, five faces, for kerbs and sleepers. */
@@ -115,4 +119,23 @@ export function buildDeck(d: Deck) {
     const m = along(d.pts, (a.s + b.s) / 2), y = (a.y + b.y) / 2 + 0.02; if (i % 2 === 0) marks.flat(m.x, m.z, m.tx, m.tz, 3, 0.14, y); if (i % (d.barrage ? 3 : 5) === 2 && y > 3.2) { const t = d.barrage ? 1.6 : 1.1; body.block(m.x, m.z, m.tx, m.tz, t, d.barrage ? d.w : 2.4, 0, y - 1.3, 0.5); body.block(m.x, m.z, m.tx, m.tz, t + 0.5, d.w * 0.86, y - 2.1, y - 1.3, 0.56); const c = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => [m.x + (m.tx * t * u) / 2 - m.tz * 1.2 * v, m.z + (m.tz * t * u) / 2 + m.tx * 1.2 * v]); c.forEach((p, k) => { const q = c[(k + 1) % 4]; solid.push(p[0], 0, p[1], q[0], 0, q[1], p[0], y - 2, p[1], q[0], 0, q[1], q[0], y - 2, q[1], p[0], y - 2, p[1]); }); }
   }
   return { body: body.geometry()!, road: road.geometry()!, marks: marks.geometry(), solid };
+}
+
+// ------------------------------------------------------------------------------------------------------- platforms and lake banks
+const area2 = (p: P2[]) => { let a = 0; for (let i = 0; i < p.length; i++) { const u = p[i], v = p[(i + 1) % p.length]; a += u[0] * v[1] - v[0] * u[1]; } return a; };
+const ringOf = (p: P2[]) => { const r = p.length > 3 && Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < 0.05 ? p.slice(0, -1) : p.slice(); return area2(r) < 0 ? r : r.reverse(); };
+/** Railway platform from its mapped outline: paved top, kerb faces, a yellow safety line, and what people can stand on. */
+export function buildPlatform(outline: P2[], h = 0.4) {
+  const r = ringOf(outline), p = new Paint(), solid: number[] = []; p.sheet(r, h, 0.52);
+  for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.2) continue; const tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2; // outside is to the right of travel
+    p.tone = [1, 1, 0.95]; p.block(x + tz * 0.16, z - tx * 0.16, tx, tz, l, 0.34, 0, h + 0.02, 0.62); p.tone = [1, 0.74, 0.12]; if (l > 4) p.flat(x + tz * 0.95, z - tx * 0.95, tx, tz, l - 1, 0.16, h + 0.012, 0.8); solid.push(a[0], 0, a[1], b[0], 0, b[1], a[0], h, a[1], b[0], 0, b[1], b[0], h, b[1], a[0], h, a[1]); }
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(r.map(q => new THREE.Vector2(q[0], -q[1])), [])) for (const k of [a, b, c]) solid.push(r[k][0], h, r[k][1]); return { geometry: p.geometry()!, solid };
+}
+/** Stone embankment and rail round a lake, facing the water. `skip` leaves gaps for piers. */
+export function buildBank(outline: P2[], depth: number, skip: (x: number, z: number) => boolean) {
+  const r = ringOf(outline), p = new Paint(), solid: number[] = [];
+  for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.3) continue; const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, n = Math.max(1, Math.round(L / 3)); // water on the left of travel, land on the right
+    for (let k = 0; k < n; k++) { const l = L / n, x = a[0] + tx * l * (k + 0.5), z = a[1] + tz * l * (k + 0.5), ox = -tz, oz = tx; p.tone = [1, 0.93, 0.82]; p.block(x + ox * 0.2, z + oz * 0.2, tx, tz, l + 0.02, 0.42, -depth, 0.2, 0.4); p.block(x + ox * 0.2, z + oz * 0.2, tx, tz, l + 0.02, 0.56, 0.2, 0.3, 0.55); if (skip(x, z)) continue;
+      p.tone = [0.9, 0.95, 1]; for (const y of [0.62, 0.95]) p.block(x + ox * 0.2, z + oz * 0.2, tx, tz, l, 0.05, y, y + 0.05, 0.16); p.block(x + ox * 0.2 - (tx * l) / 2, z + oz * 0.2 - (tz * l) / 2, tx, tz, 0.09, 0.09, 0.3, 1.06, 0.16); const u = [x - (tx * l) / 2, z - (tz * l) / 2], v = [x + (tx * l) / 2, z + (tz * l) / 2]; solid.push(u[0], 0, u[1], v[0], 0, v[1], u[0], 1.6, u[1], v[0], 0, v[1], v[0], 1.6, v[1], u[0], 1.6, u[1]); } }
+  return { geometry: p.geometry(), solid };
 }
