@@ -2,24 +2,13 @@
  * Kanpur Metro's Orange Line in concrete and steel: the pale viaduct over the road, its single piers, elevated stations under orange-edged
  * curved roofs, the portal where the line dives underground, and the glass entrances of the underground stations.
  */
-import * as THREE from "three";
 import { Mesher } from "./mesher";
-import { along, lineOf, nearestOn, type Line, type P2 } from "./railTraffic";
+import { along, type P2 } from "./railTraffic";
+import { LEVEL, type Route } from "./metroRoute";
 
 type V3 = [number, number, number];
 const CONCRETE = 0xb9b4a8, PALE = 0xd9d6cc, ORANGE = 0xe06a1a, STEEL = 0x9aa0a4, GLASS = 0x1b2a33, DARK = 0x24262a;
 const both = (f: (s: 1 | -1) => void) => { f(1); f(-1); };
-/** Rail level of the viaduct (m), and the platform and concourse floors. */
-export const LEVEL = { rail: 11.2, platform: 12.3, concourse: 6.0 };
-
-/** The middle of the double track, cut from the two mapped ones, with the height of the rails along it. */
-export interface Route { line: Line; /** Distance at which the line reaches the tunnel mouth. */ portal: number; height: (s: number) => number }
-export function metroRoute(ways: { id: number; pts: P2[]; bridge: boolean; tunnel: boolean }[]): Route | null {
-  const over = ways.filter(w => !w.tunnel && w.pts.length > 1), long = over.filter(w => w.bridge).sort((a, b) => lineOf(b.pts).length - lineOf(a.pts).length)[0]; if (!long) return null; let pts = long.pts.slice(); if (pts[0][0] > pts[pts.length - 1][0]) pts.reverse(); const used = new Set([long.id]);
-  for (let guard = 0; guard < 20; guard++) { const e = pts[pts.length - 1], w = over.find(o => !used.has(o.id) && [o.pts[0], o.pts[o.pts.length - 1]].some(q => Math.hypot(q[0] - e[0], q[1] - e[1]) < 1.6)); if (!w) break; used.add(w.id); const a = w.pts[0], fwd = Math.hypot(a[0] - e[0], a[1] - e[1]) < 1.6 ? w.pts : w.pts.slice().reverse(); pts = pts.concat(fwd.slice(1)); }
-  const one = lineOf(pts), others = over.filter(o => !used.has(o.id)).map(o => lineOf(o.pts)), mid: P2[] = []; for (let s = 0; s <= one.length; s += 12) { const p = along(one, Math.min(one.length, s)); let best = { d: 6, x: p.x, z: p.z }; for (const o of others) { const n = nearestOn(o, p.x, p.z); if (n.d < best.d) { const q = along(o, n.s); best = { d: n.d, x: q.x, z: q.z }; } } mid.push([(p.x + best.x) / 2, (p.z + best.z) / 2]); }
-  const line = lineOf(mid), portal = line.length - 62, foot = portal - 40; return { line, portal, height: s => { const t = Math.max(0, Math.min(1, (foot - s) / 400)); return 0.5 + (LEVEL.rail - 0.5) * t * t * (3 - 2 * t); } };
-}
 /** Deck, parapets, plinths and rails between two distances along the route, in world coordinates around `o`. */
 export function viaduct(route: Route, from: number, to: number, o: P2) {
   const k = new Mesher(), n = Math.max(1, Math.round((to - from) / 7)), at = Array.from({ length: n + 1 }, (_, i) => { const s = from + ((to - from) * i) / n, p = along(route.line, s), a = along(route.line, s - 5), b = along(route.line, s + 5), l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: p.x - o[0], z: p.z - o[1], tx: (b.x - a.x) / l, tz: (b.z - a.z) / l, y: route.height(s) }; });

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useStore } from "../state/store";
 import { net } from "../net/client";
+import { leaveToMenu } from "../state/restart";
 import { readSoloSave } from "../state/soloSave";
 import { unlockAudio, sfx } from "../audio/sfx";
 import { SettingsPanel } from "./Settings";
@@ -88,7 +89,7 @@ export function LoadingScreen() {
   return <div className="screen ld"><Skyline /><div className="ld-head"><StudioMark /><Logo size={56} /></div>
     <LoadingTrain pct={Math.min(100, Math.max(3, Math.round(progress ?? 3)))} en={en} />
     <div className="ld-foot"><Tips />{elapsed > 15 && <p className="muted small">{en ? "Still building. Slower devices need a little longer the first time." : "अभी बन रहा है। धीमे डिवाइस पर पहली बार थोड़ा समय लगता है।"}</p>}
-      <button className="btn" onClick={() => { net.disconnect(); useStore.getState().set({ screen: "menu" }); }}>{en ? "Back to menu" : "मेन्यू पर वापस"}</button></div></div>;
+      <button className="btn" onClick={() => { net.disconnect(); leaveToMenu(); }}>{en ? "Back to menu" : "मेन्यू पर वापस"}</button></div></div>;
 }
 export function ErrorScreen() { const s = useStore(); const en = s.settings.lang === "english";
   return <div className="screen center"><Skyline /><Logo size={56} /><h2>{en ? "Couldn't start the game" : "गेम शुरू नहीं हो पाया"}</h2><p>{s.errorText}</p>

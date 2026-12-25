@@ -3,7 +3,7 @@
  * white kerb stones, railway track and the flyovers. Works on the whole street network once, then hands each tile its share.
  */
 import * as THREE from "three";
-import { TILE } from "./cityGround";
+import { TILE } from "./groundMask";
 
 type P2 = [number, number];
 export interface StreetRoad { id: number; cls: string; w: number; pw?: number; oneway?: boolean; bridge?: boolean; name?: string; pts: P2[] }
@@ -129,7 +129,7 @@ export function buildPlatform(outline: P2[], h = 0.4) {
   const r = ringOf(outline), p = new Paint(), solid: number[] = []; p.sheet(r, h, 0.52);
   for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.2) continue; const tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2; // outside is to the right of travel
     p.tone = [1, 1, 0.95]; p.block(x + tz * 0.16, z - tx * 0.16, tx, tz, l, 0.34, 0, h + 0.02, 0.62); p.tone = [1, 0.74, 0.12]; if (l > 4) p.flat(x + tz * 0.95, z - tx * 0.95, tx, tz, l - 1, 0.16, h + 0.012, 0.8); solid.push(a[0], 0, a[1], b[0], 0, b[1], a[0], h, a[1], b[0], 0, b[1], b[0], h, b[1], a[0], h, a[1]); }
-  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(r.map(q => new THREE.Vector2(q[0], -q[1])), [])) for (const k of [a, b, c]) solid.push(r[k][0], h, r[k][1]); return { geometry: p.geometry()!, solid };
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(r.map(q => new THREE.Vector2(q[0], -q[1])), [])) for (const k of [a, b, c]) solid.push(r[k][0], h, r[k][1]); return { paint: p, solid };
 }
 /** Stone embankment and rail round a lake, facing the water. `skip` leaves gaps for piers. */
 export function buildBank(outline: P2[], depth: number, skip: (x: number, z: number) => boolean) {
@@ -137,5 +137,5 @@ export function buildBank(outline: P2[], depth: number, skip: (x: number, z: num
   for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.3) continue; const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, n = Math.max(1, Math.round(L / 3)); // water on the left of travel, land on the right
     for (let k = 0; k < n; k++) { const l = L / n, x = a[0] + tx * l * (k + 0.5), z = a[1] + tz * l * (k + 0.5), ox = -tz, oz = tx; p.tone = [1, 0.93, 0.82]; p.block(x + ox * 0.2, z + oz * 0.2, tx, tz, l + 0.02, 0.42, -depth, 0.2, 0.4); p.block(x + ox * 0.2, z + oz * 0.2, tx, tz, l + 0.02, 0.56, 0.2, 0.3, 0.55); if (skip(x, z)) continue;
       p.tone = [0.9, 0.95, 1]; for (const y of [0.62, 0.95]) p.block(x + ox * 0.2, z + oz * 0.2, tx, tz, l, 0.05, y, y + 0.05, 0.16); p.block(x + ox * 0.2 - (tx * l) / 2, z + oz * 0.2 - (tz * l) / 2, tx, tz, 0.09, 0.09, 0.3, 1.06, 0.16); const u = [x - (tx * l) / 2, z - (tz * l) / 2], v = [x + (tx * l) / 2, z + (tz * l) / 2]; solid.push(u[0], 0, u[1], v[0], 0, v[1], u[0], 1.6, u[1], v[0], 0, v[1], v[0], 1.6, v[1], u[0], 1.6, u[1]); } }
-  return { geometry: p.geometry(), solid };
+  return { paint: p, solid };
 }

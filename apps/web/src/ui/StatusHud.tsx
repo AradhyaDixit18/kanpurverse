@@ -1,5 +1,5 @@
 "use client";
-/** Player status HUD: health and stamina bars, held weapon and ammo, vehicle-entry notice, knock-out screen, inventory. */
+/** Vehicle-entry notice, the knock-out screen, and the satchel. */
 import { useEffect, useState } from "react";
 import { item, consumeItem, type Item } from "@kanpurverse/shared";
 import { useStore, applyTx, wallet } from "../state/store";
@@ -7,21 +7,6 @@ import { runtime } from "../game/playerStatus";
 import { cycleWeapon } from "../game/combatRuntime";
 import { net } from "../net/client";
 
-export function StatusBars() {
-  const health = useStore(s => s.health); const equipped = useStore(s => s.game.equipped); const clip = useStore(s => s.game.clip); const items = useStore(s => s.game.items);
-  const en = useStore(s => s.settings.lang === "english"); const [st, setSt] = useState(100); const [ex, setEx] = useState(false); const [hurt, setHurt] = useState(0);
-  useEffect(() => { const i = setInterval(() => { setSt(Math.round(runtime.stamina)); setEx(runtime.exhausted); const s = useStore.getState(); if (Math.abs(s.game.stamina - runtime.stamina) > 2) s.set({ game: { ...s.game, stamina: Math.round(runtime.stamina) } }); }, 250); return () => clearInterval(i); }, []);
-  useEffect(() => { const h = () => setHurt(Date.now()); window.addEventListener("kv:hurt", h); return () => window.removeEventListener("kv:hurt", h); }, []);
-  const w = equipped ? item(equipped) : undefined; const ammo = w?.weapon?.ammo;
-  return <>
-    <div className="status-bars" aria-label="Status">
-      <div className="bar health"><i style={{ width: health + "%" }} /><span>♥ {health}</span></div>
-      <div className={`bar stamina ${ex ? "ex" : ""}`}><i style={{ width: st + "%" }} /><span>{en ? "Stamina" : "स्टैमिना"} {st}</span></div>
-      <div className="weapon-chip" title="T">{w ? <>{en ? w.name : w.nameHi}{w.weapon?.clip ? <b> {clip[equipped!] ?? 0}/{ammo ? items[ammo] ?? 0 : 0}</b> : null}</> : (en ? "Unarmed" : "खाली हाथ")} <small>T</small></div>
-    </div>
-    {Date.now() - hurt < 450 && <div className="hurt-flash" />}
-  </>;
-}
 export function VehicleNotice() {
   const n = useStore(s => s.notice); const [, tick] = useState(0); useEffect(() => { if (!n) return; const i = setTimeout(() => tick(x => x + 1), 3300); return () => clearTimeout(i); }, [n]);
   if (!n || Date.now() - n.at > 3200) return null;

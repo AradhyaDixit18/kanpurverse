@@ -6,23 +6,10 @@
 import * as THREE from "three";
 import { surfaceTexture } from "./proceduralTextures";
 import { facadeUniforms } from "./facadeMaterial";
+import { TILE } from "./groundMask";
 
-export const TILE = 250;
-export interface GroundRoad { w: number; pw?: number; cls: string; pts: [number, number][] }
-/** Metres outside (+) or inside (-) the kerb and the mask value painted there; 0.5 is the kerb itself. */
-const BANDS: [number, number][] = [[1.3, 0.12], [0.85, 0.25], [0.4, 0.38], [0, 0.5], [-0.45, 0.63], [-0.95, 0.75], [-1.6, 0.88], [-2.4, 1]];
-
-/** Red: distance into the carriageway. Green: into the footpath. Blue: parkland. Alpha: land; rivers and lakes are cut away. */
-export function paintGround(size: number, x0: number, z0: number, roads: GroundRoad[], parks: [number, number][][], yards: [number, number][][], water: [number, number][][]) {
-  const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d")!, k = size / TILE; g.fillStyle = "#000"; g.fillRect(0, 0, size, size); g.globalCompositeOperation = "lighten"; g.lineCap = "round"; g.lineJoin = "round";
-  const trace = (pts: [number, number][], close = false) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo((p[0] - x0) * k, (p[1] - z0) * k) : g.moveTo((p[0] - x0) * k, (p[1] - z0) * k))); if (close) g.closePath(); };
-  for (const p of parks) { g.fillStyle = "rgb(0,0,255)"; trace(p, true); g.fill(); }
-  for (const p of yards) { g.fillStyle = "rgb(0,150,0)"; trace(p, true); g.fill(); }
-  for (const r of roads) { const pave = r.cls === "service" ? 0 : (r.pw ?? 2.2); if (pave > 0.3) for (const [d, v] of BANDS.slice(1, 6)) { const w = r.w + 2 * (pave + d); g.strokeStyle = "rgb(0," + Math.round(v * 255) + ",0)"; g.lineWidth = w * k; trace(r.pts); g.stroke(); } }
-  for (const r of roads) for (const [d, v] of BANDS) { const w = r.w + 2 * d; if (w < 0.4) continue; g.strokeStyle = "rgb(" + Math.round(v * 255) + ",0,0)"; g.lineWidth = w * k; trace(r.pts); g.stroke(); }
-  g.globalCompositeOperation = "destination-out"; for (const p of water) { g.fillStyle = "#000"; trace(p, true); g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.flipY = false; t.premultiplyAlpha = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace; return t;
-}
+/** The mask as the graphics card wants it. */
+export function maskTexture(data: Uint8Array, size: number) { const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = () => { (t.image as { data: unknown }).data = null; }; return t; }
 
 const BODY = `
   {

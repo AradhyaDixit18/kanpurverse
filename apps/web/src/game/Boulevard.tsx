@@ -124,20 +124,6 @@ export function Boulevard() {
       <primitive object={meshes.trunks} />
       <primitive object={meshes.leaves} />
       <primitive object={meshes.bulbs} visible={night} />
-      {night &&
-        q !== "low" &&
-        result
-          .slice(0, 4)
-          .map((p, i) => (
-            <pointLight
-              key={i}
-              position={[p.x, 3.6, p.z]}
-              color="#ffcd8b"
-              intensity={14}
-              distance={14}
-              decay={2}
-            />
-          ))}
     </group>
   );
 }

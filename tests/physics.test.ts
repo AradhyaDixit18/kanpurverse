@@ -1,13 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { applyVehicleMotion, stepDriving, yawFromQuaternion, type DriveState } from "../apps/web/src/game/driving";
+import { LAND_KINDS } from "@kanpurverse/shared";
 import { SPECS } from "../apps/web/src/game/vehicleSpecs";
 
 beforeAll(async () => { await RAPIER.init(); });
 const DT = 1 / 60;
 
 describe("vehicle physics regressions (real Rapier WASM)", () => {
-  for (const [kind, spec] of Object.entries(SPECS)) {
+  for (const kind of LAND_KINDS) { const spec = SPECS[kind];
     it(`${kind}: chassis turns with travel direction; brakes, reverses and stays grounded`, () => {
       const world = new RAPIER.World({ x: 0, y: -18, z: 0 }); world.timestep = DT;
       try {
@@ -117,9 +118,8 @@ describe("character collision regressions (real Rapier WASM)", () => {
   });
 });
 
-
 describe("player / vehicle contact (real Rapier WASM)", () => {
-  for (const [kind, spec] of Object.entries(SPECS)) {
+  for (const kind of LAND_KINDS) { const spec = SPECS[kind];
     it(`${kind}: character cannot walk through a parked chassis`, () => {
       const world = new RAPIER.World({ x: 0, y: -18, z: 0 }); world.timestep = DT;
       try {

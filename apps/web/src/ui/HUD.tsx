@@ -1,165 +1,105 @@
 "use client";
-/** In-game overlay: stats, mission tracker, interaction prompt, subtitles, toasts, minimap, mobile controls, menus. */
+/**
+ * The game's own screen: quiet corners while playing (Dock.tsx, Speedo.tsx, Sights.tsx), the objective, prompts and subtitles, thumbs on a
+ * phone (Touch.tsx), and the pause menu with its panels.
+ */
 import { useShallow } from "zustand/react/shallow";
-import { useEffect, useRef, useState } from "react";
-import { LANDMARKS, MISSIONS, SHOP_ITEMS, VEHICLE_SPECS, chapterFor } from "@kanpurverse/shared";
-import { camYaw } from "../game/input";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MISSIONS, SHOP_ITEMS, VEHICLE_SPECS, chapterFor } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { net } from "../net/client";
+import { leaveToMenu } from "../state/restart";
 import { playerPos } from "../game/refs";
-import { input, touchPress } from "../game/input";
+import { touchPress } from "../game/input";
+import { enemies } from "../game/combatRuntime";
+import { RANGED, styleOf } from "../game/playerCombat";
 import { sfx } from "../audio/sfx";
 import { DialoguePanel } from "./Dialogue";
 import { Cutscene, Credits } from "./Story";
 import { ControlsGuide } from "./Controls";
-import { Minimap, Guidance, WorldMap } from "./MapUI";
+import { Guidance, WorldMap } from "./MapUI";
 import { ShopPanel } from "./ShopPanel";
 import { MetroPanel } from "./MetroPanel";
-import { StatusBars, VehicleNotice, KnockOut, InventoryPanel } from "./StatusHud";
-import { vehicleTelemetry } from "../game/refs";
-import { fuelTelemetry } from "../game/fuelRuntime";
-import { FUEL_NAMES } from "@kanpurverse/shared";
-import { driftHud } from "../game/Vehicles";
+import { VehicleNotice, KnockOut, InventoryPanel } from "./StatusHud";
 import { SettingsPanel } from "./Settings";
+import { Dock, InHand, Purse } from "./Dock";
+import { Speedo } from "./Speedo";
+import { Sights, WayMark } from "./Sights";
+import { WeaponWheel } from "./WeaponWheel";
+import { Touch } from "./Touch";
+import { goBig, isTouch } from "./phone";
+
+type Kind = "pause" | "map" | "shop" | "settings" | "garage" | "help" | "inventory" | "quests";
+const say = (en: string, hi: string) => (useStore.getState().settings.lang === "english" ? en : hi);
 
 export function HUD() {
-  const s = useStore(useShallow(s => ({ settings:s.settings, saveState:s.saveState, lastSavedAt:s.lastSavedAt, profile:s.profile, missionResult:s.missionResult, health:s.health, subtitle:s.subtitle, mission:s.mission, fps:s.fps, timeLabel:clock(s.worldTime), nearby:s.nearby, dialogue:s.dialogue, inVehicle:s.inVehicle, seat:s.seat, toasts:s.toasts, set:s.set }))); const t = (en: string, hi: string) => s.settings.lang === "english" ? en : hi;
-  const [panel, setPanel] = useState<null | "pause" | "map" | "shop" | "settings" | "garage" | "help" | "inventory" | "quests">(null); const [photo, setPhoto] = useState(false);
-  
+  const s = useStore(useShallow(s => ({ lang: s.settings.lang, large: s.settings.largeText, cb: s.settings.colorblind, touch: s.settings.touch, driving: !!s.inVehicle && s.seat === "driver", inVehicle: s.inVehicle, talking: !!(s.dialogue || s.shop || s.metro || s.cutscene || s.credits || s.dead) })));
+  const [panel, setPanel] = useState<Kind | null>(null), [photo, setPhoto] = useState(false), [wheel, setWheel] = useState(false); void s.lang; const touch = s.touch || isTouch();
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).tagName === "INPUT") return;
-      if (e.code === "Escape" && useStore.getState().dialogue) return;
-      if (e.code === "Escape") { setPanel(p => p ? null : "pause"); if (document.pointerLockElement) document.exitPointerLock(); }
-      if (e.code === "KeyM") setPanel(p => p === "map" ? null : "map"); 
-      
-      if (e.code === "F1") { e.preventDefault(); setPanel(p => p === "help" ? null : "help"); }
-      if (e.code === "KeyI") setPanel(p => p === "inventory" ? null : "inventory");
-      if (e.code === "KeyJ") setPanel(p => p === "quests" ? null : "quests");
-      if (e.code === "KeyP") setPhoto(v => !v);
+      if ((e.target as HTMLElement).tagName === "INPUT") return; const st = useStore.getState(); if (e.code === "Escape" && (st.dialogue || st.shop || st.metro)) return; const flip = (p: Kind) => { sfx.ui(); setPanel(q => (q === p ? null : p)); };
+      if (e.code === "Escape") { sfx.ui(); setPanel(p => (p ? null : "pause")); if (document.pointerLockElement) document.exitPointerLock(); } if (e.repeat) return; if (e.code === "KeyM") flip("map"); if (e.code === "F1") { e.preventDefault(); flip("help"); } if (e.code === "KeyI") flip("inventory"); if (e.code === "KeyJ") flip("quests"); if (e.code === "KeyP") setPhoto(v => !v);
     };
-    window.addEventListener("keydown", k);
-    const shop = () => setPanel("shop"); const garage = () => setPanel("garage"); window.addEventListener("kv:shop", shop); window.addEventListener("kv:garage", garage);
-    return () => { window.removeEventListener("keydown", k); window.removeEventListener("kv:shop", shop); window.removeEventListener("kv:garage", garage); };
+    const shop = () => setPanel("shop"), garage = () => setPanel("garage"); window.addEventListener("keydown", k); window.addEventListener("kv:shop", shop); window.addEventListener("kv:garage", garage); return () => { window.removeEventListener("keydown", k); window.removeEventListener("kv:shop", shop); window.removeEventListener("kv:garage", garage); };
   }, []);
-  useEffect(() => { useStore.getState().set({ paused: !!panel }); }, [panel]);
-  const sub = s.subtitle && s.subtitle.until > Date.now() ? s.subtitle : undefined;
-  const [, tick] = useState(0); useEffect(() => { const i = setInterval(() => tick(x => x + 1), 250); return () => clearInterval(i); }, []);
-  const m = s.mission; const left = m?.def.timeLimitSec ? Math.max(0, m.def.timeLimitSec - (Date.now() - m.startedAt) / 1000) : undefined;
-  
-
-  if (photo) return <div className="hud photo"><div className="photo-hint">{t("Photo mode — P to exit · drag to look · wheel to zoom", "फ़ोटो मोड — P से बाहर · देखने के लिए खींचो · ज़ूम के लिए व्हील")}</div><Compass /></div>;
-  return (
-    <div className={`hud ${s.settings.largeText ? "large" : ""} ${s.settings.colorblind ? "cb" : ""}`}>
-      {s.missionResult && !useStore.getState().dead && <div className="story-result" role="status"><small>VELTO STUDIOS · KANPUR CHRONICLES</small><h2>{s.missionResult.success ? (chapterFor(s.missionResult.id) ? t("CHAPTER COMPLETE", "अध्याय पूरा") : t("MISSION PASSED", "मिशन पूरा")) : t("MISSION FAILED", "मिशन फेल")}</h2><p>{(() => { const md = MISSIONS.find(m=>m.id===s.missionResult?.id); return md ? t(md.name, md.nameHi) : ""; })()}</p><p>{s.missionResult.success ? `+${s.missionResult.coins} 🪙 · +${s.missionResult.xp} XP` : "मिशन देने वाले से फिर मिलो।"}</p><button className="btn" onClick={()=>s.set({missionResult:undefined})}>{t("Continue", "आगे चलो")}</button></div>}
-      <Compass />
-      <Guidance />
-      {/* top-left stats */}
-      <div className="hud-stats">
-        <div className="hud-mini">₹{(s.profile?.coins ?? 0).toLocaleString("en-IN")} <span className="muted">· {s.timeLabel}{s.settings.showFps ? ` · ${s.fps} fps` : ""}</span></div>
-  {!s.inVehicle && !s.dialogue && !panel && (s.profile?.inventory?.gutka ?? 0) > 0 && <div className="street-tools"><span>Gutka / गुटखा ×{s.profile?.inventory?.gutka ?? 0}</span><button className="btn-sm" onClick={() => touchPress("KeyG")}>G · सेवन</button><button className="btn-sm" onClick={() => touchPress("KeyV")}>V · थूकना</button><small>नागरिक स्कोर {s.profile?.civic ?? 100}/100</small></div>}
-      </div>
-      {/* mission tracker */}
-      {m && <div className="hud-mission"><b>{t(m.def.name, m.def.nameHi)}</b><div>{(() => { const ch = chapterFor(m.def.id); const o = ch?.objectives[m.index]; return o ? t(o[1], o[0]) : t(m.def.desc, m.def.descHi); })()}</div><div className="muted">{t("Checkpoint", "चेकपॉइंट")} {m.index + 1}/{m.def.checkpoints.length}{left !== undefined && <> · ⏱ {Math.ceil(left)}s</>} · {dist(m.def.checkpoints[m.index])} m</div></div>}
-      {/* interaction prompt */}
-      {s.nearby && !s.dialogue && !(s.inVehicle && s.nearby.kind === "vehicle") && <div className="hud-prompt"><kbd>E</kbd> {s.nearby.label}</div>}
-      {s.inVehicle && s.seat === "driver" && <Speedo />}
-      {s.inVehicle && <Timed key={s.inVehicle} ms={7000}><div className="hud-vehicle">{VEHICLE_SPECS[useStore.getState().vehicles[s.inVehicle]?.kind]?.cls === "boat" ? t("W row or throttle · S back · A/D turn · F step ashore near a bank or pier", "W खेओ या रफ़्तार · S पीछे · A/D मोड़ो · किनारे या घाट के पास F से उतरो") : t("W/S throttle · brake · A/D steer · Space handbrake · L lights · H horn · F exit", "W/S रफ़्तार · ब्रेक · A/D मोड़ो · Space हैंडब्रेक · L लाइट · H हॉर्न · F उतरो")}</div></Timed>}
-      {/* subtitles */}
-      {sub && s.settings.subtitles && <div className="hud-sub"><b>{sub.speaker}:</b> {sub.text}{sub.roman && s.settings.englishSubs && <div className="roman">{sub.roman}</div>}</div>}
-      {/* toasts */}
-      <div className="hud-toasts">{s.toasts.map(x => <div key={x.id} className={`toast ${x.kind}`}>{x.text}</div>)}</div>
-      <Minimap />
-      {s.settings.touch && <TouchControls onPause={() => setPanel("pause")} onChat={() => setPanel("quests")} onMap={() => setPanel("map")} />}
-      {!s.settings.touch && !panel && <Timed ms={12000}><div className="hud-hint muted">{t("Esc menu · M map · 1-6 emotes · F1 help", "Esc मेन्यू · M नक्शा · 1-6 इमोट · F1 मदद")}</div></Timed>}
-      <DialoguePanel />
-      <ShopPanel />
-      <MetroPanel />
-      <StatusBars />
-      <VehicleNotice />
-      <KnockOut />
-      <Cutscene />
-      <Credits />
-      {panel && <Panel kind={panel} close={() => setPanel(null)} open={setPanel} />}
-    </div>
-  );
-}
-function Speedo() { const [t, setT] = useState({ v: 0, name: "", rev: false, ind: 0, hl: "auto", cond: 100 }); useEffect(() => { const i = setInterval(() => { const s = useStore.getState(); setT({ v: Math.round(vehicleTelemetry.speed * 3.6), name: vehicleTelemetry.name, rev: vehicleTelemetry.reverse, ind: vehicleTelemetry.indicator, hl: s.settings.headlights ?? "auto", cond: (() => { const id = s.inVehicle; const vh = id ? s.game.vehicleHealth[id] : undefined; return vh ? Math.round(Math.min(vh.engine, vh.body)) : 100; })() }); }, 100); return () => clearInterval(i); }, []);
-  const max = Math.max(60, Math.round((SPECS_KMH[vehicleTelemetry.kind] ?? 120) / 20) * 20); const a = -120 + Math.min(1, t.v / max) * 240;
-  return <div className="hud-speedo v2" aria-label={`${t.v} km/h`}><svg viewBox="0 0 120 80" className="speedo-dial"><path d="M14 70 A50 50 0 1 1 106 70" stroke="#ffffff22" strokeWidth="6" fill="none" /><path d="M14 70 A50 50 0 1 1 106 70" stroke="#e5c17b" strokeWidth="6" fill="none" strokeDasharray={`${Math.min(1, t.v / max) * 236} 400`} /><line x1="60" y1="60" x2="60" y2="22" stroke="#ff5a3c" strokeWidth="2.5" transform={`rotate(${a} 60 60)`} /></svg>
-    <b>{t.v}</b><small>km/h · {t.rev ? "R" : t.v > 0 ? "D" : "N"}</small><div className="speedo-meta"><span className={t.ind === -1 || t.ind === 2 ? "ind on" : "ind"}>◀</span><span title="Headlights">💡{t.hl === "auto" ? "A" : t.hl === "on" ? "●" : "○"}</span><span title="Condition">🔧{t.cond}%</span><span className={t.ind === 1 || t.ind === 2 ? "ind on" : "ind"}>▶</span></div><div className="speedo-name">{t.name}</div><FuelGauge />{driftHud.active && <div className="drift-score">{useStore.getState().settings.lang === "english" ? "DRIFT" : "ड्रिफ्ट"} {driftHud.score}</div>}</div>; }
-const SPECS_KMH: Record<string, number> = Object.fromEntries(Object.entries(VEHICLE_SPECS).map(([k, v]) => [k, v.max * 3.6]));
-function Compass() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => { let raf = 0; const draw = () => { const c = ref.current; if (!c) return; const x = c.getContext("2d")!; const W = c.width, H = c.height; x.clearRect(0, 0, W, H);
-    const { mission, settings } = useStore.getState(); const yaw = camYaw.v; const en = settings.lang === "english"; const pxPerRad = W / (Math.PI * 1.2);
-    const used: number[] = []; // label centres already drawn (px); nearby labels are skipped so the strip never overlaps
-    const mark = (ang: number, label: string, col: string, big = false, spacing = 0) => { let d = ang - yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; if (Math.abs(d) > Math.PI * 0.6) return; const px = W / 2 - d * pxPerRad; if (spacing && used.some(u => Math.abs(u - px) < spacing)) return; used.push(px); x.fillStyle = col; x.font = `${big ? "bold 13px" : "11px"} Inter, system-ui`; x.textAlign = "center"; x.fillText(label, px, 14); x.fillRect(px - 1, 22, 2, 6); };
-    // cardinal: world +Z is south; camera yaw 0 looks toward -Z (north)
-    mark(0, "N", "#fff", true); mark(Math.PI / 2, "W", "#bbb"); mark(Math.PI, "S", "#bbb"); mark(-Math.PI / 2, "E", "#bbb");
-    if (mission) { const cp = mission.def.checkpoints[mission.index]; const dx = cp[0] - playerPos.x, dz = cp[1] - playerPos.z; mark(Math.atan2(-dx, -dz), `◆ ${Math.round(Math.hypot(dx, dz))} m`, "#ff5a3c", true, 1); }
-    const near = LANDMARKS.filter(l => l.kind !== "park" || l.id === "nana_rao").map(l => ({ l, dx: l.p[0] - playerPos.x, dz: l.p[1] - playerPos.z })).map(o => ({ ...o, dist: Math.hypot(o.dx, o.dz) })).filter(o => o.dist < 1800).sort((a, b) => a.dist - b.dist).slice(0, 4);
-    for (const { l, dx, dz, dist } of near) mark(Math.atan2(-dx, -dz), (en ? l.name : l.nameHi) + (dist > 120 ? ` ${Math.round(dist)}m` : ""), "#ffd23f", false, 92);
-    x.fillStyle = "rgba(255,255,255,.5)"; x.fillRect(W / 2 - 1, 0, 2, 8); raf = requestAnimationFrame(draw); }; draw(); return () => cancelAnimationFrame(raf); }, []);
-  return <canvas ref={ref} width={560} height={34} className="hud-compass" />;
-}
-const clock = (t: number) => { const h = Math.floor(t * 24), mm = Math.floor((t * 24 - h) * 60); return `${String(h).padStart(2, "0")}:${String(mm).padStart(2, "0")}`; };
-const dist = (p: [number, number]) => Math.round(Math.hypot(p[0] - playerPos.x, p[1] - playerPos.z));
-
-const TouchButton = ({ code, label, cls = "" }: { code: string; label: string; cls?: string }) => <button aria-label={label === "⏏" ? "Exit vehicle" : label === "🛑" ? "Brake" : label === "⤒" ? "Jump" : label} className={`tbtn ${cls}`} onClick={() => touchPress(code)} onTouchStart={(e) => { e.preventDefault(); touchPress(code); if (code === "Space") input.touch.jump = true; }} onTouchEnd={() => { if (code === "Space") input.touch.jump = false; }} onTouchCancel={() => { if (code === "Space") input.touch.jump = false; }}>{label}</button>;
-
-function TouchControls({ onPause, onChat, onMap }: { onPause: () => void; onChat: () => void; onMap: () => void }) {
-  const base = useRef<HTMLDivElement>(null); const knob = useRef<HTMLDivElement>(null); const joyId = useRef<number | null>(null); const lookId = useRef<number | null>(null); const last = useRef({ x: 0, y: 0 });
-  const nearby = useStore(s => s.nearby); const inVehicle = useStore(s => s.inVehicle);
-  useEffect(() => {
-    const el = document.body;
-    const start = (e: TouchEvent) => { for (const t of Array.from(e.changedTouches)) { if (t.clientX < window.innerWidth * 0.4 && t.clientY > window.innerHeight * 0.45 && joyId.current === null) { joyId.current = t.identifier; move(e); } else if ((e.target as HTMLElement).tagName === "CANVAS" && lookId.current === null) { lookId.current = t.identifier; last.current = { x: t.clientX, y: t.clientY }; input.touch.lookActive = true; } } };
-    const move = (e: TouchEvent) => { for (const t of Array.from(e.changedTouches)) { if (t.identifier === joyId.current && base.current && knob.current) { const r = base.current.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = (t.clientX - cx) / (r.width / 2), dy = (t.clientY - cy) / (r.height / 2); const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } input.touch.joy = { x: dx, y: dy }; knob.current.style.transform = `translate(${dx * 36}px,${dy * 36}px)`; } else if (t.identifier === lookId.current) { input.look.dx += (t.clientX - last.current.x) * 2.2; input.look.dy += (t.clientY - last.current.y) * 2.2; last.current = { x: t.clientX, y: t.clientY }; } } };
-    const end = (e: TouchEvent) => { for (const t of Array.from(e.changedTouches)) { if (t.identifier === joyId.current) { joyId.current = null; input.touch.joy = { x: 0, y: 0 }; if (knob.current) knob.current.style.transform = ""; } if (t.identifier === lookId.current) lookId.current = null; } };
-    el.addEventListener("touchstart", start, { passive: true }); el.addEventListener("touchmove", move, { passive: true }); el.addEventListener("touchend", end); el.addEventListener("touchcancel", end);
-    return () => { el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
-  }, []);
-
-  return <>
-    <div ref={base} className="joy"><div ref={knob} className="joy-knob" /></div>
-    <div className="tbtns">
-      {(nearby || inVehicle) && <TouchButton code="KeyE" label={inVehicle ? "⏏" : "E"} cls="big accent" />}
-      {!inVehicle && <TouchButton code="Space" label="⤒" cls="big" />}
-      {inVehicle && <TouchButton code="KeyH" label="📯" />}{inVehicle && <TouchButton code="Space" label="🛑" />}
-      <TouchButton code="Digit1" label="👋" />
-    </div>
-    <div className="tbar"><button className="tbtn" onClick={onPause}>☰</button><button className="tbtn" onClick={onMap}>🗺</button><button className="tbtn" onClick={onChat}>◆</button></div>
-  </>;
-}
-
-function Panel({ kind, close, open }: { kind: string; close: () => void; open: (k: "pause" | "map" | "shop" | "settings" | "garage" | "help" | "inventory" | "quests") => void }) {
-  const s = useStore(); const t = (en: string, hi: string) => s.settings.lang === "english" ? en : hi;
-  return <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-    <div className={`modal-card ${kind === "map" ? "modal-map" : ""}`}>
-      {kind === "pause" && <><h2>{t("Paused", "रुका हुआ")}</h2>
-        <div className="menu-col">
-          <button className="btn btn-accent" onClick={close}>{t("Resume", "जारी रखो")}</button>
-          <button className="btn" onClick={() => open("map")}>{t("Map", "नक्शा")}</button>
-          <button className="btn" onClick={() => { if(net.save()) s.toast(t("Game saved on this device", "गेम इसी डिवाइस पर सेव हुआ")); }}>{t("Save game", "गेम सेव करो")}</button>
-          <button className="btn" onClick={() => open("quests")}>{t("Missions log", "मिशन लॉग")}</button>
-          <button className="btn" onClick={() => open("inventory")}>{t("Inventory & character", "इन्वेंटरी और किरदार")}</button>
-          <button className="btn" onClick={() => open("settings")}>{t("Settings", "सेटिंग्स")}</button>
-          <button className="btn" onClick={() => open("help")}>{t("Controls & help", "कंट्रोल और मदद")}</button>
-          {s.mission && <button className="btn" onClick={() => { net.send({ t: "mission.abandon" }); close(); }}>{t("Abandon mission", "मिशन छोड़ो")}</button>}
-          <button className="btn-ghost" onClick={() => { net.disconnect(); s.set({ screen: "menu", players: {}, vehicles: {}, mission: undefined, inVehicle: undefined }); }}>{t("Quit to menu", "मेन्यू पर जाओ")}</button>
-        </div></>}
-      {kind === "map" && <WorldMap close={close} />}
-      {kind === "settings" && <><h2>{t("Settings", "सेटिंग्स")}</h2><SettingsPanel /><button className="btn" onClick={close}>{t("Back", "वापस")}</button></>}
-      {kind === "help" && <><h2>{t("Controls", "कंट्रोल")}</h2><ControlsGuide />
-        <p className="muted">{t("Find Babloo Bhaiya at Cafe Chowk for your first mission. Yellow diamonds mark mission givers.", "पहले मिशन के लिए कैफ़े चौक पर बबलू भैया से मिलो। पीले हीरे मिशन देने वालों को दिखाते हैं।")}</p>
-        <button className="btn" onClick={close}>{t("Back", "वापस")}</button></>}
-
-      {kind === "quests" && <QuestPanel close={close} />}
-      {kind === "shop" && <LegacyMarket close={close} />}
-      {kind === "inventory" && <InventoryPanel close={close} />}
-      {kind === "garage" && <GaragePanel close={close} />}
-    </div>
+  useEffect(() => { useStore.getState().set({ paused: !!panel }); if (panel && document.pointerLockElement) document.exitPointerLock(); }, [panel]);
+  const open = useCallback((k: Kind) => setPanel(k), []);
+  if (photo) return <div className="hud photo"><div className="photo-hint">{say("Photo mode: P to leave · mouse to look · wheel to zoom", "फ़ोटो मोड: P से बाहर · माउस से देखो · व्हील से ज़ूम")}</div>{touch && <button className="t-do out" onPointerDown={() => setPhoto(false)}>{say("Done", "हो गया")}</button>}</div>;
+  return <div className={`hud${s.large ? " large" : ""}${s.cb ? " cb" : ""}${touch ? " touch" : ""}${s.driving ? " driving" : ""}${panel ? " paused" : ""}`}>
+    <Pain />{!s.talking && !panel && <><WayMark /><Sights /></>}
+    <div className="h-play" aria-hidden={!!panel}><Dock /><div className="h-left"><Task /><Notes /><Street /></div><div className="h-right"><Purse /></div>{s.driving ? <Speedo /> : !touch && <InHand onOpen={() => setWheel(true)} />}<Guidance />{!touch && !s.talking && <Prompts />}</div>
+    <Announce />{!s.talking && <Subtitles />}<Result /><VehicleNotice />{touch && !panel && !s.talking && <Touch onPause={() => setPanel("pause")} onMap={() => setPanel("map")} onWheel={() => setWheel(true)} />}{!panel && !s.talking && <WeaponWheel open={wheel} setOpen={setWheel} />}
+    <DialoguePanel /><ShopPanel /><MetroPanel /><KnockOut /><Cutscene /><Credits />{panel && <Panel kind={panel} close={() => setPanel(null)} open={open} />}{touch && <TurnPhone />}
   </div>;
+}
+
+/** Red at the edges when she is hit, and a slow pulse while she is badly hurt. */
+function Pain() {
+  const low = useStore(s => s.health > 0 && s.health < 32), [hit, setHit] = useState(0); useEffect(() => { const h = () => setHit(n => n + 1); window.addEventListener("kv:hurt", h); return () => window.removeEventListener("kv:hurt", h); }, []);
+  return <>{hit > 0 && <div key={hit} className="h-hurt" />}{low && <div className="h-low" />}</>;
+}
+const useTask = () => { const m = useStore(s => s.mission), en = useStore(s => s.settings.lang === "english"); if (!m) return null; const o = chapterFor(m.def.id)?.objectives[m.index]; return { m, title: en ? m.def.name : m.def.nameHi, line: o ? (en ? o[1] : o[0]) : en ? m.def.desc : m.def.descHi }; };
+const far = (p: [number, number]) => { const d = Math.hypot(p[0] - playerPos.x, p[1] - playerPos.z); return d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`; };
+/** What she is doing, in one line, with how far and how long. */
+function Task() {
+  const t = useTask(), [, tick] = useState(0); useEffect(() => { const i = setInterval(() => tick(n => n + 1), 400); return () => clearInterval(i); }, []); if (!t) return null; const { m } = t, p = m.def.checkpoints[m.index], left = m.def.timeLimitSec ? Math.max(0, m.def.timeLimitSec - (Date.now() - m.startedAt) / 1000) : null, foes = [...enemies.values()].filter(e => !e.knockedAt).length;
+  return <div className="h-task"><small>{t.title}</small><b>{t.line}</b><span>{foes > 0 ? <em className="foes">{say(`${foes} still standing`, `${foes} अभी खड़े हैं`)}</em> : p && <em>{far(p)}</em>}{m.def.checkpoints.length > 1 && <i>{m.def.checkpoints.map((_, i) => <u key={i} className={i < m.index ? "done" : i === m.index ? "now" : ""} />)}</i>}{left !== null && <em className={left < 20 ? "late" : ""}>{Math.floor(left / 60)}:{String(Math.floor(left % 60)).padStart(2, "0")}</em>}</span></div>;
+}
+/** The same line large and clear for a few seconds whenever it changes. */
+function Announce() {
+  const t = useTask(), cut = useStore(s => !!s.cutscene), key = t && !cut ? t.m.def.id + t.m.index : "", [show, setShow] = useState(""), text = t?.line ?? ""; useEffect(() => { if (!key) { setShow(""); return; } setShow(text); const i = setTimeout(() => setShow(""), 5600); return () => clearTimeout(i); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return show ? <div className="h-now" key={key} role="status">{show}</div> : null;
+}
+function Notes() { const list = useStore(s => s.toasts); return <div className="h-notes" role="log">{list.map(x => <div key={x.id} className={x.kind}>{x.text}</div>)}</div>; }
+function Street() { const n = useStore(s => s.profile?.inventory?.gutka ?? 0), civic = useStore(s => s.profile?.civic ?? 100), busy = useStore(s => !!(s.inVehicle || s.dialogue || s.paused)); if (busy || n <= 0) return null; return <div className="h-street"><span>गुटखा ×{n}</span><button onClick={() => touchPress("KeyG")}>G · {say("Chew", "खाओ")}</button><button onClick={() => touchPress("KeyV")}>V · {say("Spit", "थूको")}</button><small>{say("Civic score", "नागरिक स्कोर")} {civic}</small></div>; }
+function Subtitles() {
+  const sub = useStore(s => (s.settings.subtitles ? s.subtitle : undefined)), eng = useStore(s => !!s.settings.englishSubs), [now, setNow] = useState(0); useEffect(() => { if (!sub) return; setNow(Date.now()); const i = setTimeout(() => setNow(Date.now()), Math.max(0, sub.until - Date.now()) + 30); return () => clearTimeout(i); }, [sub]);
+  if (!sub || sub.until <= Math.max(now, Date.now())) return null; return <div className="h-sub"><b>{sub.speaker}</b> {sub.text}{sub.roman && eng && <small>{sub.roman}</small>}</div>;
+}
+/** Keys that do something here and now. */
+function Prompts() {
+  const near = useStore(s => s.nearby), riding = useStore(s => !!s.inVehicle), boat = useStore(s => !!s.inVehicle && VEHICLE_SPECS[s.vehicles[s.inVehicle]?.kind]?.cls === "boat"), equipped = useStore(s => s.game.equipped), armed = useStore(s => s.game.weapons.length > 0), [fight, setFight] = useState(false), [fresh, setFresh] = useState(true);
+  useEffect(() => { const i = setInterval(() => setFight([...enemies.values()].some(e => !e.knockedAt && Math.hypot(e.pos.x - playerPos.x, e.pos.z - playerPos.z) < 14)), 300), t = setTimeout(() => setFresh(false), 26000); return () => { clearInterval(i); clearTimeout(t); }; }, []); const [ride, setRide] = useState(false); useEffect(() => { if (!riding) return; setRide(true); const t = setTimeout(() => setRide(false), 9000); return () => clearTimeout(t); }, [riding]);
+  const shoots = RANGED.has(styleOf(equipped)), rows: [string, string][] = []; if (near && !(riding && near.kind === "vehicle")) rows.push(["E", near.label]);
+  if (riding && ride) rows.push(...(boat ? ([["W", say("Row, throttle", "खेओ, रफ़्तार")], ["F", say("Step ashore", "किनारे उतरो")]] as [string, string][]) : ([["Space", say("Handbrake", "हैंडब्रेक")], ["H", say("Horn", "हॉर्न")], ["L", say("Headlamps", "हेडलाइट")], ["C", say("Camera", "कैमरा")], ["F", say("Get out", "उतरो")]] as [string, string][])));
+  else if (!riding && fight) { rows.push([say("Left click", "बायाँ क्लिक"), say("Strike", "वार")], [say("Right click", "दायाँ क्लिक"), shoots ? say("Aim", "निशाना") : say("Guard", "बचाव")]); if (armed) rows.push(["Tab", say("Weapons", "हथियार")]); }
+  else if (!riding && fresh && !near) rows.push(["Shift", say("Run", "दौड़ो")], ["Space", say("Jump, climb", "कूदो, चढ़ो")], ["X", say("Sneak", "दबे पाँव")], ["M", say("Map", "नक्शा")]);
+  return rows.length ? <div className="h-keys">{rows.map(([k, l]) => <div key={k + l}><span>{l}</span><kbd>{k}</kbd></div>)}</div> : null;
+}
+function Result() {
+  const r = useStore(s => s.missionResult), dead = useStore(s => !!s.dead), cut = useStore(s => !!s.cutscene), set = useStore(s => s.set), live = !!r && !dead && !cut; useEffect(() => { if (!live) return; if (r.success) sfx.coin(); const t = setTimeout(() => set({ missionResult: undefined }), 6500); return () => clearTimeout(t); }, [live, r, set]); if (!live) return null; const def = MISSIONS.find(m => m.id === r.id);
+  return <div className={"h-result" + (r.success ? "" : " lost")} role="status" onClick={() => set({ missionResult: undefined })}><small>{def ? say(def.name, def.nameHi) : ""}</small><h2>{r.success ? (chapterFor(r.id) ? say("Chapter complete", "अध्याय पूरा") : say("Mission passed", "मिशन पूरा")) : say("Mission failed", "मिशन फेल")}</h2><p>{r.success ? `+₹${r.coins}   +${r.xp} XP` : say("Go back to whoever gave it to you and try again.", "जिसने काम दिया था, उसी से फिर मिलो।")}</p></div>;
+}
+/** Held upright a phone shows too little of the street. */
+function TurnPhone() { const [off, setOff] = useState(false); if (off) return null; return <div className="h-turn"><svg viewBox="0 0 64 64" aria-hidden><rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="currentColor" strokeWidth="3" /><path d="M8 40q4 16 20 17M8 40l-3 8M8 40l7 5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg><b>{say("Turn your phone sideways", "फ़ोन को आड़ा करो")}</b><button className="btn" onClick={() => { goBig(); setOff(true); }}>{say("Play like this", "ऐसे ही खेलेंगे")}</button></div>; }
+
+function Panel({ kind, close, open }: { kind: Kind; close: () => void; open: (k: Kind) => void }) {
+  const mission = useStore(s => s.mission), profile = useStore(s => s.profile), time = useStore(s => s.worldTime), task = useTask(), done = profile?.missionsCompleted.length ?? 0, nav = useRef<HTMLDivElement>(null); useEffect(() => { nav.current?.querySelector("button")?.focus(); }, []);
+  const item = (k: Kind, en: string, hi: string) => <button className={kind === k ? "on" : ""} onClick={() => { sfx.ui(); open(k); }}>{say(en, hi)}</button>, h = Math.floor(time * 24), m = Math.floor((time * 24 - h) * 60);
+  return <div className="h-panel" onClick={e => { if (e.target === e.currentTarget) close(); }}><nav ref={nav}><h1>{say("Kanpur Chronicles", "कानपुर क्रॉनिकल्स")}</h1><button className="go" onClick={close}>{say("Resume", "जारी रखो")}</button>{item("map", "Map", "नक्शा")}{item("quests", "Missions", "मिशन")}{item("inventory", "Satchel", "झोला")}{item("settings", "Settings", "सेटिंग्स")}{item("help", "Controls", "कंट्रोल")}
+      <button onClick={() => { if (net.save()) useStore.getState().toast(say("Saved on this device", "इसी डिवाइस पर सेव हुआ"), "reward"); }}>{say("Save", "सेव करो")}</button>{isTouch() && <button onClick={goBig}>{say("Full screen", "पूरी स्क्रीन")}</button>}{mission && <button className="dim" onClick={() => { net.send({ t: "mission.abandon" }); close(); }}>{say("Abandon mission", "मिशन छोड़ो")}</button>}<button className="dim" onClick={() => { net.disconnect(); leaveToMenu(); }}>{say("Quit to menu", "मेन्यू पर जाओ")}</button></nav>
+    <section className={"h-page " + kind}>{kind === "pause" && <div className="h-sum"><small>{task ? task.title : say("Free in the city", "शहर में आज़ाद")}</small><h2>{task ? task.line : say("Yellow stars on the radar are people with a story for you.", "रडार पर पीले तारे वाले लोगों के पास आपके लिए कहानी है।")}</h2><dl><div><dt>{say("Money", "पैसे")}</dt><dd>₹{(profile?.coins ?? 0).toLocaleString("en-IN")}</dd></div><div><dt>{say("Level", "लेवल")}</dt><dd>{profile?.level ?? 1}</dd></div><div><dt>{say("Missions", "मिशन")}</dt><dd>{done}/{MISSIONS.length}</dd></div><div><dt>{say("Hour", "समय")}</dt><dd>{String(h).padStart(2, "0")}:{String(m).padStart(2, "0")}</dd></div></dl></div>}
+      {kind === "map" && <WorldMap close={close} />}{kind === "settings" && <><h2>{say("Settings", "सेटिंग्स")}</h2><SettingsPanel /></>}{kind === "help" && <><h2>{say("Controls", "कंट्रोल")}</h2><ControlsGuide /></>}{kind === "quests" && <QuestPanel close={close} />}{kind === "shop" && <LegacyMarket close={close} />}{kind === "inventory" && <InventoryPanel close={close} />}{kind === "garage" && <GaragePanel close={close} />}</section></div>;
 }
 
 function QuestPanel({ close }: { close: () => void }) {
@@ -181,22 +121,3 @@ function GaragePanel({ close }: { close: () => void }) {
   return <><h2>{t("Rawatpur Garage", "रावतपुर गैराज")}</h2><p>{t("All city vehicles are available for solo exploration. Your own scooter is registered from the start; finish Laddoo Ka Chakkar to earn the hatchback.", "शहर की गाड़ियाँ अकेले चलाओ। स्कूटर अपना है; लड्डू का चक्कर पूरा करने पर हैचबैक मिलेगी।")}</p>
     <p>{t("Owned vehicles", "अपनी गाड़ियाँ")}: {s.ownedVehicles.join(", ")}</p><p className="muted">{t("Vehicle colours and upgrades: planned, not in this build.", "गाड़ी के रंग और अपग्रेड: योजना में, इस बिल्ड में नहीं।")}</p><button className="btn" onClick={close}>{t("Close", "बंद")}</button></>;
 }
-
-/** Tank gauge, range, low-fuel warning and the refuel prompt. Reads fuelTelemetry on a timer; pedal vehicles show nothing. */
-function FuelGauge() {
-  const [f, setF] = useState({ ...fuelTelemetry });
-  useEffect(() => { const i = setInterval(() => setF({ ...fuelTelemetry }), 150); return () => clearInterval(i); }, []);
-  const en = useStore(s => s.settings.lang === "english"); if (!f.on) return null;
-  const n = FUEL_NAMES[f.type]; const pct = Math.round(f.level * 100); const colour = f.dead || f.low ? "#ff5a3c" : "#e5c17b";
-  return <div className="fuel-gauge" role="status" aria-label={`${en ? n.en : n.hi} ${pct}%`} style={{ marginTop: 6, fontSize: 12, lineHeight: 1.25 }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 6 }}><span aria-hidden>⛽</span>
-      <div style={{ flex: 1, height: 6, borderRadius: 3, background: "#ffffff22", overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: colour }} /></div>
-      <b style={{ color: colour }}>{f.units.toFixed(f.units < 10 ? 1 : 0)}{f.unit}</b></div>
-    <small>{en ? n.en : n.hi} · {f.dead ? (en ? "EMPTY" : "खाली") : `${f.rangeKm.toFixed(1)} km`}{f.low && !f.dead ? (en ? " · LOW" : " · कम") : ""}</small>
-    {f.station ? <div style={{ color: f.stationServes ? "#9be3a6" : "#ff9a85" }}>{f.stationServes ? `Y · ${en ? "refuel" : "ईंधन भरें"} (${f.station})` : (en ? `${f.station}: no ${n.en.toLowerCase()} here` : `${f.station}: ${n.hi} नहीं`)}</div>
-      : (f.low || f.dead) && f.nearestM >= 0 ? <div style={{ color: "#ff9a85" }}>{en ? "Nearest" : "सबसे पास"}: {f.nearestName}, {f.nearestM} m</div> : null}
-  </div>;
-}
-
-/** Shows a hint, then gets out of the way. */
-function Timed({ ms, children }: { ms: number; children: React.ReactNode }) { const [on, setOn] = useState(true); useEffect(() => { const t = setTimeout(() => setOn(false), ms); return () => clearTimeout(t); }, [ms]); return on ? <>{children}</> : null; }

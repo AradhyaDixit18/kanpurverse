@@ -4,6 +4,7 @@
  */
 import * as THREE from "three";
 import { Mesher, modelMaterial } from "./mesher";
+import { METRO_CAR } from "./railTraffic";
 
 type V3 = [number, number, number];
 const DARK = 0x17181b, FRAME = 0x2a2c30, STEEL = 0x8d9297, GLASS = 0x141d24;
@@ -20,7 +21,7 @@ function couplings(k: Mesher, z: number, dir: 1 | -1) { both(s => { k.paint(0x26
 const shell = (k: Mesher, w: number, y0: number, y1: number, z0: number, z1: number, roof = 0.42) => {
   const hw = w / 2, arc: [number, number][] = [[hw, y0], [hw, (y0 + y1) / 2], [hw - 0.02, y1 - roof]]; for (let i = 1; i <= 6; i++) { const a = (i / 6) * (Math.PI / 2); arc.push([(hw - 0.02) * Math.cos(a) ** 0.62, y1 - roof + roof * Math.sin(a)]); } const ring: V3[] = [...arc.map(([x, y]): V3 => [x, y, 0]), ...arc.slice(0, -1).reverse().map(([x, y]): V3 => [-x, y, 0])]; k.skin([z0, z1].map(z => ring.map(([x, y]): V3 => [x, y, z]))); for (const [z, d] of [[z0, -1], [z1, 1]] as const) k.at([0, 0, z], () => k.slab(ring.map(([x, y]): [number, number] => [x * d, y]), 0.02, [], -0.01), d < 0 ? [0, Math.PI, 0] : [0, 0, 0]);
 };
-export const LOCO_LENGTH = 20.6, COACH_LENGTH = 22.8, WAGON_LENGTH = 11.2, METRO_CAR = 21.8;
+export const LOCO_LENGTH = 20.6, COACH_LENGTH = 22.8, WAGON_LENGTH = 11.2;
 
 /** A six-axle electric locomotive in cream and red, with both pantographs down but one. */
 export function locomotive() {

@@ -5,7 +5,8 @@
  * are shared between people; a person owns only a skeleton and a mixer.
  *
  * Walking and running blend the two nearest gaits in step, at a cadence set by the real ground speed, so planted feet
- * stay planted at any pace. Every other state cross-fades between clips.
+ * stay planted at any pace. Every clip is split at the waist: blows and gestures play on the arms while the legs carry on.
+ * bodyLayer.ts then adds what depends on the moment: where she looks, how she leans, and the ground under each foot.
  */
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -14,9 +15,16 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { item, type Appearance, type AnimState, type Hold, type Outfit } from "@kanpurverse/shared";
 import { HAIR_COLORS, TOPS, BOTTOMS, SHOES } from "./avatarPalette";
+import { graphicsNow, useGraphics } from "../state/store";
 import type { PersonKit } from "./peopleKit";
-import { GAITS, humanBody, humanClips, humanHair } from "./proceduralHuman";
+import { onePiece, rehearse } from "./peopleMerge";
+import { inView } from "./inView";
+import { humanBody, humanHair } from "./proceduralHuman";
+import { GAITS, halfClips, SNEAK } from "./motionClips";
 import { Sitter } from "./seating";
+import { BodyLayer } from "./bodyLayer";
+import type { Act, BodyCues } from "./bodyCues";
+import { gripOf, handOf, placeHeld, weaponMesh } from "./weaponModels";
 import { bandGeometry, bottomGeometry, cloth, hides, shoeGeometry, solid, topGeometry, type BottomCut, type ShoeCut, type TopCut, type Weave } from "./proceduralClothes";
 
 /** What a seated person is sitting on, which decides the driving pose. */
@@ -28,21 +36,24 @@ export function clipFor(anim: AnimState, ride: Ride = "car"): { clip: string; ti
     case "walk": return { clip: "Walk_Loop", timeScale: 1 };
     case "run": return { clip: "Run_Loop", timeScale: 1 };
     case "sprint": return { clip: "Sprint_Loop", timeScale: 1 };
-    case "jump": return { clip: "Jump_Loop", timeScale: 1 };
-    case "fall": return { clip: "Jump_Loop", timeScale: 0.8 };
+    case "jump": return { clip: "Jump_Rise", timeScale: 1 };
+    case "fall": return { clip: "Jump_Loop", timeScale: 1 };
     case "sit": return { clip: "Sitting_Idle_Loop", timeScale: 1 };
     case "drive": return { clip: ride === "bike" ? "Riding_Loop" : ride === "boat" ? "Rowing_Loop" : ride === "oars" ? "Sitting_Idle_Loop" : "Driving_Loop", timeScale: 1 };
-    case "dance": case "celebrate": return { clip: "Dance_Loop", timeScale: 1 };
-    case "talk": case "laugh": case "spit": return { clip: "Idle_Talking_Loop", timeScale: 1 };
-    case "wave": case "highfive": return { clip: "Interact", timeScale: 1 };
-    case "punch": return { clip: "Punch_Cross", timeScale: 1.3 };
-    case "swing": return { clip: "Sword_Attack", timeScale: 1.4 };
-    case "shoot": return { clip: "Pistol_Shoot", timeScale: 1.2 };
+    case "dance": return { clip: "Dance_Loop", timeScale: 1 };
+    case "celebrate": return { clip: "Cheer_Loop", timeScale: 1 };
+    case "laugh": return { clip: "Laugh_Loop", timeScale: 1 };
+    case "talk": return { clip: "Idle_Talking_Loop", timeScale: 1 };
+    case "wave": return { clip: "Interact", timeScale: 1 };
+    case "highfive": return { clip: "Namaste", timeScale: 1 };
+    case "punch": return { clip: "Punch_Cross", timeScale: 1.1 };
+    case "swing": return { clip: "Sword_Attack", timeScale: 1 };
+    case "shoot": return { clip: "Pistol_Shoot", timeScale: 1 };
     case "aim": return { clip: "Pistol_Idle_Loop", timeScale: 1 };
-    case "hit": return { clip: "Hit_Chest", timeScale: 1.2 };
+    case "hit": return { clip: "Hit_Chest", timeScale: 1 };
     case "knockdown": return { clip: "Death01", timeScale: 1, once: true };
-    case "stunned": return { clip: "Hit_Head", timeScale: 0.5 };
-    case "packet": case "openpacket": case "consume": return { clip: "PickUp_Table", timeScale: 1 };
+    case "stunned": return { clip: "Hit_Head", timeScale: 1 };
+    case "packet": case "openpacket": case "consume": case "spit": return { clip: "PickUp_Table", timeScale: 1 };
     default: return { clip: "Idle_Loop", timeScale: 1 };
   }
 }
@@ -59,59 +70,79 @@ export function locomotion(speed: number): { a: string; b: string; mix: number; 
 }
 /** Speeds assumed for a moving state when the caller does not say (m/s). */
 const MOVING: Partial<Record<AnimState, number>> = { walk: 1.35, run: 5, sprint: 7.8 };
+const GAIT_TIME: Record<string, number> = { ...Object.fromEntries(Object.entries(GAITS).map(([n, g]) => [n, g.time])), Sneak_Loop: SNEAK.time };
 
 export interface HumanProps {
   appearance: Appearance; anim: AnimState; speed?: number; protagonist?: boolean; outfit?: Outfit; weapon?: string; kit?: PersonKit;
-  /** Live ground speed, read every frame (the player accelerates and brakes, so a fixed number is not enough). */
-  motion?: { speed: number };
+  /** Live state read every frame (speed, where to look, blows). Without it a person just plays `anim`. */
+  motion?: BodyCues;
   ride?: Ride;
   /** In a seat: what the hands and feet are on. */
   hold?: Hold;
 }
-const want = new Map<string, number>(); // scratch, reused by every person each frame
+interface Playing { upper: THREE.AnimationAction; lower: THREE.AnimationAction; up: number; low: number }
+interface Blow { act: Act; upper: THREE.AnimationAction; lower: THREE.AnimationAction; t: number; long: number; env: number }
+/** Inside the first distance (m) people show the weave of their clothes; beyond it each is one mesh, and past the second a coarser one. */
+export const WHOLE = [0.34, 0.18] as const;
+const DRESS = [9, 27], _at = new THREE.Vector3();
+const wantUp = new Map<string, number>(); // scratch, reused by every person each frame
+const lookKey = (appearance: Appearance, protagonist?: boolean, outfit?: Outfit, kit?: PersonKit) => JSON.stringify([appearance, protagonist ? outfit ?? {} : null, kit ?? null]);
+/** Dresses someone while the loading screen is up, so that meeting them later costs nothing. */
+export function rehearsePerson(appearance: Appearance, kit?: PersonKit) { buildCharacter(appearance, false, undefined, kit, graphicsNow().figures).dispose(); const key = lookKey(appearance, false, undefined, kit); WHOLE.forEach((detail, i) => rehearse(key + i, () => buildCharacter(appearance, false, undefined, kit, detail).root)); }
 export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weapon, kit, motion, ride, hold }: HumanProps) {
-  const key = JSON.stringify([appearance, protagonist ? outfit ?? {} : null, kit ?? null]);
-  const built = useMemo(() => buildCharacter(appearance, !!protagonist, outfit, protagonist ? undefined : kit), // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key]);
-  const mixer = useMemo(() => new THREE.AnimationMixer(built.root), [built]), sitter = useMemo(() => new Sitter(built.root), [built]);
-  const playing = useRef(new Map<string, { action: THREE.AnimationAction; weight: number }>());
-  const phase = useRef(Math.random()), look = useRef(Math.random() * 10), blink = useRef(1.5 + Math.random() * 4);
+  const key = lookKey(appearance, protagonist, outfit, kit), g = useGraphics(), fine = protagonist ? g.herself : g.figures;
+  const built = useMemo(() => {
+    const b = buildCharacter(appearance, !!protagonist, outfit, protagonist ? undefined : kit, fine), parts: THREE.Object3D[] = [], levels: THREE.Object3D[][] = []; if (protagonist) return { ...b, levels };
+    b.root.traverse(o => { if ((o as THREE.Mesh).isMesh) parts.push(o); }); levels.push(parts, ...WHOLE.map((detail, i) => [onePiece(b.root, key + i, () => buildCharacter(appearance, false, undefined, kit, detail).root)])); levels.forEach((l, i) => { for (const o of l) o.visible = i === 2; }); return { ...b, levels }; // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, fine]);
+  const mixer = useMemo(() => new THREE.AnimationMixer(built.root), [built]), sitter = useMemo(() => new Sitter(built.root), [built]), layer = useMemo(() => (motion ? new BodyLayer(built.root) : null), [built, motion]);
+  const playing = useRef(new Map<string, Playing>()), blows = useRef<Blow[]>([]), lastAct = useRef(0);
+  const owed = useRef(0), box = useRef<THREE.Group>(null), phase = useRef(Math.random()), look = useRef(Math.random() * 10), blink = useRef(1.5 + Math.random() * 4), was = useRef(false), level = useRef(2), held = useRef<{ mesh: THREE.Object3D; grip: number } | null>(null);
   // A rebuilt person (new outfit or appearance) has a fresh mixer: forget the old actions so a pose starts at once.
-  useMemo(() => { playing.current.clear(); }, [mixer]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { mixer.stopAllAction(); mixer.uncacheRoot(built.root); }, [mixer, built]);
-  // Held item on the right hand; swapped without rebuilding the person.
-  useEffect(() => { const hand = built.root.getObjectByName("hand_r"); if (!hand || !weapon) return; const mesh = weaponMesh(weapon); hand.add(mesh); return () => { hand.remove(mesh); }; }, [built, weapon]);
+  useMemo(() => { playing.current.clear(); blows.current = []; level.current = 2; }, [mixer]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { mixer.stopAllAction(); mixer.uncacheRoot(built.root); built.dispose(); }, [mixer, built]);
+  // Held item in the right hand; swapped without rebuilding the person.
+  useEffect(() => { const hand = weapon ? built.root.getObjectByName("hand_" + handOf(weapon)) : null; if (!hand || !weapon) return; const mesh = weaponMesh(weapon); hand.add(mesh); held.current = { mesh, grip: gripOf(weapon) }; return () => { hand.remove(mesh); held.current = null; }; }, [built, weapon]);
 
-  useFrame((_, dt) => {
-    const step = Math.min(dt, 0.1), moving = MOVING[anim], live = playing.current, clip = clipFor(anim, ride); want.clear();
-    if (moving !== undefined) { const g = locomotion(motion?.speed ?? speed ?? moving); phase.current = (phase.current + g.cadence * step) % 1; want.set(g.a, 1 - g.mix); want.set(g.b, g.a === g.b ? 1 : g.mix); }
-    else want.set(clip.clip, 1);
-    const blend = live.size === 0 ? 1 : 1 - Math.exp(-step * 10);
-    for (const name of want.keys()) {
-      if (live.has(name)) continue;
-      const source = humanClips().find(c => c.name === name); if (!source) continue;
-      const action = mixer.clipAction(source); action.reset(); if (clip.once) { action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true; } else action.setLoop(THREE.LoopRepeat, Infinity);
-      action.timeScale = GAITS[name] ? 0 : clip.timeScale; action.play(); live.set(name, { action, weight: 0 });
+  useFrame((state, raw) => {
+    // people out of sight or far away cost next to nothing; what they missed is made up in one step
+    const g = box.current; if (!g) return; g.getWorldPosition(_at); const away = _at.distanceTo(state.camera.position), seen = protagonist || away < 4 || inView(state.camera, state.clock.elapsedTime, _at.x, _at.y + 0.9, _at.z, 2.6); if (!g.parent?.visible && !protagonist) return; owed.current += raw; if (g.visible !== seen) g.visible = seen; const skip = protagonist ? 0 : !seen ? 9 : away > 55 ? 0.066 : away > 26 ? 0.032 : 0; if (skip && owed.current < skip) return; const dt = owed.current; owed.current = 0; if (!seen) return;
+    if (built.levels.length) { const now = level.current, far = away / graphicsNow().near, next = far < DRESS[0] * (now > 0 ? 1 : 1.12) ? 0 : far < DRESS[1] * (now > 1 ? 1 : 1.12) ? 1 : 2; if (next !== now) { level.current = next; built.levels.forEach((l, i) => { for (const o of l) o.visible = i === next; }); } }
+    const frozen = motion?.freeze && motion.freeze > 0; if (frozen) motion!.freeze! -= dt; const step = Math.min(dt, 0.1) * (frozen ? 0.06 : 1), moving = MOVING[anim], live = playing.current, clip = clipFor(anim, ride), halves = halfClips(); wantUp.clear(); layer?.undo();
+    // legs and body: the two gaits either side of her real speed, in step
+    const v = motion ? motion.speed : speed ?? moving ?? 0, low = motion?.low ?? 0;
+    if (moving !== undefined || (motion && v > 0.35 && anim === "idle")) {
+      const g = locomotion(Math.max(0.3, motion ? v : speed ?? moving ?? 1)); if (!was.current) phase.current = 0.29; was.current = true; phase.current = (phase.current + (motion?.back ? -1 : 1) * (low > 0.5 ? v / (SNEAK.speed * SNEAK.time) : g.cadence) * step + 1) % 1; if (low < 1) { wantUp.set(g.a, (1 - g.mix) * (1 - low)); wantUp.set(g.b, (g.a === g.b ? 1 : g.mix) * (1 - low)); } if (low > 0) wantUp.set("Sneak_Loop", low);
+    } else { was.current = false; const spin = Math.abs(motion?.turning ?? 0) > 1.4 && anim === "idle"; wantUp.set(anim !== "idle" ? clip.clip : spin ? "Turn_Loop" : low > 0.5 ? "Sneak_Idle_Loop" : motion?.guard ?? motion?.idle ?? clip.clip, 1); }
+    if (motion) motion.phase = phase.current;
+    const blend = live.size === 0 ? 1 : 1 - Math.exp(-step * (anim === "jump" || anim === "fall" ? 14 : 9.5));
+    for (const name of wantUp.keys()) {
+      if (live.has(name)) continue; const h = halves.get(name); if (!h) continue; const upper = mixer.clipAction(h.upper), lower = mixer.clipAction(h.lower), once = clip.once && name === clip.clip;
+      for (const x of [upper, lower]) { x.reset(); if (once) { x.setLoop(THREE.LoopOnce, 1); x.clampWhenFinished = true; } else x.setLoop(THREE.LoopRepeat, Infinity); x.timeScale = GAIT_TIME[name] ? 0 : name === clip.clip ? clip.timeScale : 1; x.play(); if (!GAIT_TIME[name] && !once) x.time = (look.current * 1.7) % h.time; } live.set(name, { upper, lower, up: 0, low: 0 });
     }
+    // blows, blocks, aiming: over the arms, and over the legs too when she stands still
+    const act = motion?.act ?? null; if (act && act.id !== lastAct.current) { lastAct.current = act.id; const h = halves.get(act.clip); if (h) { const upper = mixer.clipAction(h.upper.clone()), lower = mixer.clipAction(h.lower.clone()); for (const x of [upper, lower]) { x.reset(); x.setLoop(act.hold ? THREE.LoopRepeat : THREE.LoopOnce, act.hold ? Infinity : 1); x.clampWhenFinished = true; x.timeScale = act.rate; x.setEffectiveWeight(0); x.play(); } blows.current.push({ act, upper, lower, t: 0, long: h.time, env: 0 }); } }
+    let coverUp = 0, coverLow = 0; const still = Math.max(0, 1 - v / 1.1);
+    for (const b of blows.current) { b.t += step * b.act.rate; const current = act?.id === b.act.id, over = b.act.hold ? !current : !current || b.t > b.long - 0.16, inn = 1 / Math.max(0.04, b.act.blend ?? 0.07), out = current ? 7 : 11; b.env = Math.max(0, Math.min(1, b.env + (over ? -out : inn) * step)); }
+    blows.current = blows.current.filter(b => { if (b.env > 0 || b.t < 0.05) return true; b.upper.stop(); b.lower.stop(); mixer.uncacheAction(b.upper.getClip()); mixer.uncacheAction(b.lower.getClip()); return false; });
+    for (let i = blows.current.length - 1; i >= 0; i--) { const b = blows.current[i], e = b.env * b.env * (3 - 2 * b.env), u = e * (1 - coverUp), l = b.act.full ? e * still * (1 - coverLow) : 0; b.upper.setEffectiveWeight(u); b.lower.setEffectiveWeight(l); coverUp += u; coverLow += l; }
     for (const [name, p] of live) {
-      const to = want.get(name) ?? 0; p.weight += (to - p.weight) * blend;
-      if (to === 0 && p.weight < 0.004) { p.action.stop(); live.delete(name); continue; }
-      p.action.setEffectiveWeight(p.weight); if (GAITS[name]) p.action.time = phase.current * GAITS[name].time; // all gaits share one stride clock
+      const to = wantUp.get(name) ?? 0; p.up += (to - p.up) * blend; p.low = p.up; if (to === 0 && p.up < 0.004) { p.upper.stop(); p.lower.stop(); live.delete(name); continue; }
+      p.upper.setEffectiveWeight(p.up * (1 - coverUp)); p.lower.setEffectiveWeight(p.low * (1 - coverLow)); if (GAIT_TIME[name]) p.upper.time = p.lower.time = phase.current * GAIT_TIME[name]; // all gaits share one stride clock
     }
-    mixer.update(step); if (hold) sitter.apply(hold);
-    if (built.head && (anim === "idle" || anim === "talk" || anim === "sit")) { look.current += step; built.head.rotation.y += Math.sin(look.current * 0.45) * 0.22; built.head.rotation.x += Math.sin(look.current * 0.31) * 0.05; }
-    blink.current -= step; if (blink.current < 0) blink.current = 2.2 + Math.random() * 4; built.eyes.visible = blink.current > 0.1;
+    mixer.update(step); if (hold) sitter.apply(hold); if (layer && motion && away < 30) { motion.time = state.clock.elapsedTime; layer.apply(step, motion); }
+    const h = held.current; if (h) { const to = gripOf(weapon!, motion?.grip); h.grip += (to - h.grip) * (1 - Math.exp(-step * 9)); placeHeld(h.mesh, h.grip); }
+    look.current += step; if (!motion && built.head && (anim === "idle" || anim === "talk" || anim === "sit")) { built.head.rotation.y += Math.sin(look.current * 0.45) * 0.16; built.head.rotation.x += Math.sin(look.current * 0.31) * 0.04; }
+    blink.current -= dt; if (blink.current < 0) blink.current = Math.random() < 0.16 ? 0.24 : 2.2 + Math.random() * 4; if (!built.levels.length || level.current === 0) built.eyes.visible = blink.current > 0.1;
   });
-  return <primitive object={built.root} />;
+  return <group ref={box}><primitive object={built.root} /></group>;
 }
 
 // ---- dressing a person ----
-/** The crowd is drawn a little coarser than Kanupriya. */
-export const CROWD_DETAIL = 0.72;
 const SKIN_SCALE = [1.32, 1.18, 1.0, 0.86, 0.72, 0.55];
 const HAIR_NAMES = ["Hair_Buzzed", "Hair_SimpleParted", "Hair_Long", "Hair_Buns", "Hair_Long", "Hair_SimpleParted"];
 const tints = new Map<string, THREE.MeshStandardMaterial>();
-const tinted = (key: string, base: THREE.Material, tint: (c: THREE.Color) => void) => { let m = tints.get(key); if (!m) { m = (base as THREE.MeshStandardMaterial).clone(); tint(m.color); tints.set(key, m); } return m; };
+const tinted = (key: string, base: THREE.Material, tint: (c: THREE.Color) => void) => { let m = tints.get(key); if (!m) { m = (base as THREE.MeshStandardMaterial).clone(); m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; tint(m.color); tints.set(key, m); } return m; };
 const shapes = new Map<string, THREE.BufferGeometry>();
 const shape = (key: string, make: () => THREE.BufferGeometry) => { let g = shapes.get(key); if (!g) { g = make(); shapes.set(key, g); } return g; };
 /** The body without the skin its clothes hide: same vertices, fewer triangles. */
@@ -129,10 +160,10 @@ const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0, rx = 0) => at
 const frames = () => shape("frames", () => { const ring = (x: number) => { const g = new THREE.TorusGeometry(0.0225, 0.0016, 6, 22); g.scale(1, 0.84, 1); return g.translate(x, 0, 0); }; return mergeGeometries([ring(-0.0325), ring(0.0325), box(0.016, 0.0024, 0.0024, 0, 0.004, 0.001), box(0.0022, 0.0032, 0.095, -0.0585, 0.004, -0.046), box(0.0022, 0.0032, 0.095, 0.0585, 0.004, -0.046)])!; });
 const lenses = () => shape("lenses", () => { const lens = (x: number) => { const g = new THREE.CircleGeometry(0.0222, 22); g.scale(1, 0.84, 1); return g.translate(x, 0, 0.0004); }; return mergeGeometries([lens(-0.0325), lens(0.0325)])!; });
 
-export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: Outfit, kit?: PersonKit, detail = protagonist ? 1 : CROWD_DETAIL) {
+export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: Outfit, kit?: PersonKit, /** How finely: the crowd is drawn a little coarser than Kanupriya (graphics.ts). */ detail = 1) {
   const f = app.body === "f", root = cloneSkinned(humanBody(f, detail).scene) as THREE.Group;
   const body = root.getObjectByName("Body") as THREE.SkinnedMesh, eyes = root.getObjectByName("Eyes") as THREE.SkinnedMesh, brows = root.getObjectByName("Eyebrows") as THREE.SkinnedMesh, figure = body.parent!, skeleton = body.skeleton;
-  body.material = tinted("skin" + app.skin, body.material as THREE.Material, c => c.setScalar(SKIN_SCALE[app.skin] ?? 1)); body.castShadow = true; body.receiveShadow = true;
+  body.material = tinted("skin" + app.skin + f + (detail >= 0.5), body.material as THREE.Material, c => c.setScalar(SKIN_SCALE[app.skin] ?? 1)); body.castShadow = true; body.receiveShadow = true;
   for (const m of [eyes, brows]) m.bind(skeleton, body.bindMatrix); // one skeleton to update, not three
   const wear = (geo: THREE.BufferGeometry, mat: THREE.Material, cast = protagonist) => { const m = new THREE.SkinnedMesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; figure.add(m); m.bind(skeleton, body.bindMatrix); };
   /** Fix something rigid to a bone, at a position given in the standing figure's own coordinates. */
@@ -142,7 +173,7 @@ export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: O
   const hairColour = HAIR_COLORS[app.hairColor] ?? 0x1a1a1a, style = protagonist ? (f ? "Hair_Long" : app.hair === 0 ? "Hair_Buzzed" : "Hair_SimpleParted") : HAIR_NAMES[app.hair] ?? "Hair_SimpleParted";
   for (const name of [style, ...(!f && (kit?.beard || app.hair === 3) ? ["Hair_Beard"] : []), ...(!f && kit?.moustache ? ["Hair_Moustache"] : [])]) {
     const grown = humanHair(name, detail).scene.getObjectByName(name) as THREE.SkinnedMesh;
-    wear(grown.geometry, tinted("hair" + hairColour, grown.material as THREE.Material, c => { c.setHex(hairColour).multiplyScalar(2.4); c.r += 0.05; c.g += 0.042; c.b += 0.038; }));
+    wear(grown.geometry, tinted("hair" + hairColour, grown.material as THREE.Material, c => { c.setHex(hairColour).multiplyScalar(1.9); c.r += 0.034; c.g += 0.028; c.b += 0.025; }));
   }
 
   // Kanupriya wears her wardrobe (economy catalogue); everyone else is dressed by their kit or their appearance
@@ -177,21 +208,6 @@ export function buildCharacter(app: Appearance, protagonist: boolean, outfit?: O
   if (kit?.bag === "jhola") { wear(bandGeometry("strap", top, f, detail), cloth(kit.bagColor, "plain")); attach("pelvis", new THREE.Mesh(shape("jhola", () => mergeGeometries([new THREE.BoxGeometry(0.07, 0.27, 0.25, 1, 2, 2), box(0.076, 0.07, 0.255, 0, 0.1, 0)])!), solid(kit.bagColor, 0.92)), -0.24, 0.85, 0); }
   if (kit?.bag === "thaila") root.getObjectByName("hand_l")?.add(new THREE.Mesh(shape("thaila", () => mergeGeometries([box(0.09, 0.26, 0.24, 0, 0.3, 0), box(0.01, 0.12, 0.01, 0, 0.12, 0.07), box(0.01, 0.12, 0.01, 0, 0.12, -0.07)])!), solid(kit.bagColor, 0.9)));
   if (kit) root.scale.set(kit.build * kit.height, kit.height, kit.build * kit.height);
-  return { root, eyes, head: root.getObjectByName("Head") };
-}
-
-/** Original, code-built held items. Grip at the origin; the item extends along the hand bone's +Y (toward the fingers). */
-const heldCache = new Map<string, THREE.Object3D>();
-export function weaponMesh(id: string): THREE.Object3D {
-  let proto = heldCache.get(id);
-  if (!proto) {
-    const g = new THREE.Group(); const mk = (geo: THREE.BufferGeometry, color: number, p: [number, number, number], r: [number, number, number] = [0, 0, 0], metal = 0) => { const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: metal ? 0.35 : 0.7, metalness: metal })); m.position.set(...p); m.rotation.set(...r); m.castShadow = true; g.add(m); };
-    if (id === "w_lathi") mk(new THREE.CylinderGeometry(0.018, 0.022, 1.45, 8), 0xc9a861, [0, 0.45, 0]);
-    else if (id === "w_bat") { mk(new THREE.CylinderGeometry(0.016, 0.018, 0.32, 8), 0x3a2a1a, [0, 0.12, 0]); mk(new THREE.BoxGeometry(0.1, 0.55, 0.04), 0xe0c58f, [0, 0.55, 0]); }
-    else if (id === "w_baton") { mk(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 10), 0x15161a, [0, 0.25, 0]); mk(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 10), 0xf2c400, [0, 0.52, 0], [0, 0, 0], 0.4); }
-    else if (id === "w_spray") { mk(new THREE.CylinderGeometry(0.022, 0.022, 0.13, 12), 0xb3122e, [0, 0.07, 0.02]); mk(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 8), 0x111111, [0, 0.15, 0.02]); }
-    else if (id === "w_pellet") { mk(new THREE.BoxGeometry(0.035, 0.11, 0.03), 0x2b2b30, [0, 0.04, 0.02], [0, 0, 0], 0.3); mk(new THREE.BoxGeometry(0.035, 0.03, 0.17), 0x3a3d44, [0, 0.1, 0.08], [0, 0, 0], 0.6); mk(new THREE.BoxGeometry(0.02, 0.01, 0.03), 0xf2c400, [0, 0.12, 0.15]); }
-    heldCache.set(id, g); proto = g;
-  }
-  return proto.clone();
+  /** Everything heavy is shared; only the skeleton's own texture belongs to this person. */
+  return { root, eyes, head: root.getObjectByName("Head"), dispose: () => skeleton.dispose() };
 }

@@ -4,7 +4,7 @@ import { DEFAULT_APPEARANCE, PROTAGONIST, newGameState, type GameState, type TxR
 
 import { resolveGraphics, type Quality, type GraphicsOverrides, type ResolvedGraphics } from "../game/graphics";
 export type { Quality };
-export interface Settings { atmosphere: "cycle" | "day" | "sunset" | "night"; weather?: "clear" | "overcast" | "rain" | "fog"; season?: "auto" | "summer" | "monsoon" | "winter"; cleanLanguage: boolean; langChosen?: boolean; lang: Language; subtitles: boolean; voice: boolean; master: number; music: number; sfx: number; ambience: number; dialogue: number; quality: Quality; englishSubs?: boolean; gpsArrows?: boolean; gfx?: GraphicsOverrides; classicCharacters?: boolean; headlights?: "auto" | "on" | "off"; sensitivity: number; invertY: boolean; largeText: boolean; reduceMotion: boolean; colorblind: boolean; showFps: boolean; touch: boolean }
+export interface Settings { atmosphere: "cycle" | "day" | "sunset" | "night"; weather?: "clear" | "overcast" | "rain" | "fog"; season?: "auto" | "summer" | "monsoon" | "winter"; cleanLanguage: boolean; langChosen?: boolean; lang: Language; subtitles: boolean; voice: boolean; master: number; music: number; sfx: number; ambience: number; dialogue: number; quality: Quality; /** Graphics are chosen and adjusted by the game until the player picks a level. */ autoQuality?: boolean; englishSubs?: boolean; gpsArrows?: boolean; gfx?: GraphicsOverrides; headlights?: "auto" | "on" | "off"; sensitivity: number; invertY: boolean; largeText: boolean; reduceMotion: boolean; colorblind: boolean; showFps: boolean; touch: boolean }
 export interface Subtitle { speaker: string; text: string; roman?: string; until: number }
 export interface MissionState { def: MissionDef; index: number; startedAt: number; status: "started" | "completed" | "failed" }
 
@@ -26,7 +26,7 @@ interface Store {
   /** Metro station whose ticket window is open. */
   metro?: string;
   streetAction?: { action: "consume" | "spit"; at: number };
-  paused: boolean; fps: number; renderScale?: number; inVehicle?: string; seat?: "driver" | "passenger"; vehicleTransition?: "entering" | "exiting"; errorText?: string; loadStage?: "engine" | "connecting" | "auth" | "joining" | "done"; loadProgress?: number;
+  paused: boolean; fps: number; renderScale?: number; inVehicle?: string; seat?: "driver" | "passenger"; vehicleTransition?: "entering" | "exiting"; errorText?: string; loadStage?: "engine" | "connecting" | "auth" | "joining" | "done"; loadProgress?: number; /** The curtain is up: streets stand, shaders are built. */ worldReady?: boolean;
   set: (p: Partial<Store>) => void; saveLocal: () => void; toast: (text: string, kind?: string) => void;
   setSettings: (s: Partial<Settings>) => void;
 }

@@ -83,4 +83,4 @@ export const SKY_GLSL = `uniform sampler2D uSky; uniform vec3 uSunDir; uniform f
     vec3 sky = texture2D(uSky, uv).rgb + texture2D(uSky, uv + vec2(0.0, 0.5)).rgb * mix(pm, 0.11, uGrey * 0.8); return mix(sky, vec3(dot(sky, vec3(0.3, 0.5, 0.2))) * vec3(0.95, 0.99, 1.04), uGrey * 0.85) + night;
   }`;
 /** How far the camera opens up as the light goes, from the light on the ground plus whatever `extra` the moon and the city add. */
-export function exposureFor(air: Air, extra = 0) { const s = skyLight(air), l = Math.max(0, air.sun[1]), e = extra + (s[0] * 0.21 + s[1] * 0.72 + s[2] * 0.07) + (air.sunColour[0] * 0.21 + air.sunColour[1] * 0.72 + air.sunColour[2] * 0.07) * l; return Math.min(6, 1.5 * Math.pow(2.6 / Math.max(0.02, e), 0.42)); }
+export function exposureFor(air: Air, extra = 0) { const s = skyLight(air), l = Math.max(0, air.sun[1]), e = extra + (s[0] * 0.21 + s[1] * 0.72 + s[2] * 0.07) + (air.sunColour[0] * 0.21 + air.sunColour[1] * 0.72 + air.sunColour[2] * 0.07) * l; return Math.min(6, 1.98 * Math.pow(2.6 / Math.max(0.02, e), 0.36)); }

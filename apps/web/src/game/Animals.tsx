@@ -3,8 +3,8 @@
  * Street wildlife renderer: desi cattle, street dogs and goats on the ground; pigeons, crows and black kites in the air.
  * Where animals live and how they move is decided in wildlife.ts (pure, tested); this file only draws it.
  *
- * Every species is drawn with instanced part meshes (torso, head, upper and lower legs, tail; body and two wings for
- * birds), so the whole system costs 18 draw calls however many animals are in range. The parts are sculpted in animalModels.ts.
+ * Every species is drawn with instanced part meshes (torso, head, upper and lower legs, tail; body and two wings for birds), so the
+ * number of draw calls does not grow with the number of animals. The parts are sculpted in animalModels.ts; a lighter set serves the distance.
  *
  * Cost control: animals are drawn only inside WILDLIFE.draw[quality] metres and animated every frame only inside
  * WILDLIFE.active[quality]; between the two they are re-posed twice a second. Nothing is drawn beyond the range.
@@ -18,37 +18,42 @@ import { playerPos, playerYaw } from "./refs";
 import { LAYER } from "./layers";
 import { streetPoles } from "./propPlacement";
 import { animalRigs, birdParts, coatMaterial, type Rig } from "./animalModels";
+import { coarsen } from "./coarsen";
 import { WILDLIFE, wildlifeAround, grazerPose, dogPose, pigeonPose, kitePose, crowPose, gateStep, newGate, inFrontOf, hash, type Gate, type GroundPose, type BirdPose, type RoadQuery, type WildQuality, type Grazer, type Dog, type Flock } from "./wildlife";
 
 type V3 = [number, number, number];
 
 // ───────────────────────── instanced drawing ─────────────────────────
-const _root = new THREE.Object3D(), _part = new THREE.Object3D(), _m = new THREE.Matrix4(), _zero = new THREE.Matrix4().makeScale(0, 0, 0), _c = new THREE.Color();
+const _root = new THREE.Object3D(), _part = new THREE.Object3D(), _m = new THREE.Matrix4(), _c = new THREE.Color();
 function instanced(geometry: THREE.BufferGeometry, material: THREE.Material, max: number, shadow: boolean) { const m = new THREE.InstancedMesh(geometry, material, max); m.frustumCulled = false; m.castShadow = shadow; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return m; }
 /** Write the matrix of a part that hangs off the current `_root` at `at`, rotated about its own joint. */
-function put(mesh: THREE.InstancedMesh, i: number, at: V3, rx: number, ry = 0, rz = 0, sx = 1) { _part.position.set(at[0], at[1], at[2]); _part.rotation.set(rx, ry, rz); _part.scale.set(sx, 1, 1); _part.updateMatrix(); mesh.setMatrixAt(i, _m.multiplyMatrices(_root.matrix, _part.matrix)); }
+function put(mesh: THREE.InstancedMesh, i: number, at: V3, rx: number, ry = 0, rz = 0, sx = 1) { mesh.setMatrixAt(i, hung(at, rx, ry, rz, sx)); }
+function hung(at: V3, rx: number, ry = 0, rz = 0, sx = 1) { _part.position.set(at[0], at[1], at[2]); _part.rotation.set(rx, ry, rz); _part.scale.set(sx, 1, 1); _part.updateMatrix(); return _m.multiplyMatrices(_root.matrix, _part.matrix); }
 
+/** Beyond this (m) an animal is drawn from the lighter model. */
+const PLAIN = 24;
+/** All the animals of one kind. Each is posed into a table; `flush` then hands the ones on show to the near or the far set of meshes, packed together, so animals that are not there cost nothing. */
 class Herd {
-  readonly torso: THREE.InstancedMesh; readonly head: THREE.InstancedMesh; readonly upper: THREE.InstancedMesh; readonly lower: THREE.InstancedMesh; readonly tail: THREE.InstancedMesh; readonly meshes: THREE.InstancedMesh[];
+  readonly meshes: THREE.InstancedMesh[] = []; private sets: THREE.InstancedMesh[][]; private mats: Float32Array; private shown: Uint8Array; private far: Uint8Array; private tint: Float32Array; private light: Rig;
   constructor(readonly rig: Rig, readonly max: number, material: THREE.Material) {
-    this.torso = instanced(rig.torso, material, max, true); this.head = instanced(rig.head, material, max, true); this.upper = instanced(rig.upper, material, max * 4, true); this.lower = instanced(rig.lower, material, max * 4, true); this.tail = instanced(rig.tail, material, max, false);
-    this.meshes = [this.torso, this.head, this.upper, this.lower, this.tail];
+    this.light = { ...rig, torso: coarsen(rig.torso, 0.09, true), head: coarsen(rig.head, 0.055, true), upper: coarsen(rig.upper, 0.06, true), lower: coarsen(rig.lower, 0.05, true), tail: coarsen(rig.tail, 0.05, true) };
+    this.sets = [rig, this.light].map((r, k) => [r.torso, r.head, r.tail, r.upper, r.lower].map((g, part) => { const m = instanced(g, material, part > 2 ? max * 4 : max, k === 0 ? part !== 2 : part === 0); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3).fill(1), 3); m.visible = false; this.meshes.push(m); return m; }));
+    this.mats = new Float32Array(max * 11 * 16); this.shown = new Uint8Array(max); this.far = new Uint8Array(max); this.tint = new Float32Array(max * 3);
   }
-  /** New layout: `tints[i]` picks each animal's coat. Every slot starts hidden. */
-  reset(tints: number[]) { const n = Math.min(tints.length, this.max); this.torso.count = this.head.count = this.tail.count = n; this.upper.count = this.lower.count = n * 4;
-    for (let i = 0; i < n; i++) { _c.set(this.rig.tints[tints[i] % this.rig.tints.length]); this.torso.setColorAt(i, _c); this.head.setColorAt(i, _c); this.tail.setColorAt(i, _c); for (let k = 0; k < 4; k++) { this.upper.setColorAt(i * 4 + k, _c); this.lower.setColorAt(i * 4 + k, _c); } this.hide(i); }
-    for (const m of this.meshes) { if (m.instanceColor) m.instanceColor.needsUpdate = true; } this.flush(); }
-  hide(i: number) { this.torso.setMatrixAt(i, _zero); this.head.setMatrixAt(i, _zero); this.tail.setMatrixAt(i, _zero); for (let k = 0; k < 4; k++) { this.upper.setMatrixAt(i * 4 + k, _zero); this.lower.setMatrixAt(i * 4 + k, _zero); } }
-  pose(i: number, p: GroundPose, yaw: number, look: number, t: number) {
-    const r = this.rig; _root.position.set(p.x, LAYER.pavement - r.drop * p.down, p.z); _root.rotation.set(0, yaw, 0); _root.scale.setScalar(1); _root.updateMatrix();
-    this.torso.setMatrixAt(i, _root.matrix);
-    put(this.head, i, r.neck, p.head, look);
-    for (let k = 0; k < 4; k++) { const diagonal = k === 0 || k === 3 ? 0 : Math.PI; const step = p.phase + diagonal, walk = Math.sin(step) * r.swing * p.gait, bend = Math.max(0, Math.cos(step)) * r.swing * 1.7 * p.gait, hip = walk * (1 - p.down) - 1.5 * p.down, fold = (k < 2 ? 1 : 0.9) * (bend * (1 - p.down) + 2.55 * p.down);
-      _part.position.set(...r.hips[k]); _part.rotation.set(hip, 0, 0); _part.scale.set(1, 1, 1); _part.updateMatrix(); _m.multiplyMatrices(_root.matrix, _part.matrix); this.upper.setMatrixAt(i * 4 + k, _m); _part.position.set(0, -r.knee, 0); _part.rotation.set(fold, 0, 0); _part.updateMatrix(); this.lower.setMatrixAt(i * 4 + k, _m.multiply(_part.matrix)); } // lying: legs folded under the body
-    put(this.tail, i, r.tailAt, r.tailRest + Math.sin(t * 2.3 + i) * 0.12, 0, Math.sin(t * 1.7 + i * 2) * 0.28);
+  /** New layout: `tints[i]` picks each animal's coat. Everyone starts hidden. */
+  reset(tints: number[]) { this.shown.fill(0); tints.slice(0, this.max).forEach((t, i) => _c.set(this.rig.tints[t % this.rig.tints.length]).toArray(this.tint, i * 3)); this.flush(); }
+  hide(i: number) { this.shown[i] = 0; }
+  pose(i: number, p: GroundPose, yaw: number, look: number, t: number, away = 0) {
+    const r = this.rig, at = (part: number, m: THREE.Matrix4) => m.toArray(this.mats, (i * 11 + part) * 16); this.shown[i] = 1; this.far[i] = away > PLAIN ? 1 : 0; _root.position.set(p.x, LAYER.pavement - r.drop * p.down, p.z); _root.rotation.set(0, yaw, 0); _root.scale.setScalar(1); _root.updateMatrix();
+    at(0, _root.matrix); at(1, hung(r.neck, p.head, look)); at(2, hung(r.tailAt, r.tailRest + Math.sin(t * 2.3 + i) * 0.12, 0, Math.sin(t * 1.7 + i * 2) * 0.28));
+    for (let k = 0; k < 4; k++) { const diagonal = k === 0 || k === 3 ? 0 : Math.PI, step = p.phase + diagonal, walk = Math.sin(step) * r.swing * p.gait, bend = Math.max(0, Math.cos(step)) * r.swing * 1.7 * p.gait, hip = walk * (1 - p.down) - 1.5 * p.down, fold = (k < 2 ? 1 : 0.9) * (bend * (1 - p.down) + 2.55 * p.down); // lying: legs folded under the body
+      at(3 + k, hung(r.hips[k], hip)); _part.position.set(0, -r.knee, 0); _part.rotation.set(fold, 0, 0); _part.updateMatrix(); at(7 + k, _m.multiply(_part.matrix)); }
   }
-  flush() { for (const m of this.meshes) m.instanceMatrix.needsUpdate = true; }
-  dispose() { for (const m of this.meshes) m.dispose(); }
+  flush() {
+    const n = [0, 0]; for (let i = 0; i < this.max; i++) { if (!this.shown[i]) continue; const k = this.far[i], to = n[k]++; this.sets[k].forEach((m, part) => { const per = part > 2 ? 4 : 1, first = part > 2 ? 3 + (part - 3) * 4 : part, M = m.instanceMatrix.array as Float32Array, C = m.instanceColor!.array as Float32Array; for (let q = 0; q < per; q++) { const from = (i * 11 + first + q) * 16; M.set(this.mats.subarray(from, from + 16), (to * per + q) * 16); C.set(this.tint.subarray(i * 3, i * 3 + 3), (to * per + q) * 3); } }); }
+    this.sets.forEach((set, k) => set.forEach((m, part) => { m.count = n[k] * (part > 2 ? 4 : 1); m.visible = n[k] > 0; if (n[k]) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; } }));
+  }
+  dispose() { for (const m of this.meshes) m.dispose(); for (const g of [this.light.torso, this.light.head, this.light.upper, this.light.lower, this.light.tail]) g.dispose(); }
 }
 
 class Swarm {
@@ -61,7 +66,6 @@ class Swarm {
     const folded = p.flying ? 1 : 0.4; put(this.left, i, [0.04, 0.02, 0], 0, 0, p.wing, folded); put(this.right, i, [-0.04, 0.02, 0], 0, 0, -p.wing, folded);
     _c.set(tint); for (const m of this.meshes) m.setColorAt(i, _c);
   }
-  hide(i: number) { for (const m of this.meshes) m.setMatrixAt(i, _zero); }
   flush(count: number) { for (const m of this.meshes) { m.count = Math.min(count, this.max); m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
   dispose() { for (const m of this.meshes) m.dispose(); }
 }
@@ -78,7 +82,7 @@ export function Animals() {
   const life = useMemo(() => wildlifeAround(center[0], center[1], WILDLIFE.draw[q] + 70, roadsNear as RoadQuery), [center, ver, q]);
 
   const gpu = useMemo(() => {
-    const rigs = animalRigs(), fur = coatMaterial(true), hair = coatMaterial(false), feather = coatMaterial(false, true), bird = birdParts();
+    const rigs = animalRigs(), fur = coatMaterial(true), hair = coatMaterial(false), feather = coatMaterial(false, true), made = birdParts(), bird = { ...made, body: coarsen(made.body, 0.014, true) }; made.body.dispose();
     const herds = { cattle: new Herd(rigs.cattle, WILDLIFE.max.cattle, fur), goat: new Herd(rigs.goat, WILDLIFE.max.goat, hair), dog: new Herd(rigs.dog, WILDLIFE.max.dog, fur) };
     const birds = new Swarm(WILDLIFE.max.flocks * WILDLIFE.max.flock + MAX_CROWS + MAX_KITES, bird, feather);
     const dispose = () => { for (const h of Object.values(herds)) h.dispose(); birds.dispose(); for (const r of Object.values(rigs)) { r.torso.dispose(); r.head.dispose(); r.upper.dispose(); r.lower.dispose(); r.tail.dispose(); } bird.body.dispose(); bird.left.dispose(); bird.right.dispose(); fur.dispose(); hair.dispose(); feather.dispose(); };
@@ -114,7 +118,7 @@ export function Animals() {
         const y0 = st.yaw.get(a.id); const yaw = fresh || y0 === undefined || d > active ? p.yaw : y0 + wrapAngle(p.yaw - y0) * (1 - Math.exp(-dt * 3)); st.yaw.set(a.id, yaw);
         if (last) { last[0] = p.x; last[1] = p.z; } else st.at.set(a.id, [p.x, p.z]); st.visible.add(a.id);
         const look = d < 6 && kind !== "goat" && p.gait === 0 ? THREE.MathUtils.clamp(wrapAngle(Math.atan2(px - p.x, pz - p.z) - yaw), -0.9, 0.9) : 0; // cattle and dogs watch a passer-by
-        herd.pose(i, p, yaw, look, t); dirty = true;
+        herd.pose(i, p, yaw, look, t, d); dirty = true;
       }
       if (dirty) herd.flush();
     }
@@ -125,7 +129,7 @@ export function Animals() {
         .map(e => { const side = hash(e.i, 3, 12) < 0.5 ? 0.45 : -0.45; return [e.p.p[0] + Math.cos(e.p.rot) * side, 7.64, e.p.p[1] - Math.sin(e.p.rot) * side] as V3; }); }
     let b = 0; const birds = gpu.birds; const perFlock = q === "low" ? 7 : WILDLIFE.max.flock;
     for (const f of st.lists.flocks) { const d = Math.hypot(f.x - px, f.z - pz); const g0 = st.gates.get(f.id) ?? newGate(), g1 = gateStep(g0, d, inFrontOf(px, pz, heading, f.x, f.z), draw); st.gates.set(f.id, g1);
-      const n = Math.min(f.count, perFlock); for (let i = 0; i < n && b < birds.max; i++, b++) { if (g1.shown) birds.pose(b, pigeonPose(f, i, t), 1, PIGEON[i % PIGEON.length]); else birds.hide(b); } }
+      const n = g1.shown ? Math.min(f.count, perFlock) : 0; for (let i = 0; i < n && b < birds.max; i++, b++) birds.pose(b, pigeonPose(f, i, t), 1, PIGEON[i % PIGEON.length]); }
     for (let i = 0; i < st.perches.length && b < birds.max; i++, b++) { const p = st.perches[i]; birds.pose(b, crowPose(p[0], p[1], p[2], i, t), 1.25, CROW); }
     st.kite[0] += (px - st.kite[0]) * (1 - Math.exp(-dt * 0.05)); st.kite[1] += (pz - st.kite[1]) * (1 - Math.exp(-dt * 0.05));
     for (let i = 0; i < (q === "low" ? 2 : MAX_KITES) && b < birds.max; i++, b++) birds.pose(b, kitePose(i, t, st.kite[0], st.kite[1]), 3.2, KITE);

@@ -3,6 +3,8 @@
  * along each, slowing for its stops, with every vehicle standing on its own two bogies round the bends. Pure, tested in tests/rail.test.ts.
  */
 export type P2 = [number, number];
+/** Length of one metro car, coupler to coupler (m). */
+export const METRO_CAR = 21.8;
 export interface RailWay { id: number; pts: P2[]; tracks?: number }
 export interface Line { pts: P2[]; cum: number[]; length: number; ids: number[] }
 export function lineOf(pts: P2[], ids: number[] = []): Line { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, cum, length: cum[cum.length - 1] ?? 0, ids }; }

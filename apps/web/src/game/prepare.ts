@@ -4,40 +4,49 @@
  * cut in the middle of play.
  */
 import { surfacePixels } from "./proceduralTextures";
-import { HAIR_STYLES, humanBody, humanClips, humanHair } from "./proceduralHuman";
+import { HAIR_STYLES, humanBody, humanHair } from "./proceduralHuman";
+import { faceArt } from "./faceArt";
+import { halfClips, humanClips } from "./motionClips";
 import { bandGeometry, bottomGeometry, cloth, shoeGeometry, topGeometry } from "./proceduralClothes";
-import { CROWD_DETAIL } from "./HumanAvatar";
-import { RIDER_FAR } from "./riders";
+import { rehearsePerson } from "./HumanAvatar";
+import { COMPANY, npcLook, passers, stallLook } from "./cast";
+import { graphicsNow } from "../state/store";
+import { RIDER_DETAIL } from "./riders";
 import { carGeometry, DESIGNS } from "./carBody";
-import { kitGeometry } from "./vehicleKit";
-import { VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
+import { kitGeometry, wheelLayout, wheelMesh } from "./vehicleKit";
+import { plainly } from "./vehicleModels";
+import { NPCS, VEHICLE_SPECS, type VehicleKind } from "@kanpurverse/shared";
 
-const D = CROWD_DETAIL, F = RIDER_FAR;
-export const STEPS: (() => unknown)[] = [
+/** Bodies, hair and clothes at one fineness, for the many who wear them. */
+const folk = (d: number) => [
+  () => humanBody(true, d), () => humanBody(false, d), ...Object.keys(HAIR_STYLES).map(n => () => humanHair(n, d)),
+  ...(["shirt", "fullshirt", "tee", "kurta", "tucked"] as const).map(c => () => topGeometry(c, false, d)), ...(["kurti", "blouse"] as const).map(c => () => topGeometry(c, true, d)),
+  ...(["jeans", "salwar"] as const).map(c => () => bottomGeometry(c, false, d)), ...(["leggings", "salwar", "palazzo", "saree"] as const).map(c => () => bottomGeometry(c, true, d)),
+  () => shoeGeometry("std", d), () => shoeGeometry("juttis", d), () => bandGeometry("dupatta", "kurti", true, d), () => bandGeometry("pallu", "blouse", true, d), () => bandGeometry("belt", "tucked", false, d),
+];
+/** Everything for one picture quality: `herself` and `figures` say how finely people are modelled. */
+export const stepsFor = ({ herself, figures }: { herself: number; figures: number }): (() => unknown)[] => [
   ...(["asphalt", "pavement", "grass", "concrete", "plaster", "dirt"] as const).map(s => () => surfacePixels(s)),
-  () => humanClips(),
-  // Kanupriya, at full detail
-  () => humanBody(true, 1), () => humanHair("Hair_Long", 1), () => topGeometry("kurti", true, 1), () => bottomGeometry("jeans", true, 1), () => shoeGeometry("std", 1), () => bandGeometry("strap", "kurti", true, 1),
-  // everyone else
-  () => humanBody(true, D), () => humanBody(false, D), ...Object.keys(HAIR_STYLES).map(n => () => humanHair(n, D)),
-  ...(["shirt", "fullshirt", "tee", "kurta", "tucked"] as const).map(c => () => topGeometry(c, false, D)), ...(["kurti", "blouse"] as const).map(c => () => topGeometry(c, true, D)),
-  ...(["jeans", "salwar"] as const).map(c => () => bottomGeometry(c, false, D)), ...(["leggings", "salwar", "palazzo", "saree"] as const).map(c => () => bottomGeometry(c, true, D)),
-  () => shoeGeometry("std", D), () => shoeGeometry("juttis", D), () => bandGeometry("dupatta", "kurti", true, D), () => bandGeometry("pallu", "blouse", true, D), () => bandGeometry("belt", "tucked", false, D),
-  // the same people again, coarser, riding in the traffic across the street
-  () => humanBody(true, F), () => humanBody(false, F), ...Object.keys(HAIR_STYLES).map(n => () => humanHair(n, F)), ...(["shirt", "fullshirt", "tee", "kurta", "tucked"] as const).map(c => () => topGeometry(c, false, F)), ...(["kurti", "blouse"] as const).map(c => () => topGeometry(c, true, F)),
-  ...(["jeans", "salwar"] as const).map(c => () => bottomGeometry(c, false, F)), ...(["leggings", "salwar", "palazzo", "saree"] as const).map(c => () => bottomGeometry(c, true, F)), () => shoeGeometry("std", F), () => shoeGeometry("juttis", F), () => bandGeometry("dupatta", "kurti", true, F), () => bandGeometry("pallu", "blouse", true, F), () => bandGeometry("belt", "tucked", false, F),
+  () => { humanClips(); halfClips(); },
+  () => faceArt(true), () => faceArt(false),
+  // Kanupriya
+  () => humanBody(true, herself), () => humanHair("Hair_Long", herself), () => topGeometry("kurti", true, herself), () => bottomGeometry("jeans", true, herself), () => shoeGeometry("std", herself), () => bandGeometry("strap", "kurti", true, herself),
+  // everyone else, and the same people coarser, across the street or riding in the traffic
+  ...[...new Set([figures, ...RIDER_DETAIL])].flatMap(folk),
   // every vehicle, near and far
-  ...(Object.keys(VEHICLE_SPECS) as VehicleKind[]).flatMap(k => [() => kitGeometry(k), ...(DESIGNS[k] ? [() => carGeometry(k), () => carGeometry(k, 0.1)] : [])]),
+  ...(Object.keys(VEHICLE_SPECS) as VehicleKind[]).flatMap(k => [() => (DESIGNS[k] ? kitGeometry(k) : plainly(kitGeometry(k))), () => { for (const w of wheelLayout(k)) plainly(wheelMesh(VEHICLE_SPECS[k].wheelR, w.width, w.style)); }, ...(DESIGNS[k] ? [() => carGeometry(k), () => carGeometry(k, 0.1)] : [])]),
   ...(["plain", "check", "stripe", "print", "denim", "silk", "leather", "knit"] as const).map(w => () => cloth(0xffffff, w)),
 ];
+/** Everyone who can turn up in the street, dressed in advance. */
+const cast = () => [...passers(graphicsNow().crowd), ...NPCS.map(npcLook), ...Array.from({ length: COMPANY }, (_, i) => stallLook("vendor", i)), ...Array.from({ length: COMPANY }, (_, i) => stallLook("customer", i))].map(l => () => rehearsePerson(l.app, l.kit));
 let ready: Promise<void> | null = null;
 /** Run every step once, reporting 0..1. Later calls share the same promise. */
 export function prepareWorld(report: (fraction: number) => void = () => undefined): Promise<void> {
   return (ready ??= (async () => {
-    let last = performance.now();
-    for (let i = 0; i < STEPS.length; i++) {
-      STEPS[i]();
-      if (performance.now() - last > 12) { report((i + 1) / STEPS.length); await new Promise(r => setTimeout(r, 0)); last = performance.now(); }
+    let last = performance.now(); const steps = [...stepsFor(graphicsNow()), ...cast()];
+    for (let i = 0; i < steps.length; i++) {
+      steps[i]();
+      if (performance.now() - last > 12) { report((i + 1) / steps.length); await new Promise(r => setTimeout(r, 0)); last = performance.now(); }
     }
     report(1);
   })());

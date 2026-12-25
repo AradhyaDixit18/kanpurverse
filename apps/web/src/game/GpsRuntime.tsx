@@ -29,7 +29,8 @@ export function GpsRuntime() {
     if (clock.elapsedTime - last.current.t < 1) return; last.current.t = clock.elapsedTime; void ver;
     const s = useStore.getState(); const d = currentDestination();
     if (!d) { if (s.route) s.set({ route: undefined }); return; }
-    if (Math.hypot(d.p[0] - playerPos.x, d.p[1] - playerPos.z) < 12) { if (s.waypoint && !s.mission) s.set({ waypoint: undefined, route: undefined }); return; }
+    const left = Math.hypot(d.p[0] - playerPos.x, d.p[1] - playerPos.z); if (left < 12 && s.waypoint && !s.mission) { s.set({ waypoint: undefined, route: undefined }); return; }
+    if (left < (s.inVehicle ? 24 : 48)) { if (s.route) s.set({ route: undefined }); return; } // within sight: the marker over the place says enough
     const key = `${d.p[0]},${d.p[1]}`; const off = s.route ? offRoute(s.route.pts, playerPos.x, playerPos.z).dist : Infinity;
     if (key === last.current.key && s.route && off < 25) return;
     if (!getRoads().length) return;

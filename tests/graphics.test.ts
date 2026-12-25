@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { resolveGraphics, PRESETS } from "../apps/web/src/game/graphics";
+import { resolveGraphics, sharpest, PRESETS } from "../apps/web/src/game/graphics";
 
 describe("central graphics configuration", () => {
   it("presets scale every renderer knob monotonically", () => {
     const [l, m, h, u] = (["low", "medium", "high", "ultra"] as const).map(q => resolveGraphics(q));
-    expect(l.shadows).toBe("off"); expect(l.shadowMap).toBe(0); expect(l.post).toBe(false); expect(l.ao).toBe("off");
+    expect(l.shadows).toBe("low"); expect(l.shadowMap).toBe(1024); expect(l.post).toBe(false); expect(l.ao).toBe("off");
     expect(m.shadowMap).toBeLessThanOrEqual(h.shadowMap); expect(h.shadowMap).toBeLessThanOrEqual(u.shadowMap);
     expect(l.viewDistance).toBeLessThan(m.viewDistance); expect(m.viewDistance).toBeLessThan(h.viewDistance); expect(h.viewDistance).toBeLessThan(u.viewDistance);
     expect(l.traffic).toBeLessThan(m.traffic); expect(l.crowd).toBeLessThan(h.crowd);
@@ -16,6 +16,10 @@ describe("central graphics configuration", () => {
     expect(o.shadows).toBe("low"); expect(o.shadowMap).toBe(1024); expect(o.viewDistance).toBe(1000); expect(o.resScale).toBe(0.5);
     expect(o.aa).toBe(base.aa); expect(o.traffic).toBe(base.traffic);
     expect(o.cameraFar).toBeGreaterThan(o.viewDistance); expect(o.fogNear).toBeLessThan(o.viewDistance);
+  });
+  it("keeps a phone sharp and a big window affordable", () => {
+    const l = resolveGraphics("low"), h = resolveGraphics("high"); expect(sharpest(l, 844, 390, 3)).toBeGreaterThan(1.5); // a phone held sideways
+    for (const [w, hh, d] of [[2560, 1440, 1], [1920, 1080, 2], [844, 390, 3]]) for (const g of [l, h]) { const k = sharpest(g, w, hh, d); expect(k).toBeLessThanOrEqual(d); expect(k * k * w * hh).toBeLessThanOrEqual(Math.max(g.pixels * 1e6 * 1.001, 0.25 * w * hh)); }
   });
   it("ambient occlusion is forced off when post-processing is disabled", () => {
     expect(resolveGraphics("ultra", { post: false }).ao).toBe("off");

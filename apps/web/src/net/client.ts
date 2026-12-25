@@ -61,6 +61,8 @@ class SoloSession {
   private savedAt = 0;
   private time = 0.69;
   private stateSent = 0;
+  private vehicleSent = 0;
+  private vehicleStill = true;
   status() {
     return { wantOpen: !!this.timer, readyState: 1, retry: 0, room: "solo" };
   }
@@ -150,6 +152,7 @@ class SoloSession {
       seat: undefined,
       vehicleTransition: undefined,
       paused: false,
+      worldReady: false,
       missionResult: undefined,
       health: save?.health ?? 100,
       game: savedGame, cleared: [], dead: undefined, shop: undefined, previewOutfit: undefined,
@@ -357,9 +360,10 @@ class SoloSession {
     q: [number, number, number, number],
     v: number,
   ) {
-    const s = useStore.getState(),
-      a = s.vehicles[id];
+    // the live pose is in vehicleRuntime; the store only needs to know where it is a few times a second
     this.position = p;
+    const now = performance.now(), still = Math.abs(v) < 0.4; if (now - this.vehicleSent < (still ? 90 : 220) && this.vehicleStill === still) return;
+    this.vehicleSent = now; this.vehicleStill = still; const s = useStore.getState(), a = s.vehicles[id];
     if (a) s.set({ vehicles: { ...s.vehicles, [id]: { ...a, p, q, v } } });
   }
   send(m: C2S) {

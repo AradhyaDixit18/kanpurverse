@@ -40,6 +40,8 @@ export class Mesher {
   cyl(x: number, y: number, z: number, r: number, h: number, seg = 14, r2 = r, axis: "x" | "y" | "z" = "y") { const g = new THREE.CylinderGeometry(r2, r, h, seg); if (axis === "x") g.rotateZ(-Math.PI / 2); else if (axis === "z") g.rotateX(Math.PI / 2); else g.translate(0, h / 2, 0); g.translate(x, y, z); return this.add(g); }
   /** Turned shape from [radius, height] pairs, bottom to top. */
   lathe(x: number, y: number, z: number, profile: [number, number][], seg = 24) { const g = new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(Math.max(p[0], 0.0001), p[1])), seg); g.translate(x, y, z); return this.add(g); }
+  /** The same, lying along z. */
+  lathe2(x: number, y: number, z: number, profile: [number, number][], seg = 24) { const g = new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(Math.max(p[0], 0.0001), p[1])), seg); g.rotateX(Math.PI / 2); g.translate(x, y, z); return this.add(g); }
   ball(x: number, y: number, z: number, rx: number, ry = rx, rz = rx, seg = 16) { const g = new THREE.SphereGeometry(1, seg, Math.max(6, Math.round(seg * 0.6))); g.scale(rx, ry, rz); g.computeVertexNormals(); g.translate(x, y, z); return this.add(g); }
   /** Half ball: a plain dome of radius r and height h standing on y. */
   dome(x: number, y: number, z: number, r: number, h = r, seg = 24) { const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.5), 0, Math.PI * 2, 0, Math.PI / 2); g.scale(r, h, r); g.computeVertexNormals(); g.translate(x, y, z); return this.add(g); }
@@ -79,7 +81,7 @@ export function modelMaterial(moving = false) {
       #ifdef USE_INSTANCING
         mw = instanceMatrix * mw; mn = mat3(instanceMatrix) * mn;
       #endif
-      vMw = ${moving ? "transformed" : "(modelMatrix * mw).xyz"}; vUp = normalize(mat3(modelMatrix) * mn).y; vPbr = aPbr; }`);
+      vMw = ${moving ? "position" : "(modelMatrix * mw).xyz"}; vUp = normalize(mat3(modelMatrix) * mn).y; vPbr = aPbr; }`);
     s.fragmentShader = `uniform float uNight; uniform float uWet; varying vec3 vPbr; varying vec3 vMw; varying float vUp;
       float mh(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float mn3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(mh(i), mh(i + vec3(1, 0, 0)), f.x), mix(mh(i + vec3(0, 1, 0)), mh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(mh(i + vec3(0, 0, 1)), mh(i + vec3(1, 0, 1)), f.x), mix(mh(i + vec3(0, 1, 1)), mh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }

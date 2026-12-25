@@ -18,10 +18,10 @@ export const sunNow = { value: new THREE.Vector3(1, 1, 1) };
 
 const vertex = "varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
 const fragment = "varying vec3 vDir; uniform vec3 uGround;" + SKY_GLSL + "void main() { vec3 d = normalize(vDir); vec3 up = skyRadiance(normalize(vec3(d.x, max(d.y, 0.004), d.z))); gl_FragColor = vec4(mix(uGround, up, smoothstep(-0.04, 0.02, d.y)), 1.0); }";
-/** Ambient light and reflections taken from a sky: the dome above, and below it the ground lit by that sky and sun. */
+/** Ambient light and reflections taken from a sky: the dome above, and below it the ground lit by that sky and sun. Small, because a sky has no fine detail and the capture has to fit between two frames. */
 export class SkyCapture {
   private scene = new THREE.Scene(); private ground = { value: new THREE.Vector3() }; private pmrem: THREE.PMREMGenerator; private target: THREE.WebGLRenderTarget | null = null; private dome: THREE.Mesh;
   constructor(gl: THREE.WebGLRenderer, sky: SkyTexture) { this.pmrem = new THREE.PMREMGenerator(gl); this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, uniforms: { ...sky.uniforms, uGround: this.ground }, side: THREE.BackSide, depthWrite: false })); this.scene.add(this.dome); }
-  take(air: Air, night = 0): THREE.Texture { const s = skyLight(air), l = Math.max(0, air.sun[1]), albedo = [0.24, 0.215, 0.18]; this.ground.value.set(...(albedo.map((a, i) => (a / Math.PI) * (s[i] + air.sunColour[i] * l) + night * [0.008, 0.007, 0.006][i]) as [number, number, number])); const next = this.pmrem.fromScene(this.scene, 0, 0.1, 100); this.target?.dispose(); this.target = next; return next.texture; }
+  take(air: Air, night = 0): THREE.Texture { const s = skyLight(air), l = Math.max(0, air.sun[1]), albedo = [0.24, 0.215, 0.18]; this.ground.value.set(...(albedo.map((a, i) => (a / Math.PI) * (s[i] + air.sunColour[i] * l) + night * [0.008, 0.007, 0.006][i]) as [number, number, number])); const next = this.pmrem.fromScene(this.scene, 0, 0.1, 100, { size: 64 }); this.target?.dispose(); this.target = next; return next.texture; }
   dispose() { this.target?.dispose(); this.pmrem.dispose(); this.dome.geometry.dispose(); (this.dome.material as THREE.Material).dispose(); }
 }

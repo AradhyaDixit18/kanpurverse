@@ -3,7 +3,7 @@
  * Boats you can take out: a rowing boat with working oars and a motor boat with a real wake, on the Ganga and on Moti Jheel. They are
  * entered, left, saved and filmed like any other vehicle; boating.ts moves them, and they cannot leave the water.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, interactionGroups, RigidBody, useBeforePhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
@@ -41,7 +41,8 @@ function oar() { if (oarModel) return oarModel; const k = new Mesher(); k.paint(
 
 const _w = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, "YXZ"), _q = new THREE.Quaternion();
 
-export function BoatVehicle({ snap }: { snap: VehicleSnapshot }) {
+export const BoatVehicle = memo(OneBoat, (a, b) => a.snap === b.snap || (a.snap.id === b.snap.id && a.snap.driver === b.snap.driver && !!b.snap.driver));
+function OneBoat({ snap }: { snap: VehicleSnapshot }) {
   const { world, rapier } = useRapier(), kind = snap.kind, spec = BOATS[kind]!, H = VEHICLE_SPECS[kind].size[1], mine = useStore(s => s.selfId === snap.driver), colour = VEHICLE_SPAWNS.find(s => s.id === snap.id)?.color ?? 0x2f5f86;
   const body = useRef<RapierRigidBody>(null), hull = useRef<THREE.Group>(null), oars = useRef<(THREE.Mesh | null)[]>([]), boat = useRef(newBoat(snap.p[0], snap.p[2], yawFromQuaternion(snap.q))), clock = useRef(Math.random() * 60), told = useRef(0);
   const wake = useMemo(() => new Wake(spec.length, spec.beam), [spec]), box = useMemo(() => new rapier.Cuboid(spec.beam / 2 - 0.05, 0.12, spec.length * 0.46), [rapier, spec]); useEffect(() => () => wake.dispose(), [wake]);
@@ -60,7 +61,7 @@ export function BoatVehicle({ snap }: { snap: VehicleSnapshot }) {
       vehicleTelemetry.speed = Math.abs(b.u); vehicleTelemetry.kind = kind; vehicleTelemetry.reverse = b.u < -0.2; vehicleTelemetry.indicator = 0; vehicleTelemetry.name = VEHICLE_INFO[kind].name; playerYaw.v = b.yaw; if (input.horn || once("KeyH")) { if (!spec.oars) sfx.horn(); }
       if (!s.settings.reduceMotion && Math.abs(b.u) > 1) { let d = b.yaw + Math.PI - camYaw.v; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; camYaw.v += d * (1 - Math.exp(-dt * 1.3)); } net.sendVehicle(snap.id, [b.x, H / 2 + 0.05, b.z], [0, Math.sin(b.yaw / 2), 0, Math.cos(b.yaw / 2)], b.u);
     } else { b.effort *= 1 - Math.min(1, dt * 3); b.u *= 1 - Math.min(1, dt); }
-    const r = ride(b, spec, clock.current); _q.setFromEuler(_e.set(r.pitch, b.yaw, r.roll)); rb.setNextKinematicTranslation({ x: b.x, y: WATER_Y + H / 2 + r.y, z: b.z }); rb.setNextKinematicRotation(_q); vehicleRuntime.set(snap.id, { x: b.x, y: WATER_Y + H / 2 + r.y, z: b.z, handle: rb.handle }); 
+    const r = ride(b, spec, clock.current); _q.setFromEuler(_e.set(r.pitch, b.yaw, r.roll)); rb.setNextKinematicTranslation({ x: b.x, y: WATER_Y + H / 2 + r.y, z: b.z }); rb.setNextKinematicRotation(_q); vehicleRuntime.set(snap.id, { x: b.x, y: WATER_Y + H / 2 + r.y, z: b.z, handle: rb.handle });
   });
   useFrame((_, dt) => {
     const b = boat.current, g = hull.current; if (!g) return; if (mine) { g.getWorldPosition(_w); drivenRender.id = snap.id; drivenRender.x = _w.x; drivenRender.y = _w.y; drivenRender.z = _w.z; drivenRender.at = performance.now(); }
@@ -74,4 +75,3 @@ export function BoatVehicle({ snap }: { snap: VehicleSnapshot }) {
     <group ref={hull}><group position={[0, -H / 2, 0]}><mesh geometry={model(kind, colour)} material={modelMaterial(true)} castShadow receiveShadow />{spec.oars && [1, -1].map((side, i) => <mesh key={side} ref={m => { oars.current[i] = m; }} geometry={oar()} material={modelMaterial(true)} position={[side * LOCK.x, LOCK.y, LOCK.z]} castShadow />)}</group>
       <VehicleOccupants vehicle={snap} hold={spec.oars ? hold : undefined} /></group></RigidBody></>;
 }
-

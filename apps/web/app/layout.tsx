@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./game.css";
 
 export const metadata: Metadata = {
   title: "Kanpur Chronicles — City of Stories · Velto Studios",

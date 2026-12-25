@@ -3,12 +3,12 @@
  * Animals.tsx only draws what this file decides.
  *
  * Rules the placement enforces:
- *  - cattle stand, amble and sit on the verge, never in a lane; beside a fast road they keep at least 6 m back
- *  - street dogs trot and rest along one footpath and never cross a carriageway
- *  - goats graze in small herds beside quiet residential and service lanes only
- *  - pigeons feed on open ground off the road; a third stay down while the rest rise and circle
- *  - nothing appears directly in front of the player at close range (see `gateStep`)
- *  - animals are drawn only inside a quality-linked range and animated only inside a shorter one
+ * - cattle stand, amble and sit on the verge, never in a lane; beside a fast road they keep at least 6 m back
+ * - street dogs trot and rest along one footpath and never cross a carriageway
+ * - goats graze in small herds beside quiet residential and service lanes only
+ * - pigeons feed on open ground off the road; a third stay down while the rest rise and circle
+ * - nothing appears directly in front of the player at close range (see `gateStep`)
+ * - animals are drawn only inside a quality-linked range and animated only inside a shorter one
  *
  * Time is real seconds from a local clock. The old Animals.tsx used the world clock, so with a fixed atmosphere (day,
  * sunset or night) every animal froze, and in the day/night cycle they ran at the cycle's accelerated rate.
@@ -26,7 +26,7 @@ export const WILDLIFE = {
   /** Roads quiet enough for goats. */
   quiet: new Set(["residential", "service", "living_street", "unclassified"]),
   /** Drawn inside this distance (m); animated inside `active`. */
-  draw: { low: 90, medium: 130, high: 160, ultra: 180 } as Record<WildQuality, number>,
+  draw: { low: 70, medium: 105, high: 130, ultra: 170 } as Record<WildQuality, number>,
   active: { low: 55, medium: 80, high: 100, ultra: 120 } as Record<WildQuality, number>,
   max: { cattle: 12, goat: 16, dog: 8, flocks: 4, flock: 14 },
   /** Close-range appearance guard: an animal that would first appear within `guard` m inside the player's forward cone stays hidden until the player is `release` m away. */

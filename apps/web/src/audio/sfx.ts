@@ -11,6 +11,8 @@ function amb() { return useStore.getState().settings.ambience; }
 function blip(freq: number, dur = 0.08, type: OscillatorType = "sine", gain = 0.2) {
   const c = ac(); const o = c.createOscillator(); const g = c.createGain(); o.type = type; o.frequency.value = freq; g.gain.value = gain * vol(); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + dur); o.connect(g); g.connect(master); o.start(); o.stop(c.currentTime + dur);
 }
+/** A burst of filtered noise: impacts, cloth, gravel. */
+function noise(long: number, cut: number, gain: number, fall = 3) { const c = ac(), n = Math.max(1, Math.floor(c.sampleRate * long)), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** fall; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; f.type = "lowpass"; f.frequency.value = cut; g.gain.value = gain * vol(); s.connect(f); f.connect(g); g.connect(master); s.start(); }
 export const sfx = {
   packet: () => { blip(1800, .08, "triangle", .06); setTimeout(() => blip(2200, .07, "triangle", .05), 90); },
   spit: () => blip(260, .12, "triangle", .07),
@@ -20,6 +22,8 @@ export const sfx = {
   /** Somebody else's horn, `d` metres away and to one side (-1 left, 1 right). Every vehicle has its own pitch. */
   hornAt: (d: number, side = 0, pitch = 1) => { const c = ac(), g = c.createGain(), p = c.createStereoPanner(), f = c.createBiquadFilter(), t = c.currentTime, long = 0.12 + Math.random() * 0.4, loud = (0.16 * vol()) / (1 + d / 9); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.015); g.gain.setValueAtTime(loud, t + long); g.gain.linearRampToValueAtTime(0, t + long + 0.05); p.pan.value = Math.max(-1, Math.min(1, side)); f.type = "lowpass"; f.frequency.value = 3600 / (1 + d / 40); f.connect(g); g.connect(p); p.connect(master); const base = 360 * pitch * (0.92 + Math.random() * 0.16); for (const k of [1, 1.26]) { const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = base * k; o.connect(f); o.start(t); o.stop(t + long + 0.1); } },
   step: () => { const c = ac(); const b = c.createBuffer(1, 800, c.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3; const s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = 0.08 * vol(); const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 900; s.connect(f); f.connect(g); g.connect(master); s.start(); },
+  /** A shoe on something: `kind` decides how sharp and how gritty it sounds. */
+  tread(kind: "tarmac" | "stone" | "earth" | "grass" | "wood", loud = 1) { const r = 0.88 + Math.random() * 0.24, k = kind === "stone" ? [0.045, 2900, 0.16, 5] : kind === "tarmac" ? [0.055, 2100, 0.14, 4] : kind === "wood" ? [0.06, 1300, 0.2, 4] : kind === "grass" ? [0.11, 3300, 0.075, 2] : [0.09, 1500, 0.13, 2.6]; noise(k[0] * r, k[1] * r, k[2] * loud, k[3]); if (kind === "wood" || kind === "stone") blip((kind === "wood" ? 130 : 210) * r, 0.05, "sine", 0.05 * loud); },
   doorOpen: () => { blip(300, 0.12, "triangle", 0.15); setTimeout(() => blip(220, 0.15, "triangle", 0.12), 90); },
   camera: () => { blip(2400, 0.03, "square", 0.1); setTimeout(() => blip(1800, 0.05, "square", 0.08), 40); },
   trainHorn: () => { const c = ac(); const g = c.createGain(); g.gain.value = 0.3 * amb(); g.connect(master); for (const f of [220, 277, 330]) { const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900; o.connect(lp); lp.connect(g); o.start(); o.stop(c.currentTime + 1.6); } g.gain.setValueAtTime(0.3 * amb(), c.currentTime + 1.2); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 1.7); },
@@ -44,7 +48,14 @@ export const sfx = {
   shot() { const c = ac(); const n = Math.floor(c.sampleRate * 0.12); const b = c.createBuffer(1, n, c.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 4; const s2 = c.createBufferSource(); s2.buffer = b; const f = c.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 900; const g = c.createGain(); g.gain.value = 0.22 * vol(); s2.connect(f); f.connect(g); g.connect(master); s2.start(); blip(320, 0.05, "square", 0.08); },
   spray() { const c = ac(); const n = Math.floor(c.sampleRate * 0.45); const b = c.createBuffer(1, n, c.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * 0.5; const s2 = c.createBufferSource(); s2.buffer = b; const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 4200; const g = c.createGain(); g.gain.value = 0.07 * vol(); s2.connect(f); f.connect(g); g.connect(master); s2.start(); },
   swing() { const c = ac(); const o = c.createOscillator(); const g = c.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(500, c.currentTime); o.frequency.exponentialRampToValueAtTime(140, c.currentTime + 0.16); g.gain.value = 0.05 * vol(); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.18); o.connect(g); g.connect(master); o.start(); o.stop(c.currentTime + 0.2); },
-  hit() { blip(140, 0.12, "triangle", 0.18); setTimeout(() => blip(90, 0.1, "sine", 0.12), 30); },
+  /** Wood on wood, or a blow caught on the arms. */
+  clack() { noise(0.07, 2600, 0.22, 3); blip(620, 0.05, "square", 0.06); blip(410, 0.09, "triangle", 0.1); },
+  /** A firecracker: a crack, a thump, and the street answering. */
+  bang() { noise(0.05, 7000, 0.9, 6); noise(0.5, 900, 0.7, 2.5); blip(62, 0.5, "sine", 0.6); setTimeout(() => noise(0.7, 500, 0.12, 2), 170); },
+  /** Rubber let go. */
+  twang() { const c = ac(), o = c.createOscillator(), g = c.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(420, c.currentTime); o.frequency.exponentialRampToValueAtTime(130, c.currentTime + 0.18); g.gain.value = 0.14 * vol(); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.2); o.connect(g); g.connect(master); o.start(); o.stop(c.currentTime + 0.22); noise(0.04, 3800, 0.1, 4); },
+  zap() { for (let i = 0; i < 5; i++) setTimeout(() => noise(0.03, 5200, 0.2, 2), i * 38); },
+  hit() { noise(0.09, 1500, 0.34, 3.5); blip(118, 0.13, "sine", 0.34); setTimeout(() => blip(74, 0.12, "sine", 0.2), 22); },
   crash(k = 0.5) { const c = ac(); const n = Math.floor(c.sampleRate * 0.35); const b = c.createBuffer(1, n, c.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2; const s2 = c.createBufferSource(); s2.buffer = b; const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 700 + k * 900; const g = c.createGain(); g.gain.value = (0.15 + k * 0.35) * vol(); s2.connect(f); f.connect(g); g.connect(master); s2.start(); blip(90, 0.25, "triangle", 0.2 * k); },
   skid(k = 0.5) { const c = ac(); const n = Math.floor(c.sampleRate * 0.28); const b = c.createBuffer(1, n, c.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / n) * Math.PI); const s2 = c.createBufferSource(); s2.buffer = b; const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1700; f.Q.value = 3; const g = c.createGain(); g.gain.value = 0.06 * k * vol(); s2.connect(f); f.connect(g); g.connect(master); s2.start(); },
 };
@@ -59,7 +70,6 @@ const ENGINE: Record<string, { type: OscillatorType; base: number; rise: number;
   electric: { type: "sine", base: 180, rise: 0, gear: 100, cutoff: 1800, vol: 0.018 },
   heavy: { type: "sawtooth", base: 24, rise: 30, gear: 5, cutoff: 260, vol: 0.07 },
 };
-
 
 /** Ambient bed: slow pentatonic arpeggio (raga Bhupali-ish: C D E G A) with a tanpura-like drone. Volume from settings.music. */
 function startMusic() {

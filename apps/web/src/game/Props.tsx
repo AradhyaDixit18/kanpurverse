@@ -2,9 +2,9 @@
 /**
  * Kerbside life: power poles strung with cable, vendors' carts, tea stalls, parked rickshaws and cycles, hand pumps, letter boxes,
  * hoardings and festival bunting. Places are repeatable and keep clear of traffic, parked cars, people and buildings. Each kind of
- * object is one instanced mesh, however many of it there are.
+ * object is a few instanced meshes, however many of it there are, with lighter copies for those further off.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { LANDMARKS } from "@kanpurverse/shared";
@@ -12,12 +12,13 @@ import { StreetColliders } from "./StreetColliders";
 import { roadsNear, getRoads, segPoint, roadsVersion, onRoadsChange, insideBuilding } from "./roads";
 import { polesAlong, propSpotClear, PROP_RADIUS, streetPoles, streetStalls } from "./propPlacement";
 import { stallCollision, type StallKind } from "./propCollisions";
+import { coarsen } from "./coarsen";
 import { Mesher, modelMaterial } from "./mesher";
 import { bicycle, hoarding, parkedRickshaw, pole, streetBit, teaCart, vendorCart } from "./streetModels";
 import { SignText } from "./SignText";
 import { rnd } from "./cityBlocks";
 import { playerPos } from "./refs";
-import { useStore, useGraphics } from "../state/store";
+import { useStore, useGraphics, graphicsNow } from "../state/store";
 
 type P2 = [number, number];
 interface Spot { x: number; z: number; yaw: number }
@@ -31,10 +32,14 @@ const LOADS = ["fruit", "veg", "golgappa", "noodles", "peanuts"];
 /** Invented hoardings: Hindi line, second line, board colour, letter colour. */
 const ADS: [string, string, number, string][] = [["गंगा मेला", "परमट घाट • इस पूर्णिमा", 0x7a2420, "#ffd98a"], ["सुनहरी मिठाई", "लड्डू ऐसा, कानपुर जैसा", 0x1f4f4a, "#f6d27a"], ["वेल्टो मोटर्स", "नई गाड़ी, पुराना भरोसा", 0x1d3f6e, "#ffffff"], ["स्वच्छ कानपुर", "अपना शहर, अपनी ज़िम्मेदारी", 0x2f7a4a, "#ffffff"], ["चमड़ा हाट", "जैकेट • बैग • जूते", 0x5a3823, "#ffe2b0"], ["ज्ञान कोचिंग", "सपनों की पहली सीढ़ी", 0xe0a81e, "#15161a"]];
 
+/** The same object at three distances: as made, lighter past the first, a silhouette in the right colours past the second (m). */
+const GRADES = [30, 72] as const, graded = new Map<string, THREE.BufferGeometry[]>();
+const grades = (name: string) => { let l = graded.get(name); if (!l) { const g = model(name); l = [g, coarsen(g, 0.08, true), coarsen(g, 0.16, true)]; graded.set(name, l); } return l; };
 function Many({ name, spots, shadow }: { name: string; spots: Spot[]; shadow: boolean }) {
-  const ref = useRef<THREE.InstancedMesh>(null), g = useMemo(() => model(name), [name]);
-  useLayoutEffect(() => { const m = ref.current; if (!m) return; const o = new THREE.Object3D(); spots.forEach((s, i) => { o.position.set(s.x, 0, s.z); o.rotation.y = s.yaw; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.count = spots.length; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }, [spots]);
-  return <instancedMesh key={spots.length} ref={ref} args={[g, modelMaterial(), Math.max(1, spots.length)]} castShadow={shadow} receiveShadow />;
+  const sets = useMemo(() => grades(name).map((g, i) => { const m = new THREE.InstancedMesh(g, modelMaterial(), Math.max(1, spots.length)); m.name = "kerb:" + name; m.castShadow = shadow && i < 2; m.receiveShadow = true; m.count = 0; m.visible = false; return m; }), [name, spots, shadow]), at = useRef({ x: 1e9, z: 1e9, sets: null as THREE.InstancedMesh[] | null });
+  useEffect(() => () => sets.forEach(m => m.dispose()), [sets]); const places = useMemo(() => { const o = new THREE.Object3D(); return spots.map(s => { o.position.set(s.x, 0, s.z); o.rotation.y = s.yaw; o.updateMatrix(); return o.matrix.clone(); }); }, [spots]);
+  useFrame(() => { const a = at.current; if (a.sets === sets && Math.hypot(playerPos.x - a.x, playerPos.z - a.z) < 4) return; at.current = { x: playerPos.x, z: playerPos.z, sets }; const n = [0, 0, 0], { near } = graphicsNow(); spots.forEach((s, i) => { const d = Math.hypot(s.x - playerPos.x, s.z - playerPos.z) / near, k = d < GRADES[0] ? 0 : d < GRADES[1] ? 1 : 2; sets[k].setMatrixAt(n[k]++, places[i]); }); sets.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; if (n[k]) { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); } }); });
+  return <>{sets.map((m, i) => <primitive key={i} object={m} />)}</>;
 }
 /** Sagging cables as thin three-sided strands, and pennants, merged into one mesh each. */
 function strands(spans: { a: THREE.Vector3; b: THREE.Vector3; sag: number; r: number }[]) {

@@ -3,12 +3,13 @@
  * The story's own sets on the south footpath of The Mall Road: the Sunehri Mithai sweet shop, Munna's tea stall, the corner paan
  * kiosk, Chowk Vishram (the rest house where the game is saved) and the auto stand. Every one of them is invented.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { RigidBody, CuboidCollider } from "@react-three/rapier";
 import * as THREE from "three";
 import { DEFAULT_APPEARANCE, SETS } from "@kanpurverse/shared";
-import { Mesher, archOutline, modelMaterial } from "./mesher";
+import { Mesher, archOutline } from "./mesher";
+import { Standing } from "./Standing";
 import { column, cornice, GOLD, IRON, STONE } from "./shapes";
 import { SignText } from "./SignText";
 import { Avatar, NameTag } from "./Avatar";
@@ -16,6 +17,7 @@ import { nightFactor } from "./NightLights";
 import { useStore, tl } from "../state/store";
 import { net } from "../net/client";
 import { playerPos } from "./refs";
+import { useLamp } from "./lampPool";
 
 type V3 = [number, number, number];
 /** A point in a set's own frame (+z is its front) as a place in the city. */
@@ -62,16 +64,15 @@ const PARTS: { key: keyof typeof SETS; build: (k: Mesher) => void; solid: [V3, V
 ];
 
 export function StoryWorld() {
-  const mission = useStore(s => s.mission), collected = useStore(s => s.collectibles), english = useStore(s => s.settings.lang === "english"), gem = useRef<THREE.Group>(null), lamp = useRef<THREE.PointLight>(null), [near, setNear] = useState(false);
+  const mission = useStore(s => s.mission), collected = useStore(s => s.collectibles), english = useStore(s => s.settings.lang === "english"), gem = useRef<THREE.Group>(null), lamp = useLamp(() => { const [x, y, z] = setPoint(SETS.mithai, [0, 3.5, 1.2]); return { x, y, z, color: "#ffc47d", power: 0, reach: 13 }; }, []);
   const models = useMemo(() => PARTS.map(p => { const k = new Mesher(); p.build(k); return k.geometry(); }), []); useEffect(() => () => models.forEach(g => g.dispose()), [models]);
-  useFrame((_, dt) => { if (gem.current) gem.current.rotation.y += dt * 0.65; if (lamp.current) lamp.current.intensity = 12 + 22 * nightFactor(); const n = Math.hypot(playerPos.x - SETS.mithai.x, playerPos.z - SETS.mithai.z) < 60; if (n !== near) setNear(n); });
+  useFrame((_, dt) => { if (gem.current) gem.current.rotation.y += dt * 0.65; lamp.power = Math.hypot(playerPos.x - SETS.mithai.x, playerPos.z - SETS.mithai.z) < 36 ? 12 + 22 * nightFactor() : 0; });
   const laddoo = !mission || mission.def.id !== "laddoo_chakkar" || mission.index < 2;
   return <>
     {PARTS.map((p, i) => { const s = SETS[p.key]; return <group key={p.key} position={[s.x, 0, s.z]} rotation={[0, s.yaw, 0]} name={"set-" + p.key}>
-      <mesh geometry={models[i]} material={modelMaterial()} castShadow receiveShadow />
+      <Standing model={models[i]} reach={p.key === "mithai" ? 34 : 26} cell={0.07} />
       <RigidBody type="fixed" colliders={false}>{p.solid.map(([c, h], j) => <CuboidCollider key={j} position={c} args={h} />)}</RigidBody>
       {p.key === "mithai" && <><SignText position={[0, 4.46, 5.25]} fontSize={0.78} color="#f6d27a">सुनहरी मिठाई</SignText><SignText position={[0, 3.86, 5.25]} fontSize={0.24} color="#f3ead2">SUNEHRI MITHAI • KANPUR</SignText><SignText position={[0, 4.6, -4.8]} fontSize={0.3} color="#f6d27a">खुशियों का सुनहरा चक्कर</SignText>
-        {near && <pointLight ref={lamp} position={[0, 3.5, 1.2]} color="#ffc47d" distance={13} decay={2} intensity={14} />}
         <group position={[2.6, 0.12, -2.4]}><Avatar appearance={{ ...DEFAULT_APPEARANCE, top: 2, accessory: 2 }} anim="talk" /></group>
         {laddoo && <group ref={gem} position={[0, 2, 0.4]}><mesh castShadow><icosahedronGeometry args={[0.3, 3]} /><meshStandardMaterial color="#f0b030" metalness={0.75} roughness={0.28} emissive="#a05a00" emissiveIntensity={0.35} /></mesh><mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.32, 0]}><torusGeometry args={[0.36, 0.03, 8, 32]} /><meshStandardMaterial color="#c9962e" metalness={0.85} roughness={0.3} /></mesh></group>}</>}
       {p.key === "paan" && <SignText position={[0, 2.46, 0.77]} fontSize={0.26} color="#173a30">नुक्कड़ पान भंडार</SignText>}

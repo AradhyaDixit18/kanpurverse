@@ -1,6 +1,7 @@
 "use client";
 import { useStore, useGraphics } from "../state/store";
 import type { GraphicsOverrides } from "../game/graphics";
+import { guessQuality, readDevice } from "../game/deviceTier";
 import { speak } from "../audio/voice";
 import { linesFor } from "../game/dialogueData";
 
@@ -19,7 +20,7 @@ export function SettingsPanel() {
     <Row label={t("Dialogue volume", "संवाद की आवाज़")}><input type="range" min={0} max={1} step={0.05} value={st.dialogue} onChange={e => set({ dialogue: +e.target.value })} /></Row>
     <Row label={t("Environment sounds", "माहौल की आवाज़ें")}><input type="range" min={0} max={1} step={0.05} value={st.ambience} onChange={e => set({ ambience: +e.target.value })} /></Row>
     <Row label={t("Sound effects", "ध्वनि प्रभाव")}><input type="range" min={0} max={1} step={0.05} value={st.sfx} onChange={e => set({ sfx: +e.target.value })} /></Row>
-    <Row label={t("Graphics preset", "ग्राफ़िक्स प्रीसेट")}><select value={st.quality} onChange={e => set({ quality: e.target.value as never, gfx: undefined })}><option value="low">{t("Low (phones)", "कम (फ़ोन)")}</option><option value="medium">{t("Medium", "मध्यम")}</option><option value="high">{t("High", "उच्च")}</option><option value="ultra">{t("Ultra", "अल्ट्रा")}</option></select></Row>
+    <Row label={t("Graphics preset", "ग्राफ़िक्स प्रीसेट")}><select value={st.autoQuality ? "auto" : st.quality} onChange={e => set(e.target.value === "auto" ? { quality: guessQuality(readDevice()), gfx: undefined, autoQuality: true } : { quality: e.target.value as never, gfx: undefined, autoQuality: false })}><option value="auto">{t(`Automatic (now ${st.quality})`, `अपने-आप (अभी ${st.quality})`)}</option><option value="low">{t("Low (phones)", "कम (फ़ोन)")}</option><option value="medium">{t("Medium", "मध्यम")}</option><option value="high">{t("High", "उच्च")}</option><option value="ultra">{t("Ultra", "अल्ट्रा")}</option></select></Row>
     <details className="gfx-adv"><summary>{t("Advanced graphics", "एडवांस्ड ग्राफ़िक्स")}{st.gfx && Object.keys(st.gfx).length ? t(" · custom", " · कस्टम") : ""}</summary>
       <Row label={t("Shadow quality", "छाया")}><select value={g.shadows} onChange={e => gfx({ shadows: e.target.value as never })}>{["off", "low", "medium", "high", "ultra"].map(v => <option key={v} value={v}>{v}</option>)}</select></Row>
       <Row label={t("Anti-aliasing", "एंटी-एलियासिंग")}><select value={g.aa} onChange={e => gfx({ aa: e.target.value as never })}><option value="off">off</option><option value="smaa">SMAA</option><option value="msaa">MSAA 4x</option></select></Row>
@@ -32,7 +33,6 @@ export function SettingsPanel() {
       <Row label={t("HDR sky reflections", "HDR आसमान परावर्तन")}><input type="checkbox" checked={g.ibl} onChange={e => gfx({ ibl: e.target.checked })} /></Row>
       <button className="btn-sm" type="button" onClick={() => set({ gfx: undefined })}>{t("Reset to preset", "प्रीसेट पर लौटाओ")}</button>
     </details>
-    <Row label={t("Classic block characters (faster on old devices)", "पुराने ब्लॉक किरदार (कमज़ोर डिवाइस के लिए)")}><input type="checkbox" checked={!!st.classicCharacters} onChange={e => set({ classicCharacters: e.target.checked })} /></Row>
     <Row label={t("Vehicle headlights", "हेडलाइट")}><select value={st.headlights ?? "auto"} onChange={e => set({ headlights: e.target.value as never })}><option value="auto">{t("Auto (dusk to dawn)", "अपने-आप (शाम से सुबह)")}</option><option value="on">{t("Always on", "हमेशा चालू")}</option><option value="off">{t("Off", "बंद")}</option></select></Row>
     <Row label={t("City atmosphere", "शहर का माहौल")}><select value={st.atmosphere} onChange={e=>set({atmosphere:e.target.value as never})}><option value="cycle">Day / night cycle</option><option value="day">Daylight</option><option value="sunset">Golden hour</option><option value="night">Night</option></select></Row>
     <Row label={t("Weather", "मौसम")}><select value={st.weather ?? "clear"} onChange={e=>set({weather:e.target.value as never})}><option value="clear">Clear / साफ़</option><option value="overcast">Overcast / बादल</option><option value="rain">Rain / बारिश</option><option value="fog">Fog / कोहरा</option></select></Row>

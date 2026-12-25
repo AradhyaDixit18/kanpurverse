@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as THREE from "three";
-import { BONE_NAMES, GAITS, HAIR_STYLES, JOINTS, SHIN_LEN, THIGH_LEN, bodyField, bodyPatch, footPath, humanClips, humanHair, legFor, weigh } from "../apps/web/src/game/proceduralHuman";
+import { BONE_NAMES, HAIR_STYLES, JOINTS, SHIN_LEN, THIGH_LEN, bodyField, bodyPatch, humanHair, weigh } from "../apps/web/src/game/proceduralHuman";
+import { GAITS, STRIKES, footPath, humanClips, legFor } from "../apps/web/src/game/motionClips";
 import { TOP_CUTS, bandGeometry, bottomGeometry, hides, shoeGeometry, topGeometry, trim, type BottomCut, type TopCut } from "../apps/web/src/game/proceduralClothes";
 import { buildCharacter, clipFor, locomotion } from "../apps/web/src/game/HumanAvatar";
 import { FOOTING, stepVelocity } from "../apps/web/src/game/characterPhysics";

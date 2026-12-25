@@ -5,8 +5,8 @@
  */
 import { useMemo } from "react";
 import { useThree } from "@react-three/fiber";
-import { EffectComposer, Bloom, SMAA, N8AO } from "@react-three/postprocessing";
-import { Effect, EffectAttribute } from "postprocessing";
+import { EffectComposer, SMAA, N8AO } from "@react-three/postprocessing";
+import { BloomEffect, Effect, EffectAttribute } from "postprocessing";
 import * as THREE from "three";
 import { useGraphics } from "../state/store";
 import { SKY_GLSL } from "./atmosphere";
@@ -17,8 +17,8 @@ class Air extends Effect {
   constructor(camera: THREE.Camera) {
     super("Air", `uniform mat4 uToView, uToWorld; uniform float uRange; ${SKY_GLSL}
       void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
-        if (depth > 0.999998) { outputColor = inputColor; return; } vec4 q = uToView * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 v = normalize(q.xyz / q.w), d = normalize(mat3(uToWorld) * v); float far = getViewZ(depth) / v.z, high = max(0.0, uToWorld[3].y + d.y * far);
-        float k = 1.0 - exp(-3.1 * pow(far / uRange, 1.55) * exp(-high / 150.0)); outputColor = vec4(mix(inputColor.rgb, skyRadiance(normalize(vec3(d.x, clamp(d.y, 0.0, 1.0) * 0.5 + 0.02, d.z))) * 0.94, k), inputColor.a); }`,
+        vec4 seen = inputColor; if (!(seen.r >= 0.0 && seen.g >= 0.0 && seen.b >= 0.0 && seen.r + seen.g + seen.b < 6.0e4)) seen = vec4(0.0, 0.0, 0.0, 1.0); if (depth > 0.999998) { outputColor = seen; return; } vec4 q = uToView * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 v = normalize(q.xyz / q.w), d = normalize(mat3(uToWorld) * v); float far = getViewZ(depth) / v.z, high = max(0.0, uToWorld[3].y + d.y * far);
+        float k = 1.0 - exp(-3.1 * pow(far / uRange, 1.55) * exp(-high / 150.0)); outputColor = vec4(mix(seen.rgb, skyRadiance(normalize(vec3(d.x, clamp(d.y, 0.0, 1.0) * 0.5 + 0.02, d.z))) * 0.94, k), seen.a); }`,
       { attributes: EffectAttribute.DEPTH, uniforms: new Map<string, THREE.Uniform>([["uToView", new THREE.Uniform(camera.projectionMatrixInverse)], ["uToWorld", new THREE.Uniform(camera.matrixWorld)], ["uRange", film.range as THREE.Uniform], ...(Object.entries(liveSky.uniforms) as [string, THREE.Uniform][])]) });
   }
 }
@@ -38,12 +38,17 @@ class Film extends Effect {
   }
 }
 
+/** The glow of bright things. A single pixel that is not a number would spread over the whole picture here, so none is let in. */
+function glow() {
+  const b = new BloomEffect({ intensity: 0.34, luminanceThreshold: 1.15, luminanceSmoothing: 0.4, mipmapBlur: true }), m = b.luminancePass.fullscreenMaterial as unknown as THREE.ShaderMaterial, line = "vec4 texel=texture2D(inputBuffer,vUv);";
+  if (m.fragmentShader.includes(line)) { m.fragmentShader = m.fragmentShader.replace(line, line + " if (!(texel.r >= 0.0 && texel.g >= 0.0 && texel.b >= 0.0)) texel = vec4(0.0); texel.rgb = min(texel.rgb, vec3(120.0));"); m.needsUpdate = true; } else console.warn("bloom shader has changed; its guard is off"); return b;
+}
 export function Effects() {
-  const g = useGraphics(), camera = useThree(s => s.camera), air = useMemo(() => new Air(camera), [camera]), look = useMemo(() => new Film(), []); if (!g.post) return null;
+  const g = useGraphics(), camera = useThree(s => s.camera), air = useMemo(() => new Air(camera), [camera]), look = useMemo(() => new Film(), []), bloom = useMemo(() => glow(), []); if (!g.post) return null;
   return <EffectComposer key={`${g.ao}:${g.aa}`} multisampling={g.aa === "msaa" ? 4 : 0}>{[
     ...(g.ao !== "off" ? [<N8AO key="ao" aoRadius={1.6} distanceFalloff={0.6} intensity={2.2} quality={g.ao === "full" ? "medium" : "performance"} halfRes={g.ao !== "full"} depthAwareUpsampling />] : []),
     <primitive key="air" object={air} dispose={null} />,
-    <Bloom key="bloom" intensity={0.34} luminanceThreshold={1.15} luminanceSmoothing={0.4} mipmapBlur />,
+    <primitive key="bloom" object={bloom} dispose={null} />,
     <primitive key="film" object={look} dispose={null} />,
     ...(g.aa === "smaa" ? [<SMAA key="aa" />] : []),
   ]}</EffectComposer>;

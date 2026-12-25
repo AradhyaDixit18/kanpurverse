@@ -5,7 +5,7 @@ import { VehicleModel, type VehicleVisualState } from "./vehicleModels";
 import { VEHICLE_INFO, TWO_WHEELERS, DEFAULT_FUEL_LEVEL, fuelUses, fuelBurn } from "@kanpurverse/shared";
 import { weatherNow } from "./weather";
 import { fuelLevels, updateFuelTelemetry, fuelWarnings, refuelHere } from "./fuelRuntime";
-import { useRef, useMemo, useEffect } from "react";
+import { memo, useRef, useMemo, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
 import { RigidBody, CuboidCollider, type RapierRigidBody, useBeforePhysicsStep, useRapier, interactionGroups } from "@react-three/rapier";
 import { vehicleImpulse, PEOPLE_GROUP } from "./vehicleHits";
@@ -31,11 +31,14 @@ import { crashDamage } from "./playerStatus";
 import { vehicleTelemetry, vehicleRuntime, playerYaw, drivenRender } from "./refs";
 import type { BodyPose } from "./suspension";
 import { BoatVehicle } from "./Boats";
+import { headlamps } from "./lampPool";
 export { vehicleTelemetry };
 
 export function Vehicles() { const vehicles = useStore(s => s.vehicles); const selfId = useStore(s => s.selfId); return <>{Object.values(vehicles).map(v => SPECS[v.kind].cls === "boat" ? <BoatVehicle key={v.id} snap={v} /> : <Vehicle key={v.id + ":" + (v.driver === selfId)} snap={v} />)}</>; }
 
-function Vehicle({ snap }: { snap: VehicleSnapshot }) {
+/** The driven vehicle steers itself from the live state, so a new position in the store is no reason to draw it all again. */
+const Vehicle = memo(OneVehicle, (a, b) => a.snap === b.snap || (a.snap.id === b.snap.id && a.snap.driver === b.snap.driver && !!b.snap.driver));
+function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
   const body = useRef<RapierRigidBody>(null); const vis = useRef<THREE.Group>(null); const selfId = useStore(s => s.selfId); const isDriver = snap.driver === selfId;
   const initialPose = useRef({ p: snap.p, q: snap.q });
   const { world, rapier } = useRapier();
@@ -164,12 +167,12 @@ function SeatedOccupant({ id, self, seat, pose, appearance, ride, hold, turn }: 
 }
 
 function kindEngine(kind: VehicleKind) { return kind === "erickshaw" ? "electric" : kind === "cruiser" ? "thump" : kind === "sportbike" ? "rev" : kind === "auto" ? "putt" : "std"; }
-/** Real light for the player's own vehicle only (two unshadowed spot lights) so night driving lights the road. */
+/** Real light for the player's own vehicle only, thrown by the two beams of lampPool.tsx. */
+const beam = new THREE.Vector3();
 function Headlamps({ kind, state }: { kind: VehicleKind; state: React.RefObject<VehicleVisualState> }) {
-  const [w, h, l] = SPECS[kind].size; const a = useRef<THREE.SpotLight>(null); const b = useRef<THREE.SpotLight>(null); const ta = useMemo(() => new THREE.Object3D(), []); const tb = useMemo(() => new THREE.Object3D(), []);
-  useFrame(() => { const on = !!state.current?.lights; for (const l2 of [a.current, b.current]) if (l2) { l2.visible = on; l2.target = l2 === a.current ? ta : tb; } });
-  const two = SPECS[kind].cls === "two"; const xs = two ? [0] : [-w * 0.3, w * 0.3];
-  return <>{xs.map((x, i) => <group key={i}><spotLight ref={i ? b : a} position={[x, -h * 0.1, l / 2]} angle={0.5} penumbra={0.6} intensity={two ? 60 : 45} distance={45} decay={1.4} color="#fff1d6" castShadow={false} /><primitive object={i ? tb : ta} position={[x * 1.4, -h / 2, l / 2 + 14]} /></group>)}</>;
+  const at = useRef<THREE.Group>(null), [w, h, l] = SPECS[kind].size, two = SPECS[kind].cls === "two"; useEffect(() => () => { headlamps.power = 0; }, []);
+  useFrame(() => { const g = at.current; if (!g) return; headlamps.power = state.current?.lights ? (two ? 60 : 90) : 0; if (!headlamps.power) return; g.updateWorldMatrix(true, false); for (const i of [0, 1]) { const x = two ? 0 : (i ? 1 : -1) * w * 0.3; headlamps.from[i].copy(beam.set(x, -h * 0.1, l / 2).applyMatrix4(g.matrixWorld)); headlamps.to[i].copy(beam.set(x * 1.4, -h / 2, l / 2 + 14).applyMatrix4(g.matrixWorld)); } });
+  return <group ref={at} />;
 }
 
 /** Live drift score for the HUD (mutated in the physics step, read on an interval). */

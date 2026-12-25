@@ -43,13 +43,20 @@ export function roadsNear(x: number, z: number, r: number) { return index.near(x
 export function segPoint(s: Seg, t: number, lateral: number): [number, number] { return [s.a[0] + s.dx * t + s.nx * lateral, s.a[1] + s.dz * t + s.nz * lateral]; }
 export const segYaw = (s: Seg, forward: boolean) => Math.atan2(forward ? s.dx : -s.dx, forward ? s.dz : -s.dz);
 
-/** Which building, if any, stands on a spot. Filed by 25 m squares. */
+/** Which building, if any, stands on a spot. Every outline lives in one flat list, filed by 25 m squares, so the whole city takes a few megabytes. */
 class Footprints {
-  private grid = new Map<string, { pts: [number, number][]; x0: number; x1: number; z0: number; z1: number }[]>();
-  constructor(list: { pts: [number, number][] }[]) { for (const { pts } of list) { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } const b = { pts, x0, x1, z0, z1 }; for (let a = Math.floor((x0 - 3) / 25); a <= Math.floor((x1 + 3) / 25); a++) for (let c = Math.floor((z0 - 3) / 25); c <= Math.floor((z1 + 3) / 25); c++) { const k = a + "," + c, l = this.grid.get(k); if (l) l.push(b); else this.grid.set(k, [b]); } } }
+  private static CELL = 25; private static SPAN = 560; private static HALF = 7000;
+  private xy: Float32Array; private from: Uint32Array; private box: Float32Array; private start: Uint32Array; private items: Uint32Array;
+  constructor(list: { pts: [number, number][] }[]) {
+    const { CELL, SPAN, HALF } = Footprints; let n = 0; for (const b of list) n += b.pts.length; this.xy = new Float32Array(n * 2); this.from = new Uint32Array(list.length + 1); this.box = new Float32Array(list.length * 4); let o = 0;
+    list.forEach((b, i) => { this.from[i] = o; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of b.pts) { this.xy[o * 2] = x; this.xy[o * 2 + 1] = z; o++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } this.box.set([x0, x1, z0, z1], i * 4); }); this.from[list.length] = o;
+    const at = (v: number) => Math.max(0, Math.min(SPAN - 1, Math.floor((v + HALF) / CELL))), each = (f: (cell: number, i: number) => void) => { for (let i = 0; i < list.length; i++) for (let a = at(this.box[i * 4] - 3); a <= at(this.box[i * 4 + 1] + 3); a++) for (let b = at(this.box[i * 4 + 2] - 3); b <= at(this.box[i * 4 + 3] + 3); b++) f(a * SPAN + b, i); };
+    this.start = new Uint32Array(SPAN * SPAN + 1); each(c => { this.start[c + 1]++; }); for (let c = 0; c < SPAN * SPAN; c++) this.start[c + 1] += this.start[c]; this.items = new Uint32Array(this.start[SPAN * SPAN]); const fill = this.start.slice(); each((c, i) => { this.items[fill[c]++] = i; });
+  }
   hit(x: number, z: number, m: number) {
-    for (const b of this.grid.get(Math.floor(x / 25) + "," + Math.floor(z / 25)) ?? []) { if (x < b.x0 - m || x > b.x1 + m || z < b.z0 - m || z > b.z1 + m) continue; let c = false; const p = b.pts;
-      for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [ax, az] = p[i], [bx, bz] = p[j]; if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) c = !c; if (m > 0) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < m) return true; } } if (c) return true; }
+    const { CELL, SPAN, HALF } = Footprints, a = Math.floor((x + HALF) / CELL), b = Math.floor((z + HALF) / CELL); if (a < 0 || b < 0 || a >= SPAN || b >= SPAN) return false; const c = a * SPAN + b, P = this.xy;
+    for (let k = this.start[c]; k < this.start[c + 1]; k++) { const i = this.items[k]; if (x < this.box[i * 4] - m || x > this.box[i * 4 + 1] + m || z < this.box[i * 4 + 2] - m || z > this.box[i * 4 + 3] + m) continue; let inside = false; const f = this.from[i], e = this.from[i + 1];
+      for (let p = f, q = e - 1; p < e; q = p++) { const ax = P[p * 2], az = P[p * 2 + 1], bx = P[q * 2], bz = P[q * 2 + 1]; if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside; if (m > 0) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < m) return true; } } if (inside) return true; }
     return false;
   }
 }
@@ -61,12 +68,15 @@ export function unpackOutlines(raw: { b: number[][] }): NonNullable<GeoData["out
   return raw.b.map((b, i) => { let x = b[1], z = b[2]; const pts: [number, number][] = [[x / 10, z / 10]]; for (let k = 3; k + 1 < b.length; k += 2) { x += b[k]; z += b[k + 1]; pts.push([x / 10, z / 10]); } return { id: i + 1, levels: b[0] > 0 ? Math.max(1, Math.round(b[0] / 32)) : 0, pts, traced: true as const }; });
 }
 let loading: Promise<GeoData | null> | null = null;
-export function loadGeo(): Promise<GeoData | null> {
-  if (geo) return Promise.resolve(geo); if (loading) return loading;
+/**
+ * The map, loaded once per thread. The page only needs to know where buildings stand (`insideBuilding`), so it lets go of the thirty
+ * thousand outlines after filing them; the map worker, which builds from them, keeps them.
+ */
+export function loadGeo(keepOutlines = false): Promise<GeoData | null> {
+  if (geo && (!keepOutlines || geo.outlines)) return Promise.resolve(geo); if (loading && !keepOutlines) return loading;
   // Plain caching: the browser asks the server whether its copy is current, so an updated map is never missed.
   const get = (file: string) => fetch("/geo/" + file).then(r => (r.ok ? r.json() : null)).catch(() => null);
-  loading = Promise.all([get("kanpur.json"), get("buildings.json")]).then(([g, b]: [GeoData | null, { b: number[][] } | null]) => { if (!g?.roads?.length) return null; if (b?.b) g.outlines = unpackOutlines(b); setGeo(g); return g; });
-  return loading;
+  return (loading = Promise.all([get("kanpur.json"), get("buildings.json")]).then(([g, b]: [GeoData | null, { b: number[][] } | null]) => { if (!g?.roads?.length) return null; if (b?.b) g.outlines = unpackOutlines(b); setGeo(g); if (!keepOutlines) g.outlines = undefined; return g; }));
 }
 
 /**
@@ -75,4 +85,3 @@ export function loadGeo(): Promise<GeoData | null> {
  * Ganga.tsx; small named/unnamed water bodies remain.
  */
 export function drawableWater(g: GeoData | null) { if (!g) return []; return g.water.filter(w => { const xs = w.pts.map(p => p[0]), zs = w.pts.map(p => p[1]); const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)); return (w as { name?: string }).name === "Ganga" || span < 2500; }); }
-

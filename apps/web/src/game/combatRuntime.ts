@@ -8,16 +8,27 @@ import { useStore, tl } from "../state/store";
 import { runtime } from "./playerStatus";
 import { sfx } from "../audio/sfx";
 
-export interface EnemyState { id: string; mission: string; pos: THREE.Vector3; health: number; stunUntil: number; knockedAt: number; hitAt: number; attackAt: number }
+export interface EnemyState {
+  id: string; mission: string; pos: THREE.Vector3; health: number; stunUntil: number; knockedAt: number; hitAt: number; attackAt: number;
+  /** Where he faces; the world direction the last blow travelled; how hard it shoved him (m/s, dies away). */ yaw?: number; from?: [number, number]; shove?: number;
+  /** Fists or stick up until this moment: most of a light blow is wasted on him. */ guardUntil?: number; /** How many blows he has taken: a new one restarts his flinch. */ blows?: number; heavy?: boolean;
+}
 export const enemies = new Map<string, EnemyState>();
 
+/** Blows the player's body has yet to react to (Player.tsx empties this). */
+export const blowsTaken: { amount: number; cause: string; from?: { x: number; z: number } }[] = [];
+/** Things to draw where a blow or a shot landed (CombatFx.tsx empties this). */
+export type Mark = { kind: "hit" | "block" | "spark" | "shot" | "wall" | "bang" | "mist"; x: number; y: number; z: number; dx: number; dy: number; dz: number; power: number };
+export const marks: Mark[] = [];
+export const mark = (m: Mark) => { marks.push(m); if (marks.length > 24) marks.shift(); };
 /** Hurt the player. Short invulnerability prevents one hazard from applying many times in one moment. */
-export function hurtPlayer(amount: number, cause: "fall" | "crash" | "enemy") {
+export const defence = { /** Guard is up. */ up: false, /** When it went up; a blow met in the first moment is turned back on its owner. */ since: 0 };
+export function hurtPlayer(amount: number, cause: "fall" | "crash" | "enemy", from?: { x: number; z: number }) {
   if (amount <= 0) return; const s = useStore.getState(); const now = performance.now();
   if (s.dead || now < runtime.invulnerableUntil) return; runtime.invulnerableUntil = now + (cause === "enemy" ? 350 : 800); runtime.lastHit = now;
   const health = Math.max(0, s.health - amount); s.set({ health });
   s.toast(tl(cause === "fall" ? `गिर गईं! −${amount} सेहत` : cause === "crash" ? `टक्कर! −${amount} सेहत` : `चोट लगी −${amount}`, cause === "fall" ? `Fall −${amount} health` : cause === "crash" ? `Crash −${amount} health` : `Hit −${amount}`), "error");
-  window.dispatchEvent(new CustomEvent("kv:hurt", { detail: amount }));
+  window.dispatchEvent(new CustomEvent("kv:hurt", { detail: { amount, x: from?.x, z: from?.z } })); blowsTaken.push({ amount, cause, from }); if (blowsTaken.length > 4) blowsTaken.shift();
   if (health <= 0) knockOut();
 }
 /** Health reached zero: screen fades, mission fails, player wakes at City Hospital after a short delay. */
@@ -38,7 +49,7 @@ export function cycleWeapon() {
 /** Reload the equipped weapon from carried ammunition (R on foot). Atomic within the store update. */
 export function reload() {
   const s = useStore.getState(); const { id, def } = equippedWeapon(); if (!id || !def?.clip || !def.ammo) return false;
-  const have = s.game.items[def.ammo] ?? 0, inClip = s.game.clip[id] ?? 0, need = def.clip - inClip; if (need <= 0 || have <= 0) { if (have <= 0) s.toast(tl("गोली-बारूद खतम। शेरा स्पोर्ट्स से लीजिए।", "Out of ammo. Buy more at Shera Sports."), "error"); return false; }
+  const none = tl("गोली-बारूद खतम। शेरा स्पोर्ट्स से लीजिए।", "Out of ammo. Buy more at Shera Sports."); const have = s.game.items[def.ammo] ?? 0, inClip = s.game.clip[id] ?? 0, need = def.clip - inClip; if (need <= 0 || have <= 0) { if (have <= 0) s.toast(none, "error"); return false; }
   const take = Math.min(need, have); const items = { ...s.game.items, [def.ammo]: have - take }; if (!items[def.ammo]) delete items[def.ammo];
   s.set({ game: { ...s.game, items, clip: { ...s.game.clip, [id]: inClip + take } } }); sfx.ui(); return true;
 }
@@ -60,12 +71,33 @@ export function attack(origin: THREE.Vector3, dir: THREE.Vector3, blocked?: (tar
     if (e.knockedAt) continue; _d.copy(e.pos).sub(origin); const dist = _d.length(); if (dist > w.range) continue;
     if (w.cls === "ranged") { const along = _d.dot(_f); if (along < 0) continue; const miss = Math.sqrt(Math.max(0, dist * dist - along * along)); if (miss > 0.7 || blocked?.(e.pos)) continue; }
     else { _d.y = 0; if (_d.normalize().dot(_f) < (w.cls === "nonlethal" && w.damage === 0 ? 0.6 : 0.35)) continue; }
-    hits.push(e.id); e.hitAt = now; if (w.stun) e.stunUntil = now + w.stun * 1000;
-    e.health = Math.max(0, e.health - w.damage); if (w.damage > 0) sfx.hit();
-    if (e.health <= 0 && !e.knockedAt) { e.knockedAt = now; const g = useStore.getState().game; useStore.getState().set({ game: { ...g, stats: { ...g.stats, knockouts: g.stats.knockouts + 1 } } }); }
-    if (w.cls === "ranged") break;
+    hits.push(e.id); wound(e, w.damage, w.stun ?? 0, _f.x, _f.z, w.cls === "ranged" ? 1.2 : 2.4); if (w.cls === "ranged") break;
   }
   return hits;
 }
+/** One enemy takes a blow travelling along (dx, dz). Knocked out at zero, never worse. */
+export function wound(e: EnemyState, damage: number, stun: number, dx: number, dz: number, shove: number) {
+  const now = performance.now(); e.hitAt = now; e.blows = (e.blows ?? 0) + 1; e.from = [dx, dz]; e.shove = shove; if (stun) e.stunUntil = now + stun * 1000; e.health = Math.max(0, e.health - damage); if (damage > 0) sfx.hit();
+  if (e.health <= 0 && !e.knockedAt) { e.knockedAt = now; const g = useStore.getState().game; useStore.getState().set({ game: { ...g, stats: { ...g.stats, knockouts: g.stats.knockouts + 1 } } }); }
+}
+export interface Blow { x: number; z: number; yaw: number; reach: number; /** Cosine of half the angle it sweeps. */ arc: number; damage: number; stun?: number; shove: number; heavy?: boolean; spark?: boolean }
+/** A swing or a kick lands now: everyone in front and within reach takes it, unless he has his guard up. Returns how many felt it and how many blocked. */
+export function landBlow(b: Blow): { felt: number; blocked: number } {
+  const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), now = performance.now(); let felt = 0, blocked = 0;
+  for (const e of enemies.values()) {
+    if (e.knockedAt) continue; const dx = e.pos.x - b.x, dz = e.pos.z - b.z, d = Math.hypot(dx, dz); if (d > b.reach + 0.35 || (d > 0.4 && (dx * fx + dz * fz) / d < b.arc)) continue; const nx = d > 0.05 ? dx / d : fx, nz = d > 0.05 ? dz / d : fz, y = e.pos.y + 1.35;
+    if ((e.guardUntil ?? 0) > now && !b.heavy) { blocked++; e.shove = b.shove * 0.5; e.from = [nx, nz]; wound(e, Math.round(b.damage * 0.2), 0, nx, nz, b.shove * 0.6); sfx.clack(); mark({ kind: "block", x: e.pos.x - nx * 0.3, y, z: e.pos.z - nz * 0.3, dx: -nx, dy: 0.3, dz: -nz, power: 0.6 }); continue; }
+    felt++; e.guardUntil = 0; wound(e, b.damage, b.stun ?? 0, nx, nz, b.shove); mark({ kind: b.spark ? "spark" : "hit", x: e.pos.x - nx * 0.22, y, z: e.pos.z - nz * 0.22, dx: nx, dy: 0.2, dz: nz, power: Math.min(1, b.damage / 34) });
+  }
+  return { felt, blocked };
+}
+/** Take one round from the equipped weapon. False (and a reload or a click) when it is empty. */
+export function spendRound(): "ok" | "reload" | "empty" {
+  const s = useStore.getState(), { id, def } = equippedWeapon(); if (!id || !def?.clip) return "ok"; const left = s.game.clip[id] ?? 0; if (left <= 0) { if (reload()) return "reload"; sfx.error(); return "empty"; } s.set({ game: { ...s.game, clip: { ...s.game.clip, [id]: left - 1 } } }); return "ok";
+}
+/** First enemy along a line, and how far away. `wall` is how far the line runs before it meets the city. */
+export function alongLine(o: THREE.Vector3, d: THREE.Vector3, range: number, wall: number, forgiving = 0.55): { e: EnemyState; dist: number } | null {
+  let best: { e: EnemyState; dist: number } | null = null; for (const e of enemies.values()) { if (e.knockedAt) continue; for (const h of [1.45, 0.95]) { _d.copy(e.pos); _d.y += h; _d.sub(o); const along = _d.dot(d); if (along < 0.3 || along > range || along > wall + 0.6) continue; const off = Math.sqrt(Math.max(0, _d.lengthSq() - along * along)); if (off < forgiving && (!best || along < best.dist)) best = { e, dist: along }; } } return best;
+}
 let lastAttack = -Infinity;
-export function resetCombat() { lastAttack = -Infinity; enemies.clear(); }
+export function resetCombat() { lastAttack = -Infinity; enemies.clear(); marks.length = 0; blowsTaken.length = 0; defence.up = false; }

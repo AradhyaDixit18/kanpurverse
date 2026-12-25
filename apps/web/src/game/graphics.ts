@@ -32,20 +32,42 @@ export interface ResolvedGraphics {
   aa: AAMode; ao: AOMode; post: boolean; ibl: boolean;
   viewDistance: number; fogNear: number; cameraFar: number;
   effects: Level; traffic: number; crowd: number; dustScale: number;
-  dpr: [number, number]; resScale: number; adaptive: boolean;
+  /** Sharpness: least and most device pixels per CSS pixel, and the millions of pixels a frame may have. */ dpr: [number, number]; pixels: number; resScale: number; adaptive: boolean;
+  /** 250 m map tiles kept standing in each direction, and the size of each one's ground mask in pixels. */
+  tiles: number; groundMask: number;
+  /** Full tree models inside the first distance, light ones to the second, pictures beyond; and how leafy they are. */
+  treesNear: number; treesMid: number; treeDetail: number;
+  /** Clumps of grass, and how far they reach (m). */
+  grass: number; grassReach: number;
+  /** Lamps and headlamp beams that throw real light at once. */
+  lamps: number; beams: number;
+  /** How far away people are still drawn, and the sills, railings and tanks on buildings (m). */
+  people: number; trims: number;
+  /** How far fine models of things, vehicles and people reach, against High. */ near: number;
+  /** How finely the player's own figure is modelled, and other people close by, 0..1. */ herself: number; figures: number;
+  /** Small things throw shadows too. */ smallShadows: boolean;
 }
 
 /** AO is opt-in: measured on an Apple M2 (13 Nov 2026) N8AO cost High 59→44 FPS and Ultra 60→25 FPS. */
 export const PRESETS: Record<Quality, Required<GraphicsOverrides>> = {
-  low:    { shadows: "off",    aa: "off",  ao: "off",  viewDistance: 240, post: false, effects: "low",    resScale: 0.8, adaptive: true,  ibl: false },
-  medium: { shadows: "medium", aa: "smaa", ao: "off",  viewDistance: 480, post: true,  effects: "medium", resScale: 1,   adaptive: true,  ibl: true },
-  high:   { shadows: "high",   aa: "smaa", ao: "off",  viewDistance: 600, post: true,  effects: "high",   resScale: 1,   adaptive: true,  ibl: true },
-  ultra:  { shadows: "ultra",  aa: "msaa", ao: "off",  viewDistance: 760, post: true,  effects: "high",   resScale: 1,   adaptive: false, ibl: true },
+  low: { shadows: "low", aa: "off", ao: "off", viewDistance: 260, post: false, effects: "low", resScale: 1, adaptive: true, ibl: true },
+  medium: { shadows: "medium", aa: "smaa", ao: "off", viewDistance: 480, post: true, effects: "medium", resScale: 1, adaptive: true, ibl: true },
+  high: { shadows: "high", aa: "smaa", ao: "off", viewDistance: 600, post: true, effects: "high", resScale: 1, adaptive: true, ibl: true },
+  ultra: { shadows: "ultra", aa: "msaa", ao: "off", viewDistance: 760, post: true, effects: "high", resScale: 1, adaptive: false, ibl: true },
 };
 const SHADOW_MAP: Record<ShadowQuality, number> = { off: 0, low: 1024, medium: 2048, high: 2048, ultra: 4096 };
 const SHADOW_EXTENT: Record<ShadowQuality, number> = { off: 0, low: 30, medium: 42, high: 55, ultra: 70 };
-/** Device-pixel-ratio ceiling per preset; the measured Ultra bottleneck was a 1.75 DPR SSAO pass. */
-const DPR_CAP: Record<Quality, number> = { low: 1, medium: 1.25, high: 1.5, ultra: 1.5 };
+/** How much of the city stands, and how green it is. */
+const LAND: Record<Quality, Pick<ResolvedGraphics, "tiles" | "groundMask" | "treesNear" | "treesMid" | "treeDetail" | "grass" | "grassReach" | "lamps" | "beams" | "people" | "trims" | "near" | "herself" | "figures" | "smallShadows">> = {
+  low: { tiles: 1, groundMask: 256, treesNear: 16, treesMid: 70, treeDetail: 0.6, grass: 2200, grassReach: 16, lamps: 1, beams: 1, people: 75, trims: 45, near: 0.42, herself: 0.6, figures: 0.5, smallShadows: false },
+  medium: { tiles: 2, groundMask: 512, treesNear: 30, treesMid: 120, treeDetail: 0.85, grass: 7000, grassReach: 27, lamps: 3, beams: 2, people: 120, trims: 80, near: 0.75, herself: 0.85, figures: 0.6, smallShadows: true },
+  high: { tiles: 2, groundMask: 512, treesNear: 44, treesMid: 160, treeDetail: 1, grass: 14000, grassReach: 34, lamps: 4, beams: 2, people: 160, trims: 110, near: 1, herself: 1, figures: 0.72, smallShadows: true },
+  ultra: { tiles: 3, groundMask: 1024, treesNear: 60, treesMid: 210, treeDetail: 1, grass: 24000, grassReach: 42, lamps: 6, beams: 2, people: 210, trims: 160, near: 1.3, herself: 1, figures: 0.8, smallShadows: true },
+};
+/** Device-pixel-ratio ceiling per preset; the measured Ultra bottleneck was a 1.75 DPR SSAO pass. A phone's small screen needs a high ratio to look sharp, so there the pixel budget decides. */
+const DPR_CAP: Record<Quality, number> = { low: 1.75, medium: 1.6, high: 1.5, ultra: 1.5 }, PIXELS: Record<Quality, number> = { low: 0.9, medium: 1.9, high: 3.4, ultra: 6 };
+/** The sharpest picture a window of this size may have. */
+export const sharpest = (g: Pick<ResolvedGraphics, "dpr" | "pixels" | "resScale">, w: number, h: number, device: number) => Math.max(0.5, Math.min(device, g.dpr[1], Math.sqrt((g.pixels * 1e6) / Math.max(1, w * h)) * g.resScale));
 
 export function resolveGraphics(quality: Quality, overrides: GraphicsOverrides = {}): ResolvedGraphics {
   const o = { ...PRESETS[quality], ...stripUndefined(overrides) };
@@ -58,7 +80,7 @@ export function resolveGraphics(quality: Quality, overrides: GraphicsOverrides =
     viewDistance, fogNear: Math.round(viewDistance * 0.3), cameraFar: Math.round(viewDistance * 1.9),
     effects: o.effects, traffic: o.effects === "low" ? 12 : o.effects === "medium" ? 24 : 36, crowd: o.effects === "low" ? 8 : o.effects === "medium" ? 18 : 28,
     dustScale: o.effects === "low" ? 0 : o.effects === "medium" ? 0.6 : 1,
-    dpr: [Math.min(0.75 * resScale, cap), cap], resScale, adaptive: o.adaptive,
+    dpr: [Math.min(0.75 * resScale, cap), cap], pixels: PIXELS[quality], resScale, adaptive: o.adaptive, ...LAND[quality],
   };
 }
 function stripUndefined<T extends object>(o: T): Partial<T> { const out: Partial<T> = {}; for (const k in o) if (o[k] !== undefined) out[k] = o[k]; return out; }
