@@ -347,6 +347,22 @@
       "emotion": "happy"
     },
     {
+      "id": "any.idle_rain",
+      "npc": "any",
+      "category": "idle",
+      "text": "का बारिश है! छज्जा के नीचे आ जाओ, भीग जइहौ।",
+      "roman": "Ka baarish hai! Chhajja ke neeche aa jao, bheeg jaihau.",
+      "emotion": "happy"
+    },
+    {
+      "id": "any.idle_cold",
+      "npc": "any",
+      "category": "idle",
+      "text": "आज ठंड बहुत है। एक कड़क चाय हो जाए।",
+      "roman": "Aaj thand bahut hai. Ek kadak chai ho jaaye.",
+      "emotion": "warm"
+    },
+    {
       "id": "any.bye_1",
       "npc": "any",
       "category": "farewell",

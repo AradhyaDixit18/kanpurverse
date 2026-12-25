@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { WEATHER_LOOKS, WEATHER_KINDS, cloneLook, stepLook } from "../packages/shared/src/weather";
+import { WEATHER_LOOKS, WEATHER_KINDS, cloneLook, nextSpell, stepLook, type WeatherKind } from "../packages/shared/src/weather";
 
 describe("weather looks", () => {
   it("clear is the identity so the existing look is unchanged", () => {
@@ -7,13 +7,13 @@ describe("weather looks", () => {
   });
   it("keeps every value in a sensible range", () => {
     for (const k of WEATHER_KINDS) { const l = WEATHER_LOOKS[k];
-      for (const key of ["grey", "cloud", "rain", "wet", "wind"] as const) { expect(l[key], `${k}.${key}`).toBeGreaterThanOrEqual(0); expect(l[key], `${k}.${key}`).toBeLessThanOrEqual(1); }
+      for (const key of ["grey", "cloud", "rain", "wet", "wind", "dust", "thunder"] as const) { expect(l[key], `${k}.${key}`).toBeGreaterThanOrEqual(0); expect(l[key], `${k}.${key}`).toBeLessThanOrEqual(1); }
       expect(l.sun).toBeGreaterThan(0); expect(l.fogNear).toBeGreaterThan(0); expect(l.fogFar).toBeGreaterThanOrEqual(l.fogNear); expect(l.grip).toBeGreaterThan(0.5); expect(l.grip).toBeLessThanOrEqual(1); }
   });
   it("orders the conditions the way weather behaves", () => {
     expect(WEATHER_LOOKS.rain.sun).toBeLessThan(WEATHER_LOOKS.overcast.sun); expect(WEATHER_LOOKS.overcast.sun).toBeLessThan(WEATHER_LOOKS.clear.sun);
     expect(WEATHER_LOOKS.fog.fogFar).toBeLessThan(WEATHER_LOOKS.rain.fogFar); expect(WEATHER_LOOKS.rain.grip).toBeLessThan(WEATHER_LOOKS.clear.grip);
-    expect(WEATHER_LOOKS.rain.rain).toBe(1); expect(WEATHER_LOOKS.clear.rain).toBe(0);
+    expect(WEATHER_LOOKS.storm.rain).toBe(1); expect(WEATHER_LOOKS.rain.rain).toBeLessThan(1); expect(WEATHER_LOOKS.clear.rain).toBe(0); expect(WEATHER_LOOKS.storm.sun).toBeLessThan(WEATHER_LOOKS.rain.sun);
   });
 });
 
@@ -30,4 +30,16 @@ describe("stepLook", () => {
     void b;
   });
   it("does nothing for a zero step", () => { const cur = cloneLook(WEATHER_LOOKS.rain); stepLook(cur, WEATHER_LOOKS.clear, 0); expect(cur).toEqual(WEATHER_LOOKS.rain); });
+});
+
+describe("weather that changes by itself", () => {
+  const dice = (seed: number) => { const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; r(); r(); r(); return r; };
+  it("brings clouds before the rain and leaves some after it", () => {
+    let wet = 0; for (let s = 1; s < 400; s++) { const l = nextSpell("monsoon", 15, "clear", dice(s)); l.forEach(([k], i) => { if (k !== "rain" && k !== "storm") return; wet++; expect(l[i - 1][0]).toBe("overcast"); expect(l[i + 1][0]).toBe("overcast"); }); for (const [, t] of l) expect(t).toBeGreaterThan(30); } expect(wet).toBeGreaterThan(100);
+  });
+  it("keeps the andhi to hot afternoons and the fog to winter nights", () => {
+    const seen = (season: "summer" | "monsoon" | "winter", hour: number) => { const out = new Set<WeatherKind>(); for (let s = 1; s < 300; s++) for (const [k] of nextSpell(season, hour, "clear", dice(s * 77))) out.add(k); return out; };
+    expect(seen("summer", 16).has("dust")).toBe(true); expect(seen("summer", 6).has("dust")).toBe(false); expect(seen("monsoon", 16).has("dust")).toBe(false); expect(seen("winter", 6).has("fog")).toBe(true); expect(seen("winter", 14).has("fog")).toBe(false); expect(seen("summer", 6).has("fog")).toBe(false);
+  });
+  it("never repeats a spell straight away unless it is a fine one", () => { for (let s = 1; s < 200; s++) expect(nextSpell("monsoon", 12, "overcast", dice(s))[0][1]).toBeGreaterThan(0); for (let s = 1; s < 200; s++) expect(nextSpell("winter", 5, "fog", dice(s)).some(([k]) => k === "fog")).toBe(false); });
 });

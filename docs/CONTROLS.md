@@ -11,6 +11,7 @@ The same list is in the game: start menu → Controls, or F1 while playing (`app
 | Stroll | Alt |
 | Sneak | X |
 | Jump, climb, vault | Space |
+| Roll (while aiming, guarding or sneaking) | Space |
 | Look | Mouse (click once to lock it) |
 | Talk, enter, take, catch a train | E or F |
 | Take the vehicle that has stopped in front of her | F |
@@ -20,7 +21,7 @@ The same list is in the game: start menu → Controls, or F1 while playing (`app
 | Weapon wheel | Tab |
 | Reload | R |
 | Next weapon | T |
-| Gestures | 1–6 |
+| Gestures: wave, dance, laugh, cheer, namaste, sit, clap, call over, no idea, point | 1–9, 0 |
 | Camera | C |
 | Look back | Q |
 
@@ -55,4 +56,4 @@ Map M, story and missions J, inventory I, cheat code box `, photo mode P, help F
 
 ## Phone and gamepad
 
-Phone: the stick on the left walks or steers, dragging looks around, the buttons on the right act; a button with a ring is held. A connected gamepad works without setting anything up; its buttons are on the Controls page.
+Phone: the stick on the left walks or steers, dragging looks around, the buttons on the right act; a button with a ring is held. The weapon wheel has the gestures beside it, and jumping while aiming or sneaking is a roll. A connected gamepad works without setting anything up; its buttons are on the Controls page.

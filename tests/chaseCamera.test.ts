@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { stepBoom, newBoom, chaseTarget, BOOM } from "../apps/web/src/game/chaseCamera";
+import { stepBoom, newBoom, chaseTarget, BOOM, trail, Trailer, trailYaw } from "../apps/web/src/game/chaseCamera";
 
 const DT = 1 / 60;
 describe("vehicle chase camera boom", () => {
@@ -28,4 +28,17 @@ describe("vehicle chase camera boom", () => {
     expect(chaseTarget(phys, drawn, "v_hatch_1", 1100)).toBe(drawn); expect(chaseTarget(phys, drawn, "v_hatch_1", 1400)).toBe(phys);
     expect(chaseTarget(phys, drawn, "v_auto_1", 1100)).toBe(phys); expect(chaseTarget(phys, drawn, null, 1100)).toBe(phys);
   });
+});
+
+describe("what trails the car", () => {
+  /** Frames as a busy computer makes them: 8 to 50 ms, never the same twice. */
+  const frames = (n: number) => { let s = 7; return Array.from({ length: n }, () => { s = (s * 16807) % 2147483647; return 0.008 + 0.042 * (s / 2147483647); }); };
+  const wobble = (list: number[]) => Math.max(...list) - Math.min(...list);
+  it("hangs back by the same distance however unevenly the frames come", () => {
+    const T = new Trailer(), gaps: number[] = [], old: number[] = []; let x = 0, was = 0; for (const dt of [...frames(120), ...frames(200)]) { x += 23 * dt; T.step({ x, y: 1, z: 0 }, 11, 8, dt); was += (x - was) * (1 - Math.exp(-11 * dt)); gaps.push(x - T.x); old.push(x - was); }
+    expect(wobble(gaps.slice(120))).toBeLessThan(0.001); expect(gaps[300]).toBeCloseTo(23 / 11, 3); expect(wobble(old.slice(120))).toBeGreaterThan(0.15); // the usual way of closing a gap shakes by a hand and more
+  });
+  it("ends in the same place whether the time comes in one piece or in many", () => { let a = 0, x = 0; for (let i = 0; i < 10; i++) { a = trail(a, x, x + 0.3, 6, 0.01); x += 0.3; } expect(a).toBeCloseTo(trail(0, 0, 3, 6, 0.1), 9); });
+  it("comes round behind a turning car smoothly, also past due south", () => { let cam = 3, yaw = 3; const lag: number[] = []; for (const dt of frames(300)) { const to = yaw + 0.5 * dt; cam = trailYaw(cam, yaw, to, 2.2, dt); yaw = to; lag.push(yaw - cam); } expect(wobble(lag.slice(200))).toBeLessThan(0.002); expect(lag[299]).toBeCloseTo(0.5 / 2.2, 2); });
+  it("starts afresh after a jump", () => { const T = new Trailer(); T.step({ x: 0, y: 0, z: 0 }, 11, 8, 0.016); T.step({ x: 500, y: 0, z: 0 }, 11, 8, 0.016); expect(T.x).toBe(500); });
 });

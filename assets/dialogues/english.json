@@ -347,6 +347,22 @@
       "emotion": "happy"
     },
     {
+      "id": "any.idle_rain",
+      "npc": "any",
+      "category": "idle",
+      "text": "What a downpour! Come in under the awning or you'll be soaked.",
+      "voice": "english_male",
+      "emotion": "happy"
+    },
+    {
+      "id": "any.idle_cold",
+      "npc": "any",
+      "category": "idle",
+      "text": "Cold today. A hot chai would be just the thing.",
+      "voice": "english_female",
+      "emotion": "warm"
+    },
+    {
       "id": "any.bye_1",
       "npc": "any",
       "category": "farewell",

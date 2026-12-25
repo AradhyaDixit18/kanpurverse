@@ -17,7 +17,7 @@ Node 20 or newer. `npm install`, then `npm run dev` and open http://localhost:30
 - **Places:** 47 schools, colleges, hospitals, police stations, temples, mosques, a gurdwara, picture houses and bus stations stand where OpenStreetMap has them. Twelve houses can be entered to sleep, eat, change and hide; 33 shops sell clothes, food, medicine, arms and vehicles, repair and respray.
 - **Getting about:** on foot, in eighteen kinds of vehicle from cycle rickshaw to bus, by motor boat and rowing boat, by metro, and in the doorway of a train. Traffic keeps left, stops at signals and level crossings, slows nobody at speed breakers, and five trains run to a timetable.
 - **Trouble:** any vehicle in the traffic can be taken from its driver. Witnesses report crimes, five stars bring constables, jeeps, roadblocks and a helicopter, and breaking their line of sight is the way out. People can be hurt, panic and flee; vehicles dent, burn and blow up.
-- **On the side:** taxi fares, races, six businesses to buy, stunts, 26 achievements, and ten cheat codes (pause menu, or the ` key).
+- **On the side:** taxi fares, races, six businesses to buy, stunts, 26 achievements, and secret cheat codes (type one in the pause menu, or after the ` key).
 - **Controls:** `docs/CONTROLS.md`, or F1 in the game. Phones and gamepads work too.
 
 ## How it is put together
