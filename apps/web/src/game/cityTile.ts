@@ -12,7 +12,8 @@ import { civicZones } from "./civicSites";
 import { south } from "./mallModel";
 import { metroPlan, metroZones, taken } from "./metroPlan";
 import { buffersOf, bytesOfColours, pack, type Packed } from "./packing";
-import { drawableWater, insideBuilding, type GeoData } from "./roads";
+import { drawableWater, getRoads, insideBuilding, type GeoData } from "./roads";
+import { stallAt } from "./propPlacement";
 
 type P2 = [number, number];
 interface TileSource { key: string; x0: number; z0: number; outlines: Outline[]; parks: P2[][]; water: P2[][]; lakes: P2[][]; platforms: P2[][]; rails: P2[][] }
@@ -51,7 +52,9 @@ export function cityWorld(geo: GeoData): CityWorld {
   for (const p of geo.parks) for (const k of over(p.pts)) get(k).parks.push(p.pts); for (const p of geo.platforms) get(mid(p.pts)).platforms.push(p.pts); for (const r of geo.rails) for (const k of over(r.pts)) get(k).rails.push(r.pts);
   for (const w of drawableWater(geo)) if (w.pts.length > 3) { for (const k of over(w.pts)) get(k).water.push(w.pts); if (w.name !== "Ganga") get(mid(w.pts)).lakes.push(w.pts); }
   const net = new StreetNetwork(geo.roads, geo.rails), streets = new StreetIndex(geo.roads), clear = clearSpots(geo);
-  const trees = new Map<string, TreeSite[]>(); for (const s of treeSites({ roads: geo.roads, buildings: [...geo.buildings, ...(geo.outlines ?? [])], rails: geo.rails, water: geo.water, parks: geo.parks, avoid: clear.map(c => ({ ...c, r: c.r + 1 })), yards: { x0: -5500, z0: -4700, x1: 2480, z1: 2660 } }, 1)) { const k = tileOf(s.x, s.z), l = trees.get(k); if (l) l.push(s); else trees.set(k, [s]); }
+  // no tree where a cart stands
+  const cellOf = (x: number, z: number) => Math.floor(x / 12) + "," + Math.floor(z / 12), stood = new Map<string, P2[]>(); for (const r of getRoads()) if (r.len > 18 && r.cls !== "service") for (let d = 22; d < r.len; d += 44) { const t = stallAt(r, d); if (t) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = cellOf(t.p[0] + i * 12, t.p[1] + j * 12), l = stood.get(k); if (l) l.push(t.p); else stood.set(k, [t.p]); } }
+  const trees = new Map<string, TreeSite[]>(); for (const s of treeSites({ roads: geo.roads, buildings: [...geo.buildings, ...(geo.outlines ?? [])], rails: geo.rails, water: geo.water, parks: geo.parks, avoid: clear.map(c => ({ ...c, r: c.r + 1 })), yards: { x0: -5500, z0: -4700, x1: 2480, z1: 2660 } }, 1)) { if (stood.has(cellOf(s.x, s.z)) && stood.get(cellOf(s.x, s.z))!.some(q => Math.hypot(q[0] - s.x, q[1] - s.z) < 2.2)) continue; const k = tileOf(s.x, s.z), l = trees.get(k); if (l) l.push(s); else trees.set(k, [s]); }
   const green = net.planting(geo.roads), posts: CityWorld["posts"] = new Map(), file = <T extends { x: number; z: number }>(m: Map<string, T[]>, o: T) => { const k = tileOf(o.x, o.z), l = m.get(k); if (l) l.push(o); else m.set(k, [o]); };
   for (const s of green.shrubs) file(trees, { x: s.x, z: s.z, species: "hedge", seed: s.seed * 7919, scale: 0.86 + (s.seed % 31) / 90, where: "road" }); for (const p of green.posts) file(posts, p); for (const s of SPECIMENS) file(trees, { x: s.x, z: s.z, species: s.species, seed: Math.round(s.x * 131 + s.z * 17) + 90000, scale: s.scale, where: "park" });
   const around = (k: string) => { const [a, b] = k.split(",").map(Number), seen = new Set<StreetRoad>(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const r of net.roadsIn(a + i + "," + (b + j))) if (!isDeck(r)) seen.add(r); return [...seen]; };

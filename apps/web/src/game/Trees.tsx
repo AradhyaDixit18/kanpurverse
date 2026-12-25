@@ -13,7 +13,7 @@ import { drivenCar, relation, slowCar } from "./vehicleHits";
 import { sfx } from "../audio/sfx";
 import { INDIVIDUALS, portraits, treeMaterial, treeModel, treeShade, treeWind, type Portraits, type TreeModel } from "./treeKit";
 import { useStore, useGraphics } from "../state/store";
-import { playerPos } from "./refs";
+import { drawnPos, drivenRender, playerPos } from "./refs";
 import { weatherNow } from "./weather";
 import type { TileYard } from "./tileYard";
 
@@ -33,8 +33,8 @@ export function Trees({ yard, physics }: { yard: TileYard; physics: { world: Wor
   const trunks = useRef(new Map<Tree, RigidBody>()), struck = useRef(new Map<Tree, number>());
   const clear = () => { const s = state.current; for (const m of [...s.near, ...s.mid]) if (m) { root.remove(m); m.dispose(); } if (s.farMesh) root.remove(s.farMesh); s.far?.dispose(); Object.assign(s, { models: [], near: [], mid: [], far: null, farMesh: null, version: -1, grown: 0 }); };
   useEffect(() => () => { clear(); for (const b of trunks.current.values()) physics?.world.removeRigidBody(b); trunks.current.clear(); }, [season, g.treeDetail, g.shadows]); // eslint-disable-line react-hooks/exhaustive-deps
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime, s = state.current; treeWind.uTime.value = t; treeWind.uWind.value = weatherNow.wind * (0.8 + 0.35 * Math.sin(t * 0.37) * Math.sin(t * 0.11 + 1.3));
+  useFrame(({ clock, camera }) => {
+    const t = clock.elapsedTime, s = state.current, by = useStore.getState().inVehicle && performance.now() - drivenRender.at < 400 ? drivenRender : null; treeWind.uSee.value.set(by ? by.x : drawnPos.x, (by ? by.y + 0.5 : drawnPos.y + 1.15), by ? by.z : drawnPos.z).applyMatrix4(camera.matrixWorldInverse); if (treeWind.uSee.value.z > -0.4) treeWind.uSee.value.set(0, 0, -0.001); treeWind.uTime.value = t; treeWind.uWind.value = weatherNow.wind * (0.8 + 0.35 * Math.sin(t * 0.37) * Math.sin(t * 0.11 + 1.3));
     if (s.grown < KINDS) { // a few individuals per frame, behind the loading screen
       const until = performance.now() + 18; while (s.grown < KINDS && performance.now() < until) { const i = s.grown++, model = treeModel(SPECIES_LIST[Math.floor(i / INDIVIDUALS)], i % INDIVIDUALS, season, g.treeDetail); s.models[i] = model; const make = (geo: THREE.BufferGeometry, most: number, cast: boolean) => { const m = new THREE.InstancedMesh(geo, treeMaterial(), most); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = cast && g.shadows !== "off"; m.receiveShadow = true; m.customDepthMaterial = treeShade(); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); root.add(m); return m; }; const low = reachOf(i) < 1; s.near[i] = make(model.near, low ? 40 : 28, true); s.mid[i] = make(model.mid, 160, !low || g.smallShadows); }
       if (s.grown === KINDS) { s.far = portraits(gl, s.models as TreeModel[], MAX_FAR); const m = new THREE.Mesh(s.far.geo, s.far.mat); m.frustumCulled = false; m.receiveShadow = false; s.farMesh = m; root.add(m); } return;

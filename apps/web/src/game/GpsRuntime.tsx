@@ -33,7 +33,7 @@ export function GpsRuntime() {
     const s = useStore.getState(); const d = currentDestination();
     if (!d) { if (s.route) s.set({ route: undefined }); return; }
     const left = Math.hypot(d.p[0] - playerPos.x, d.p[1] - playerPos.z); if (left < 12 && s.waypoint && !s.mission) { s.set({ waypoint: undefined, route: undefined }); return; }
-    if (left < (s.inVehicle ? 24 : 48)) { if (s.route) s.set({ route: undefined }); return; } // within sight: the marker over the place says enough
+    if (left < (s.inVehicle ? 24 : 90)) { if (s.route) s.set({ route: undefined }); return; } // within sight: the marker over the place says enough
     const driving = !!s.inVehicle, key = `${d.p[0]},${d.p[1]},${driving}`; const off = s.route ? offRoute(s.route.pts, playerPos.x, playerPos.z).dist : Infinity;
     if (key === last.current.key && s.route && off < 25) return;
     if (!getRoads().length) return;

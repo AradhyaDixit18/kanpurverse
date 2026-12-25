@@ -163,9 +163,9 @@ const OLD = new Set<Species>(["neem", "peepal", "banyan", "mango", "jamun"]);
 const SPACING: Record<string, number> = { primary: 24, secondary: 21, tertiary: 18, unclassified: 19, residential: 15, living_street: 13 };
 
 class Grid<T> {
-  private m = new Map<string, T[]>();
+  private m = new Map<number, T[]>();
   constructor(private cell: number) {}
-  key(cx: number, cz: number) { return cx + "," + cz; }
+  key(cx: number, cz: number) { return (cx + 8192) * 16384 + cz + 8192; }
   add(x0: number, z0: number, x1: number, z1: number, v: T) { for (let cx = Math.floor(x0 / this.cell); cx <= Math.floor(x1 / this.cell); cx++) for (let cz = Math.floor(z0 / this.cell); cz <= Math.floor(z1 / this.cell); cz++) { const k = this.key(cx, cz); (this.m.get(k) ?? this.m.set(k, []).get(k)!).push(v); } }
   at(x: number, z: number): T[] { return this.m.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell))) ?? []; }
 }
@@ -180,16 +180,15 @@ export function treeSites(inp: SiteInput, seed = 1): TreeSite[] {
   for (const r of inp.roads) for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1]; roadGrid.add(Math.min(a[0], b[0]) - 8, Math.min(a[1], b[1]) - 8, Math.max(a[0], b[0]) + 8, Math.max(a[1], b[1]) + 8, { a, b, w: r.w, id: r.id }); }
   for (const b of inp.buildings) { const bb = bbox(b.pts); bGrid.add(bb.x0 - 1, bb.z0 - 1, bb.x1 + 1, bb.z1 + 1, b.pts); }
   for (const r of inp.rails) for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1]; railGrid.add(Math.min(a[0], b[0]) - 8, Math.min(a[1], b[1]) - 8, Math.max(a[0], b[0]) + 8, Math.max(a[1], b[1]) + 8, { a, b }); }
-  const waters = inp.water.map(w => ({ pts: w.pts, bb: bbox(w.pts) }));
+  const waters = inp.water.map(w => ({ pts: w.pts, bb: bbox(w.pts) })), kept = new Grid<{ x: number; z: number; r: number }>(48); for (const a of inp.avoid) kept.add(a.x - a.r - 2, a.z - a.r - 2, a.x + a.r + 2, a.z + a.r + 2, a);
   const taken = new Grid<P2>(8); const out: TreeSite[] = [];
   const free = (x: number, z: number, ownRoad: number | null): boolean => {
-    const p: P2 = [x, z];
+    const p: P2 = [x, z]; for (const t of taken.at(x, z)) if (Math.hypot(t[0] - x, t[1] - z) < 7) return false;
     for (const s of roadGrid.at(x, z)) { if (s.id === ownRoad) continue; if (distToSegment(p, s.a, s.b) < s.w / 2 + 1.3) return false; }
     for (const poly of bGrid.at(x, z)) if (pointInPoly(p, poly)) return false;
     for (const s of railGrid.at(x, z)) if (distToSegment(p, s.a, s.b) < 6) return false;
     for (const { pts, bb } of waters) { if (x > bb.x0 - 1 && x < bb.x1 + 1 && z > bb.z0 - 1 && z < bb.z1 + 1 && pointInPoly(p, pts)) return false; }
-    for (const a of inp.avoid) if (Math.hypot(a.x - x, a.z - z) < a.r + 2) return false;
-    for (const t of taken.at(x, z)) if (Math.hypot(t[0] - x, t[1] - z) < 7) return false;
+    for (const a of kept.at(x, z)) if (Math.hypot(a.x - x, a.z - z) < a.r + 2) return false;
     return true;
   };
   /** Room for an old tree to have spread: no wall within four metres. */
@@ -219,9 +218,9 @@ export function treeSites(inp: SiteInput, seed = 1): TreeSite[] {
     const rr = rng(seed * 104729 + Math.round(bb.x0 * 3 + bb.z0 * 7)); let tries = 0, made = 0;
     while (made < n && tries++ < n * 12) { const x = lerp(bb.x0, bb.x1, rr()), z = lerp(bb.z0, bb.z1, rr()); if (!pointInPoly([x, z], p.pts)) continue; const before = out.length; place(x, z, pickSpecies(rr(), PARK_WEIGHTS), rr, "park", null); if (out.length > before) made++; }
   }
-  if (inp.yards) { // neem and ashoka behind compound walls: one try per 30 m square, more in the leafy neighbourhoods
-    const { x0, z0, x1, z1 } = inp.yards, C = 30; for (let cx = Math.floor(x0 / C); cx * C < x1; cx++) for (let cz = Math.floor(z0 / C); cz * C < z1; cz++) {
-      const rr = rng(seed * 6151 + cx * 7349 + cz * 104147), x = (cx + rr()) * C, z = (cz + rr()) * C; if (rr() > 0.18 + 0.75 * valueNoise(x / 420, z / 420, seed + 5)) continue;
+  if (inp.yards) { // neem and ashoka behind compound walls: one try per 20 m square, more in the leafy neighbourhoods
+    const { x0, z0, x1, z1 } = inp.yards, C = 20; for (let cx = Math.floor(x0 / C); cx * C < x1; cx++) for (let cz = Math.floor(z0 / C); cz * C < z1; cz++) {
+      const rr = rng(seed * 6151 + cx * 7349 + cz * 104147), x = (cx + rr()) * C, z = (cz + rr()) * C; if (rr() > 0.24 + 0.7 * valueNoise(x / 420, z / 420, seed + 5)) continue;
       if (bGrid.at(x, z).some(poly => poly.some((a, i) => distToSegment([x, z], a, poly[(i + 1) % poly.length]) < 2.6)) || roadGrid.at(x, z).some(s => distToSegment([x, z], s.a, s.b) < s.w / 2 + 3.4)) continue;
       place(x, z, pickSpecies(rr(), PARK_WEIGHTS), rr, "park", null); }
   }

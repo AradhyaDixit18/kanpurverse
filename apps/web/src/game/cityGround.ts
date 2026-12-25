@@ -21,7 +21,7 @@ const BODY = `
     // silt: the bare earth of the plain, trodden darker beside the tarmac
     vec3 dirt = dA * (0.52 + 1.7 * dB.g); dirt = mix(dirt, dirt * vec3(0.72, 0.7, 0.68), smoothstep(0.05, 0.45, mk.r) * 0.6); dirt *= vec3(0.92, 0.97, 1.08); vec3 col = dirt; float rough = 0.97; vec2 nm = (texture2D(uDirtN, w / 5.0).xy - 0.5) * 1.1;
     // grass
-    vec3 gr = texture2D(uGrassC, w / 7.0).rgb * (0.62 + 0.7 * n1); gr = mix(gr, vec3(0.42, 0.37, 0.2) * (0.6 + 0.6 * n0), smoothstep(0.56, 0.72, n2 * 0.5 + n1 * 0.55) * 0.75); float scrub = smoothstep(0.44, 0.6, n1 * 0.55 + n2 * 0.45 + 0.1 * (n0 - 0.6)) * (1.0 - smoothstep(0.02, 0.22, mk.r + mk.g)) * 0.72; col = mix(col, gr * vec3(0.8, 0.76, 0.56), max(park, scrub));
+    vec3 gr = texture2D(uGrassC, w / 7.0).rgb * (0.62 + 0.7 * n1); gr = mix(gr, vec3(0.42, 0.37, 0.2) * (0.6 + 0.6 * n0), smoothstep(0.56, 0.72, n2 * 0.5 + n1 * 0.55) * 0.75); float scrub = smoothstep(0.41, 0.57, n1 * 0.55 + n2 * 0.45 + 0.1 * (n0 - 0.6)) * (1.0 - smoothstep(0.02, 0.22, mk.r + mk.g)) * 0.72; col = mix(col, gr * vec3(0.8, 0.76, 0.56), max(park, scrub));
     // bare ground looked at closely: wheel ruts, stones pressed into the dust, bits of straw
     float bare = uFine * (1.0 - road) * (1.0 - pave) * (1.0 - max(park, scrub)), stand = smoothstep(1.0, 0.45, far) * bare, close = smoothstep(0.62, 0.2, far) * bare;
     if (stand > 0.01) {

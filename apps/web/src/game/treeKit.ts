@@ -105,7 +105,7 @@ const grown = new Map<string, TreeModel>();
 /** The `which`-th individual of a species (built once per season and density). */
 export function treeModel(sp: Species, which: number, season: Season, dense = 1): TreeModel { const k = [sp, which, season, dense].join(); let m = grown.get(k); if (!m) { m = grow(sp, which, season, dense); grown.set(k, m); } return m; }
 
-export const treeWind = { uTime: { value: 0 }, uWind: { value: 0.3 }, uHit: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, -99, 0)) }, uHitDir: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) } };
+export const treeWind = { uTime: { value: 0 }, uWind: { value: 0.3 }, uHit: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, -99, 0)) }, uHitDir: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, /** Whoever the camera is looking at, as it sees them: leaves in between make way. */ uSee: { value: new THREE.Vector3(0, 0, -0.001) } };
 const SWAY = `
   #ifdef USE_INSTANCING
     vec3 foot = instanceMatrix[3].xyz; float grade = length(instanceMatrix[1].xyz);
@@ -130,8 +130,9 @@ export function treeMaterial(cell = 512) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, treeWind); s.uniforms.uSunDir = liveSky.uniforms.uSunDir; s.uniforms.uSunNow = sunNow; s.uniforms.uWet = facadeUniforms.uWet;
     s.vertexShader = "uniform float uTime, uWind; uniform vec4 uHit[4], uHitDir[4]; attribute vec4 aWhat; varying vec4 vWhat; varying vec4 vBark;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vWhat = aWhat;" + SWAY + "\n vBark = vec4(uv, position.y * grade, step(0.36, fract(foot.x * 7.31 + foot.z * 3.17)) * step(aWhat.y, 0.13));").replace("#include <project_vertex>", "#include <project_vertex>" + LEAN);
-    s.fragmentShader = "varying vec4 vWhat; varying vec4 vBark; uniform vec3 uSunDir, uSunNow; uniform float uWet;\n" + NOISE + CUT + s.fragmentShader
-      .replace("#include <map_fragment>", `float isLeaf = step(0.75, vWhat.x), isWood = step(vWhat.x, 0.25); if (isLeaf > 0.5) { vec4 t = texture2D(map, vMapUv); if (cutOut(t, vMapUv, ${(cell * COLS).toFixed(1)}) < 0.45) discard; float nd = length(vViewPosition); if (nd < 2.4 && bh(gl_FragCoord.xy) > smoothstep(0.7, 2.3, nd)) discard; diffuseColor.rgb *= t.rgb; }`)
+    s.fragmentShader = "varying vec4 vWhat; varying vec4 vBark; uniform vec3 uSunDir, uSunNow, uSee; uniform float uWet;\n" + NOISE + CUT + s.fragmentShader
+      .replace("#include <map_fragment>", `float isLeaf = step(0.75, vWhat.x), isWood = step(vWhat.x, 0.25); if (isLeaf > 0.5) { vec4 t = texture2D(map, vMapUv); if (cutOut(t, vMapUv, ${(cell * COLS).toFixed(1)}) < 0.45) discard; float nd = length(vViewPosition), hz = bh(gl_FragCoord.xy); if (nd < 2.4 && hz > smoothstep(0.7, 2.3, nd)) discard; diffuseColor.rgb *= t.rgb; }
+        { float al = dot(-vViewPosition, uSee) / dot(uSee, uSee); if (al > 0.0 && al < 0.96 && bh(gl_FragCoord.xy) > smoothstep(0.75, 1.7, length(vViewPosition + uSee * al))) discard; }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         diffuseColor.rgb *= mix(0.62, 1.0, vWhat.w); if (isWood > 0.5) { vec2 q = vec2(vBark.x * 13.0, vBark.y * 4.2); q.x += bn(q * vec2(0.4, 0.7)) * 2.0; float plate = bn(q) * 0.62 + bn(q * 2.9) * 0.38, crack = smoothstep(0.34, 0.5, plate); vec3 bark = diffuseColor.rgb * mix(0.4, 1.14, crack) * (0.82 + 0.34 * bn(vBark.xy * 2.1));
           float edge = (bn(vBark.xz * 7.0) - 0.5) * 0.07, white = vBark.w * smoothstep(1.12 + edge, 1.09 + edge, vBark.z), red = vBark.w * smoothstep(1.27 + edge, 1.24 + edge, vBark.z) * (1.0 - white), worn = 0.45 + 0.55 * smoothstep(0.25, 0.55, bn(vBark.xz * vec2(12.0, 7.0)) * 0.6 + crack * 0.4);
