@@ -24,6 +24,7 @@ const NOISE = `
   float ffbm(vec2 p) { return fvn(p) * 0.5 + fvn(p * 2.03 + 17.1) * 0.27 + fvn(p * 4.1 + 5.7) * 0.15 + fvn(p * 8.3 + 31.0) * 0.08; }
   float fss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
   float fbox(float x, float a, float b, float w) { return clamp((x - a) / w + 0.5, 0.0, 1.0) * clamp((b - x) / w + 0.5, 0.0, 1.0); }
+  vec3 fpack(float h) { return h < 0.2 ? vec3(0.58, 0.1, 0.07) : h < 0.36 ? vec3(0.74, 0.5, 0.1) : h < 0.5 ? vec3(0.13, 0.3, 0.17) : h < 0.64 ? vec3(0.1, 0.2, 0.42) : h < 0.78 ? vec3(0.7, 0.66, 0.56) : h < 0.88 ? vec3(0.46, 0.22, 0.08) : vec3(0.4, 0.13, 0.24); }
   float fbar(float x, float period, float width, float w) { float f = abs(fract(x / period) - 0.5) * period; float hard = clamp((width * 0.5 - f) / w + 0.5, 0.0, 1.0); return mix(hard, width / period, clamp(w * 2.2 / period - 0.35, 0.0, 1.0)); }
 `;
 const VERT_HEAD = `
@@ -65,7 +66,7 @@ const WALL_BODY = `
     if (mat == 0) { // paint over plaster: peels low down and under the roof line, shows cement beneath
       float peel = fss(0.66, 0.7, ffbm(p * 0.9 + seed * 53.0) + 0.14 * fss(1.6, 0.0, p.y) + 0.1 * fss(1.4, 0.0, topGap) - 0.12 * fh1(seed * 7.0));
       c = mix(c, vec3(0.5, 0.475, 0.43) * (0.8 + 0.3 * cloud), peel * 0.8);
-      float cr = abs(ffbm(p * 0.55 + seed * 29.0) - 0.5); c *= 1.0 - 0.32 * near * (1.0 - fss(0.0, 0.004 + px * 0.15, cr));
+      float cr = abs(ffbm(p * 0.55 + seed * 29.0) - 0.5); c *= 1.0 - 0.2 * near * (1.0 - fss(0.0, 0.003 + px * 0.12, cr)) * fss(0.48, 0.62, ffbm(p * 0.21 + seed * 7.0));
     }
     if (mat != 4) {
       float stain = fss(0.46, 0.8, run) * fss(4.5, 0.0, topGap), band = 1.0 - fss(0.0, 0.5, fract((vFace.z - p.y) / vFace.w) * vFace.w);
@@ -103,16 +104,16 @@ const OPEN_BODY = `
       else { // shelves of goods round the walls
         float rowH = stock < 1.5 ? 0.3 : stock < 2.5 ? 0.42 : stock < 3.5 ? 0.24 : 0.36; float row = floor(g.y / rowH), fy = fract(g.y / rowH); float cw = (stock < 1.5 ? 0.13 : stock < 2.5 ? 0.3 : stock < 3.5 ? 0.08 : 0.2) * (0.7 + 0.6 * fh2(vec2(row, seed * 31.0)));
         float col = floor(g.x / cw), fx = fract(g.x / cw), h = fh2(vec2(col + seed * 57.0, row)), h3 = fh2(vec2(col, row + 3.7 + seed * 19.0));
-        vec3 good = 0.5 + 0.5 * cos(6.2831 * (h + vec3(0.0, 0.33, 0.67))); good = stock < 1.5 ? mix(good, vec3(0.8, 0.75, 0.62), 0.25) : stock < 2.5 ? pow(good, vec3(0.8)) * vec3(1.0, 0.72, 0.7) : stock < 3.5 ? mix(vec3(0.86, 0.9, 0.88), good, 0.35) : stock < 4.5 ? mix(vec3(0.42, 0.33, 0.24), good, 0.18) : mix(vec3(0.12, 0.14, 0.18), good, 0.5);
+        vec3 good = fpack(h) * (0.75 + 0.4 * h3); good = stock < 1.5 ? mix(good, vec3(0.62, 0.55, 0.42), 0.18) : stock < 2.5 ? mix(good, good.brg, step(0.5, fract(h * 7.0))) * 1.15 : stock < 3.5 ? mix(vec3(0.74, 0.78, 0.76), good, 0.3) : stock < 4.5 ? mix(vec3(0.33, 0.27, 0.2), good, 0.16) : mix(vec3(0.1, 0.115, 0.14), good, 0.36);
         float fill = step(fy, 0.45 + 0.42 * h3) * fbox(fx, 0.05, 0.95, max(px * 3.0 / cw, 0.02)); vec3 rack = vec3(0.3, 0.24, 0.18);
         c = mix(rack * 0.45, good, fill * step(0.09, h)); c = mix(c, rack, 1.0 - fss(0.03, 0.06, fy)); c = mix(vec3(0.3, 0.27, 0.25), c, clamp(1.4 - px * 7.0, 0.35, 1.0)); if (g.y > S.y - 0.42) c = vec3(0.55, 0.52, 0.47); }
       float shade2 = 1.0 - 0.13 * hit.z; c *= shade2;
       // counter across part of the front, with a glass case in sweet shops and chemists
       float cz = 0.55, cy = 0.95; vec2 cp = p + slope * cz; float c0 = r3 < 0.5 ? 0.0 : S.x * 0.32, c1 = r3 < 0.5 ? S.x * 0.68 : S.x;
-      if (t > cz && cp.x > c0 && cp.x < c1 && cp.y < cy && cp.y > 0.0) { vec3 wood = mix(vec3(0.33, 0.2, 0.11), vec3(0.62, 0.62, 0.6), step(0.5, r4)); c = wood * (0.8 + 0.2 * fvn(cp * vec2(2.0, 30.0))); if (r4 > 0.4 && cp.y > 0.34) { float k = floor(cp.x / 0.16); c = mix(c * 0.4, 0.5 + 0.5 * cos(6.2831 * (fh2(vec2(k, floor(cp.y / 0.2) + seed * 9.0)) * 0.22 + 0.05 + vec3(0.0, 0.12, 0.3))), 0.75); fRough = 0.15; } if (cp.y > cy - 0.05) c = vec3(0.7, 0.68, 0.64); }
-      else if (t > cz && slope.y < 0.0) { float td = (p.y - cy) / max(-slope.y, 1e-4); vec2 tp = p + slope * td; if (td > cz && td < 1.05 && tp.x > c0 && tp.x < c1) { c = vec3(0.6, 0.57, 0.5); float k = fh2(floor(vec2(tp.x, td) / 0.14) + seed); if (k > 0.55) c = 0.5 + 0.5 * cos(6.2831 * (k * 3.0 + vec3(0.0, 0.33, 0.67))); } }
+      if (t > cz && cp.x > c0 && cp.x < c1 && cp.y < cy && cp.y > 0.0) { vec3 wood = mix(vec3(0.33, 0.2, 0.11), vec3(0.62, 0.62, 0.6), step(0.5, r4)); c = wood * (0.8 + 0.2 * fvn(cp * vec2(2.0, 30.0))); if (r4 > 0.4 && cp.y > 0.34) { vec2 tr = vec2(cp.x / 0.24, cp.y / 0.2); float tk = fh2(floor(tr) + seed * 9.0); vec2 tb = fract(tr * vec2(5.0, 3.0)) - 0.5; vec3 sweet = tk < 0.3 ? vec3(0.62, 0.33, 0.08) : tk < 0.55 ? vec3(0.72, 0.62, 0.42) : tk < 0.75 ? vec3(0.36, 0.16, 0.07) : vec3(0.32, 0.42, 0.2); c = mix(vec3(0.5, 0.5, 0.48) * 0.5, sweet * (0.75 + 0.5 * fss(0.5, 0.1, length(tb))), step(0.16, fract(tr.y)) * 0.85); fRough = 0.15; } if (cp.y > cy - 0.05) c = vec3(0.7, 0.68, 0.64); }
+      else if (t > cz && slope.y < 0.0) { float td = (p.y - cy) / max(-slope.y, 1e-4); vec2 tp = p + slope * td; if (td > cz && td < 1.05 && tp.x > c0 && tp.x < c1) { c = vec3(0.6, 0.57, 0.5); float k = fh2(floor(vec2(tp.x, td) / 0.14) + seed); if (k > 0.55) c = fpack(fract(k * 5.0)) * 0.9; } }
       // packets hanging in strips from the lintel
-      vec2 hp = p + slope * 0.12; float hc = floor(hp.x / 0.14); if (stock < 1.5 && hp.x > 0.0 && hp.x < S.x && hp.y > S.y - 0.35 - 0.5 * fh1(hc + seed * 77.0) && fh1(hc * 1.7 + seed * 5.0) > 0.35) { float seg = fract(hp.y / 0.11); c = (0.5 + 0.5 * cos(6.2831 * (fh1(hc + seed) + vec3(0.0, 0.33, 0.67)))) * (0.75 + 0.25 * step(0.12, seg)); }
+      vec2 hp = p + slope * 0.12; float hc = floor(hp.x / 0.14); if (stock < 1.5 && hp.x > 0.0 && hp.x < S.x && hp.y > S.y - 0.35 - 0.5 * fh1(hc + seed * 77.0) && fh1(hc * 1.7 + seed * 5.0) > 0.35) { float seg = fract(hp.y / 0.11); c = fpack(fh1(hc + seed)) * (0.8 + 0.5 * step(0.12, seg)); }
       float lamp = 0.32 + 1.15 * uNight; fGlow = c * lamp * (0.65 + 0.35 * shade2) * vec3(1.0, 0.97, 0.9); shade = 0.55; fNormal = back ? vFn : sideN; fRough = max(fRough, 0.6);
       if (p.y > S.y - 0.24) { c = vTint * (0.7 + 0.3 * step(0.5, fract(p.y / 0.04))); fGlow = vec3(0.0); shade = 0.8; fNormal = vFn; } // rolled-up shutter
     } else if (!back) { // reveal of the opening, seen from an angle
@@ -134,7 +135,7 @@ const OPEN_BODY = `
       vec2 cell = q / S * vec2(panesX, panesY), id = floor(cell), f = fract(cell) * S / vec2(panesX, panesY), cs = S / vec2(panesX, panesY); float fr = kind == 9 ? 0.03 : kind == 10 ? 0.018 : kind == 1 ? 0.035 : 0.055;
       float pane = fbox(f.x, fr, cs.x - fr, px) * fbox(f.y, fr, cs.y - fr, px); float ph = fh2(id + seed * 61.0);
       // what stands behind the glass: a curtain, or the dim room
-      vec2 rq = p + slope * (depth + 1.7); vec3 room = vec3(0.1, 0.095, 0.085) * (0.6 + 0.7 * fvn(rq * 1.3 + seed * 5.0)); float cur = step(0.42, fh1(id.x + seed * 13.0)); vec3 cl = 0.42 + 0.34 * cos(6.2831 * (r2 + vec3(0.0, 0.3, 0.62))); float fold = 0.72 + 0.28 * sin(q.x * 58.0 + 2.0 * sin(q.x * 13.0)); if (cur > 0.5 && kind != 10) room = mix(room, cl * mix(0.86, fold, near) * 0.55, 0.88);
+      vec2 rq = p + slope * (depth + 1.7); vec3 room = vec3(0.1, 0.095, 0.085) * (0.6 + 0.7 * fvn(rq * 1.3 + seed * 5.0)); float cur = step(0.42, fh1(id.x + seed * 13.0)); vec3 cl = mix(vec3(0.5, 0.45, 0.37), 0.4 + 0.28 * cos(6.2831 * (r2 + vec3(0.0, 0.3, 0.62))), 0.6); float fold = 0.72 + 0.28 * sin(q.x * 58.0 + 2.0 * sin(q.x * 13.0)); if (cur > 0.5 && kind != 10) room = mix(room, cl * mix(0.86, fold, near) * 0.55, 0.88);
       if (kind == 10 && ph > 0.78) room = vec3(0.012); vec3 glass = mix(room, vec3(0.3, 0.29, 0.26), 0.16 + 0.12 * fvn(q * 3.0 + seed)); if (kind == 9) glass = mix(vec3(0.035, 0.06, 0.075), vTint * 0.35, 0.5) * (0.8 + 0.4 * ph);
       bool solid = kind == 2 && ph > 0.3; vec3 frame = vTint;
       if (solid) { float l = fract(f.y / 0.055); glass = vTint * (0.62 + 0.4 * l); }
