@@ -7,6 +7,10 @@ export const playerYaw = { v: 0 };
 export const playerMotion = { speed: 0 };
 export const vehicleTelemetry = { speed: 0, kind: "" as string, name: "", reverse: false, indicator: 0 as -1 | 0 | 1 | 2 };
 export const npcPositions = new Map<string, { x: number; z: number }>();
+/** Level-crossing barriers, kept current by the railway and obeyed by the traffic. */
+export const crossingGates = new Map<string, { x: number; z: number; closed: boolean }>();
+/** Signalled junctions and the clock they run on, shared by the lamps and the traffic. */
+export const trafficSignals: { list: { x: number; z: number; r: number; axis: number }[]; time: number } = { list: [], time: 0 };
 
 /** Predicted transforms and collider handles, independent of delayed network snapshots. */
 export const vehicleRuntime = new Map<string, { x: number; y: number; z: number; handle: number }>();
