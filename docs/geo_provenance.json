@@ -1,5 +1,5 @@
 {
- "fetchedAt": "2026-11-07T09:34:23Z",
+ "fetchedAt": "2026-12-25T03:26:57Z",
  "bbox": [
   26.448,
   80.318,
@@ -13,11 +13,50 @@
   "buildings": 1419,
   "water": 4,
   "parks": 16,
-  "pois": 56,
+  "pois": 57,
   "places": 1,
   "crossings": 49,
-  "stations": 7
+  "stations": 7,
+  "fuel": 2,
+  "metro": 9,
+  "signals": 10,
+  "trees": 4,
+  "walls": 1,
+  "towers": 3
  },
+ "motiJheel": [
+  {
+   "type": "way",
+   "id": 1138189547,
+   "tags": {
+    "building": "train_station",
+    "building:levels": "4",
+    "building:min_levels": "2",
+    "layer": "1",
+    "name": "Moti Jheel",
+    "name:hi": "मोती झील",
+    "network": "Kanpur Metro",
+    "note": "Contributors are requested to not edit the \"network\" and the \"operator\" tags. (2023/11/08)",
+    "operator": "Uttar Pradesh Metro Rail Corporation Limited",
+    "subway": "yes",
+    "wikidata": "Q110300588",
+    "wikipedia": "en:Moti Jheel metro station"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 13615314,
+   "tags": {
+    "colour": "orange",
+    "name": "Moti Jheel",
+    "name:hi": "मोती झील",
+    "network": "Kanpur Metro",
+    "operator": "Uttar Pradesh Metro Rail Corporation",
+    "public_transport": "stop_area",
+    "type": "public_transport"
+   }
+  }
+ ],
  "namedRoads": [
   "Annie Besant Street",
   "Canning Road",
@@ -101,6 +140,7 @@
   "Christ Church",
   "Christ Church Inter College",
   "Christ Church College, Kanpur",
-  "Edward VII Memorial Hall Kanpur Sangrahalaya"
+  "Edward VII Memorial Hall Kanpur Sangrahalaya",
+  "Indian Oil Petrol Pump"
  ]
 }
