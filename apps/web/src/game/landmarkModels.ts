@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { Mesher, archOutline } from "./mesher";
-import { arcade, balustrade, canopy, chhatri, clock, column, cornice, CREAM, dome, finial, GOLD, IRON, MAROON, railing, shikhara, STONE, WHITE, BRICK } from "./shapes";
+import { arcade, balustrade, BRICK, canopy, chhatri, clock, column, cornice, CREAM, dome, finial, GOLD, IRON, MAROON, railing, shikhara, STONE } from "./shapes";
 
 type P2 = [number, number];
 const GLASS = 0x16242c, DARK = 0x17110e;
@@ -14,7 +14,7 @@ const windowPair = (k: Mesher, x: number, y: number, z: number, w: number, h: nu
 /** Kanpur Central, Cantonment side: maroon arcades trimmed in cream under three ribbed domes. */
 export function kanpurCentral(k: Mesher) {
   const wing = (x0: number, n: number, bay: number) => { const w = n * bay, c = x0 + w / 2; arcade(k, x0, 0.3, 2.2, n, bay, 5.1, 0.55, MAROON, CREAM, { back: 0x5a1c1a }); k.paint(MAROON, 0.86); k.box(c, 5.6, -6.6, w, 0.6, 17.6); cornice(k, c, 5.55, -6.6, w, 17.6, CREAM, 0.8); k.paint(MAROON, 0.86); k.box(c, 8.1, -7.4, w - 0.6, 4.4, 15.6); for (let i = 0; i < n; i++) { const x = x0 + (i + 0.5) * bay; for (const d of [-0.85, 0.85]) windowPair(k, x + d, 6.7, 0.41, 0.95, 2.3, CREAM); k.paint(CREAM, 0.78); k.box(x + bay / 2, 8.1, 0.47, 0.36, 4.4, 0.16); } cornice(k, c, 10.3, -7.4, w - 0.6, 15.6, CREAM); balustrade(k, x0 + 0.4, x0 + w - 0.4, 10.85, 0.5, 0.95, CREAM); k.paint(0xa79f90, 0.95); k.box(c, 10.6, -7.4, w - 0.8, 0.12, 15.2); };
-  k.paint(STONE, 0.9); k.box(0, 0.15, -5.5, 213, 0.3, 21); wing(-104, 16, 4.7); wing(12.2, 19, 4.7);
+  k.paint(STONE, 0.9); k.box(0, 0.15, -5.5, 213, 0.3, 21); k.box(-14.5, 0.14, 8.6, 27, 0.28, 15); k.box(-14.5, 0.14, 4, 54, 0.28, 5); wing(-104, 16, 4.7); wing(12.2, 19, 4.7);
   // the booking hall and its porch
   k.paint(MAROON, 0.86); k.box(-14.5, 6.2, -5.5, 52.6, 11.8, 18.5); cornice(k, -14.5, 12.05, -5.5, 52.6, 18.5, CREAM, 1.3); arcade(k, -40.8, 0.3, 5.4, 3, 4.7, 5.4, 0.6, MAROON, CREAM, { back: 0x5a1c1a }); arcade(k, -2.4, 0.3, 5.4, 3, 4.7, 5.4, 0.6, MAROON, CREAM, { back: 0x5a1c1a });
   for (const x of [-38.4, -33.7, -29, 0, 4.7, 9.4]) { k.paint(CREAM, 0.78); k.box(x + 2.35, 8.8, 3.95, 0.4, 6, 0.3); windowPair(k, x, 7, 3.8, 1.9, 3.4, CREAM); }
@@ -29,7 +29,7 @@ export function kanpurCentral(k: Mesher) {
 
 /** Ghantaghar: nine cream storeys banded in maroon, a dial on every face, a belfry and a red dome. */
 export function ghantaghar(k: Mesher) {
-  const cream = 0xe7d79f, red = 0x8d2a22; steps(k, 0, 0, 0.01, 1, 0.01, 0.01, STONE); k.paint(STONE, 0.9); k.box(0, 0.35, 0, 9.4, 0.7, 9.4, 0.05); k.box(0, 0.9, 0, 8.4, 0.5, 8.4, 0.05);
+  const cream = 0xe3d3a0, red = 0x7d3128; steps(k, 0, 0, 0.01, 1, 0.01, 0.01, STONE); k.paint(STONE, 0.9); k.box(0, 0.35, 0, 9.4, 0.7, 9.4, 0.05); k.box(0, 0.9, 0, 8.4, 0.5, 8.4, 0.05);
   let y = 1.1, w = 6.6; const tiers: [number, "arch" | "slit" | "dial" | "bell"][] = [[4.6, "arch"], [3.7, "slit"], [3.7, "slit"], [3.5, "slit"], [4, "dial"], [4.2, "bell"]];
   for (const [h, kind] of tiers) {
     if (kind === "bell") for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { k.paint(cream, 0.82); k.box((a * (w - 1)) / 2, y + h / 2, (b * (w - 1)) / 2, 1, h, 1); } else { k.paint(cream, 0.82); k.box(0, y + h / 2, 0, w, h, w); }
@@ -83,7 +83,7 @@ export function kemHall(k: Mesher) {
 
 /** Baba Anandeshwar at Parmat: whitewashed towers over a saffron and red courtyard. */
 export function anandeshwar(k: Mesher) {
-  const R = 0xb5432b, W = 0xf2ede0; k.paint(STONE, 0.85); k.box(0, 0.45, 0, 33, 0.9, 29, 0.04); steps(k, 0, 14.5, 9, 4, 0.22, 0.4, STONE); for (const s of [-1, 1]) arcade(k, s > 0 ? 4.6 : -16.1, 0.9, 13.6, 3, 3.83, 4.4, 0.5, R, 0xf0c46a, { pointed: 0.3, back: 0x7e2a1c }); k.paint(R, 0.85); for (const s of [-1, 1]) { k.box(s * 14.6, 3.1, 0, 3.2, 4.4, 26); k.box(s * 10.4, 5.5, 12, 11.6, 0.5, 4.4); } k.box(0, 3.1, -12.4, 32, 4.4, 3.2); cornice(k, 0, 5.4, -12.4, 32, 3.2, 0xf0c46a, 0.6);
+  const R = 0xa44a33, W = 0xf2ede0; k.paint(STONE, 0.85); k.box(0, 0.45, 0, 33, 0.9, 29, 0.04); steps(k, 0, 14.5, 9, 4, 0.22, 0.4, STONE); for (const s of [-1, 1]) arcade(k, s > 0 ? 4.6 : -16.1, 0.9, 13.6, 3, 3.83, 4.4, 0.5, R, 0xf0c46a, { pointed: 0.3, back: 0x7e2a1c }); k.paint(R, 0.85); for (const s of [-1, 1]) { k.box(s * 14.6, 3.1, 0, 3.2, 4.4, 26); k.box(s * 10.4, 5.5, 12, 11.6, 0.5, 4.4); } k.box(0, 3.1, -12.4, 32, 4.4, 3.2); cornice(k, 0, 5.4, -12.4, 32, 3.2, 0xf0c46a, 0.6);
   k.paint(R, 0.85); for (const s of [-1, 1]) k.box(s * 3.9, 4, 14, 1.4, 6.2, 1.8); k.box(0, 7.6, 14, 9.6, 1.6, 1.9); k.paint(0xf0c46a, 0.7); k.slab([[-4.8, 8.4], [4.8, 8.4], [3, 9.6], [0, 11.2], [-3, 9.6]], 0.8, [], 13.6); for (const s of [-1, 1]) chhatri(k, s * 4.1, 8.4, 14, 1.6, 1.6, 0xf0c46a, R);
   k.paint(W, 0.6); k.box(0, 3.4, -1, 10.4, 5, 10.4); cornice(k, 0, 5.8, -1, 10.4, 10.4, 0xe8771e, 0.9); for (let f = 0; f < 4; f++) k.at([0, 0, -1], () => { k.paint(DARK, 0.9); k.slab(archOutline(0, 0.9, 2.2, 3.4, 0.3), 0.05, [], 5.2); }, [0, (f * Math.PI) / 2, 0]); shikhara(k, 0, 6.2, -1, 7.6, 15, W, 0xe8571e, 20); for (const [x, z] of [[-9.6, -7], [9.6, -7]] as P2[]) { k.paint(W, 0.6); k.box(x, 2.6, z, 4.2, 3.6, 4.2); shikhara(k, x, 4.4, z, 3.6, 7, 0xe9843a, 0xe8571e, 14); }
   k.paint(GOLD, 0.35, 0.8); k.lathe(0, 5.2, 10, [[0.45, 0], [0.4, 0.2], [0.3, 0.5], [0.05, 0.62]], 16); k.paint(IRON, 0.5, 0.6); k.box(0, 6.2, 10, 3.2, 0.12, 0.12); k.box(0, 6, 10, 0.04, 0.4, 0.04);
@@ -92,7 +92,7 @@ export function anandeshwar(k: Mesher) {
 /** Boat club pavilion on the Moti Jheel pier: a red octagon with a white dome, in the middle of a paved platform over the water. */
 export function jheelPier(k: Mesher) {
   k.paint(0xb9b1a2, 0.85); k.box(0, -0.42, 0, 26, 0.86, 27); k.box(18.6, -0.42, 1.5, 12, 0.86, 8.6); for (let i = -6; i < 6; i++) for (let j = -6; j < 7; j++) { k.paint((i + j) % 2 ? 0xa8644c : 0xc9b89a, 0.7); k.box(i * 2.1 + 1.05, 0.03, j * 2.05 - 0.2, 2.04, 0.04, 1.99); }
-  const R = 0xa3342a; k.paint(R, 0.75); k.cyl(0, 0, 0, 6.6, 0.45, 8); k.cyl(0, 0.45, 0, 5.9, 0.35, 8); for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * Math.PI * 2; column(k, Math.cos(a) * 4.9, 0.8, Math.sin(a) * 4.9, 4, 0.24, R); k.at([0, 0, 0], () => { const o: P2[] = [[-1.7, 4.9], [-1.7, 3.4], ...archOutline(0, 0.8, 3, 3.7, 0.4).slice(2).reverse(), [1.7, 3.4], [1.7, 4.9]]; k.paint(0xf0ece2, 0.7); k.slab(o, 0.24, [], 4.42); if (i % 2) railing(k, -1.6, 1.6, 0.8, 4.5, 0.85, 0xf0ece2); }, [0, a + Math.PI / 8, 0]); }
+  const R = 0x93402f; k.paint(R, 0.75); k.cyl(0, 0, 0, 6.6, 0.45, 8); k.cyl(0, 0.45, 0, 5.9, 0.35, 8); for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * Math.PI * 2; column(k, Math.cos(a) * 4.9, 0.8, Math.sin(a) * 4.9, 4, 0.24, R); k.at([0, 0, 0], () => { const o: P2[] = [[-1.7, 4.9], [-1.7, 3.4], ...archOutline(0, 0.8, 3, 3.7, 0.4).slice(2).reverse(), [1.7, 3.4], [1.7, 4.9]]; k.paint(0xf0ece2, 0.7); k.slab(o, 0.24, [], 4.42); if (i % 2) railing(k, -1.6, 1.6, 0.8, 4.5, 0.85, 0xf0ece2); }, [0, a + Math.PI / 8, 0]); }
   k.paint(R, 0.75); k.cyl(0, 4.8, 0, 5.6, 0.35, 8); k.paint(0xf0ece2, 0.7); k.cyl(0, 5.15, 0, 6.6, 0.18, 8); k.paint(R, 0.75); k.cyl(0, 5.33, 0, 3.9, 1.1, 8); dome(k, 0, 6.9, 0, 3.4, 0xf5f2ea, 16, 1.05); for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * Math.PI * 2; k.paint(0xf5f2ea, 0.7); k.dome(Math.cos(a) * 5.5, 5.33, Math.sin(a) * 5.5, 0.42, 0.6, 12); }
   for (const s of [-1, 1]) { railing(k, -13, 13, 0, s * 13.4, 1.05, 0xe9e4d8); railing(k, 13, 24.4, 0, 1.5 + s * 4.2, 1.05, 0xe9e4d8); } for (const [a, b] of [[-13.4, -5], [5, 13.4]]) k.at([-12.9, 0, 0], () => railing(k, a, b, 0, 0, 1.05, 0xe9e4d8), [0, -Math.PI / 2, 0]); k.at([12.9, 0, 0], () => { railing(k, -13.4, -5.7, 0, 0, 1.05, 0xe9e4d8); railing(k, 2.7, 13.4, 0, 0, 1.05, 0xe9e4d8); }, [0, -Math.PI / 2, 0]);
   k.paint(0x6b4a2e, 0.8); k.box(-15.6, -0.28, 0, 5.4, 0.12, 8.6); for (const z of [-4, 0, 4]) for (const x of [-13.6, -17.8]) k.cyl(x, -1.4, z, 0.1, 1.9, 8); for (const [x, z] of [[-9, 9.5], [9, 9.5], [-9, -9.5], [9, -9.5]]) { k.paint(IRON, 0.5, 0.5); k.cyl(x, 0, z, 0.07, 3.6, 8, 0.05); k.paint(0xfff0cf, 0.4, 0, 3); k.ball(x, 3.75, z, 0.2); k.paint(0x5d4630, 0.8); k.box(x * 0.8, 0.45, z, 1.7, 0.08, 0.5); k.box(x * 0.8, 0.22, z, 1.4, 0.4, 0.1); }
@@ -124,4 +124,9 @@ export function greenPark(k: Mesher, rx: number, rz: number, gap: [number, numbe
 }
 /** Steel roofs over a mapped platform: one run per straight stretch of its centre line. */
 export function platformRoof(k: Mesher, line: P2[], y: number) { for (let i = 0; i + 1 < line.length; i++) { const a = line[i], b = line[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 6) continue; k.at([a[0], 0, a[1]], () => canopy(k, 0.6, l - 0.6, y, 0, 8.6, 4.6), [0, Math.atan2(-(b[1] - a[1]), b[0] - a[0]), 0]); } }
-export const WALL_WHITE = WHITE, SOFT_CREAM = CREAM;
+
+/** Middle of a mapped platform, measured across its long direction every 30 m; narrow tips are left out. */
+export function platformLine(poly: P2[]): P2[] {
+  let cx = 0, cz = 0; for (const p of poly) { cx += p[0] / poly.length; cz += p[1] / poly.length; } let a = 0, b = 0, c = 0; for (const p of poly) { const x = p[0] - cx, z = p[1] - cz; a += x * x; b += x * z; c += z * z; } const t = 0.5 * Math.atan2(2 * b, a - c), ux = Math.cos(t), uz = Math.sin(t); let lo = Infinity, hi = -Infinity; for (const p of poly) { const u = (p[0] - cx) * ux + (p[1] - cz) * uz; lo = Math.min(lo, u); hi = Math.max(hi, u); }
+  const out: P2[] = []; for (let u = lo + 18; u < hi - 12; u += 30) { let v0 = Infinity, v1 = -Infinity; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], pu = (p[0] - cx) * ux + (p[1] - cz) * uz - u, qu = (q[0] - cx) * ux + (q[1] - cz) * uz - u; if (pu * qu > 0 || pu === qu) continue; const k = pu / (pu - qu), v = -(p[0] + (q[0] - p[0]) * k - cx) * uz + (p[1] + (q[1] - p[1]) * k - cz) * ux; v0 = Math.min(v0, v); v1 = Math.max(v1, v); } if (v1 - v0 < 6) continue; const v = (v0 + v1) / 2; out.push([cx + ux * u - uz * v, cz + uz * u + ux * v]); } return out;
+}
