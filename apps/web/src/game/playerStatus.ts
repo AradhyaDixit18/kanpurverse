@@ -4,10 +4,11 @@
  * mirrored to the store four times a second, so React never re-renders per frame.
  */
 export const STAMINA = { sprintDrain: 16, regen: 14, regenDelay: 0.8, exhaustedUntil: 25 };
-export const FALL = { safeSpeed: 11, perMs: 7, max: 60 };
-export const runtime = { stamina: 100, exhausted: false, sinceSprint: 99, lastHit: 0, invulnerableUntil: 0 };
+export const FALL = { safeSpeed: 11, perMs: 6.5, max: 100 };
+export const runtime = { stamina: 100, exhausted: false, sinceSprint: 99, lastHit: 0, invulnerableUntil: 0, /** Nothing can hurt her (a cheat). */ god: false, /** Coming down under her umbrella. */ glide: false, /** Runs like the wind and jumps over roofs (a cheat). */ wind: false };
 
 export function stepStamina(st: { stamina: number; exhausted: boolean; sinceSprint: number }, wantsSprint: boolean, moving: boolean, dt: number) {
+  if (runtime.wind) return { stamina: 100, exhausted: false, sinceSprint: st.sinceSprint + dt, sprinting: wantsSprint && moving };
   const sprinting = wantsSprint && moving && !st.exhausted && st.stamina > 0;
   const sinceSprint = sprinting ? 0 : st.sinceSprint + dt; let stamina = st.stamina, exhausted = st.exhausted;
   if (sprinting) stamina = Math.max(0, stamina - STAMINA.sprintDrain * dt);

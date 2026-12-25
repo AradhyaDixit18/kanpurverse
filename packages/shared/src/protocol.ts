@@ -2,10 +2,10 @@
 import { z } from "zod";
 
 export const PROTOCOL_VERSION = 1;
-export const TICK_RATE = 20;                 // server broadcast Hz
-export const CLIENT_SEND_RATE = 20;          // client input/state Hz
-export const MAX_PLAYER_SPEED = 9;           // m/s on foot (sprint) — server rejects faster
-export const MAX_VEHICLE_SPEED = 38;         // m/s (~137 km/h)
+export const TICK_RATE = 20; // server broadcast Hz
+export const CLIENT_SEND_RATE = 20; // client input/state Hz
+export const MAX_PLAYER_SPEED = 9; // m/s on foot (sprint) — server rejects faster
+export const MAX_VEHICLE_SPEED = 38; // m/s (~137 km/h)
 export const CHAT_MAX_LEN = 160;
 export const NAME_MIN = 3;
 export const NAME_MAX = 16;
@@ -49,9 +49,10 @@ export type C2S = z.infer<typeof C2S>;
 
 /** ---------- local world snapshots ---------- */
 export interface PlayerSnapshot { id: string; name: string; p: Vec3; ry: number; anim: AnimState; appearance: Appearance; vehicle?: string; seat?: "driver" | "passenger"; level: number }
-export interface VehicleSnapshot { id: string; kind: VehicleKind; p: Vec3; q: [number, number, number, number]; v: number; driver?: string; passenger?: string }
+export interface VehicleSnapshot { id: string; kind: VehicleKind; p: Vec3; q: [number, number, number, number]; v: number; driver?: string; passenger?: string; /** Paint, when it is not one of the vehicles that always stand in the city. */ color?: number; /** Taken from somebody in the street. */ taken?: boolean }
 export type VehicleKind = "hatchback" | "sedan" | "suv" | "bike" | "scooter" | "auto" | "erickshaw" | "bus" | "truck" | "taxi"
-  | "compactsuv" | "muv" | "offroader" | "cruiser" | "sportbike" | "cyclerickshaw" | "schoolbus" | "van" | "rowboat" | "motorboat";
+  | "compactsuv" | "muv" | "offroader" | "cruiser" | "sportbike" | "cyclerickshaw" | "schoolbus" | "van" | "rowboat" | "motorboat"
+  | "policejeep" | "supercar" | "monster" | "rocketauto" | "khatola";
 
 export interface PlayerProfile {
   inventory?: { gutka: number }; civic?: number;

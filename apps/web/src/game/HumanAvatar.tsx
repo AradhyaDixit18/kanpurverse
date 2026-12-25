@@ -97,7 +97,7 @@ export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weap
   }, [key, fine]);
   const mixer = useMemo(() => new THREE.AnimationMixer(built.root), [built]), sitter = useMemo(() => new Sitter(built.root), [built]), layer = useMemo(() => (motion ? new BodyLayer(built.root) : null), [built, motion]);
   const playing = useRef(new Map<string, Playing>()), blows = useRef<Blow[]>([]), lastAct = useRef(0);
-  const owed = useRef(0), box = useRef<THREE.Group>(null), phase = useRef(Math.random()), look = useRef(Math.random() * 10), blink = useRef(1.5 + Math.random() * 4), was = useRef(false), level = useRef(2), held = useRef<{ mesh: THREE.Object3D; grip: number } | null>(null);
+  const limp = useRef<import("./ragdoll").Ragdoll | null>(null), owed = useRef(0), box = useRef<THREE.Group>(null), phase = useRef(Math.random()), look = useRef(Math.random() * 10), blink = useRef(1.5 + Math.random() * 4), was = useRef(false), level = useRef(2), held = useRef<{ mesh: THREE.Object3D; grip: number } | null>(null);
   // A rebuilt person (new outfit or appearance) has a fresh mixer: forget the old actions so a pose starts at once.
   useMemo(() => { playing.current.clear(); blows.current = []; level.current = 2; }, [mixer]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { mixer.stopAllAction(); mixer.uncacheRoot(built.root); built.dispose(); }, [mixer, built]);
@@ -106,8 +106,9 @@ export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weap
 
   useFrame((state, raw) => {
     // people out of sight or far away cost next to nothing; what they missed is made up in one step
-    const g = box.current; if (!g) return; g.getWorldPosition(_at); const away = _at.distanceTo(state.camera.position), seen = protagonist || away < 4 || inView(state.camera, state.clock.elapsedTime, _at.x, _at.y + 0.9, _at.z, 2.6); if (!g.parent?.visible && !protagonist) return; owed.current += raw; if (g.visible !== seen) g.visible = seen; const skip = protagonist ? 0 : !seen ? 9 : away > 55 ? 0.066 : away > 26 ? 0.032 : 0; if (skip && owed.current < skip) return; const dt = owed.current; owed.current = 0; if (!seen) return;
+    const g = box.current; if (!g) return; g.getWorldPosition(_at); const away = _at.distanceTo(state.camera.position), seen = protagonist || away < 4 || !!motion?.rag?.busy || inView(state.camera, state.clock.elapsedTime, _at.x, _at.y + 0.9, _at.z, 2.6); if (!g.parent?.visible && !protagonist) return; owed.current += raw; if (g.visible !== seen) g.visible = seen; const skip = protagonist ? 0 : !seen ? 9 : away > 55 ? 0.066 : away > 26 ? 0.032 : 0; if (skip && owed.current < skip) return; const dt = owed.current; owed.current = 0; if (!seen) return;
     if (built.levels.length) { const now = level.current, far = away / graphicsNow().near, next = far < DRESS[0] * (now > 0 ? 1 : 1.12) ? 0 : far < DRESS[1] * (now > 1 ? 1 : 1.12) ? 1 : 2; if (next !== now) { level.current = next; built.levels.forEach((l, i) => { for (const o of l) o.visible = i === next; }); } }
+    const rag = motion?.rag ?? null; if (limp.current && limp.current !== rag) limp.current.restore(); limp.current = rag; if (rag && !rag.rising) { if (!rag.live) { layer?.undo(); rag.start(built.root); } if (!rag.asleep) { rag.step(dt); rag.apply(); } if (!built.levels.length || level.current === 0) built.eyes.visible = !motion!.gone; return; } rag?.undo(); if (motion && !motion.gone && !built.levels.length && blink.current > 0.1) built.eyes.visible = true;
     const frozen = motion?.freeze && motion.freeze > 0; if (frozen) motion!.freeze! -= dt; const step = Math.min(dt, 0.1) * (frozen ? 0.06 : 1), moving = MOVING[anim], live = playing.current, clip = clipFor(anim, ride), halves = halfClips(); wantUp.clear(); layer?.undo();
     // legs and body: the two gaits either side of her real speed, in step
     const v = motion ? motion.speed : speed ?? moving ?? 0, low = motion?.low ?? 0;
@@ -130,7 +131,7 @@ export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weap
       const to = wantUp.get(name) ?? 0; p.up += (to - p.up) * blend; p.low = p.up; if (to === 0 && p.up < 0.004) { p.upper.stop(); p.lower.stop(); live.delete(name); continue; }
       p.upper.setEffectiveWeight(p.up * (1 - coverUp)); p.lower.setEffectiveWeight(p.low * (1 - coverLow)); if (GAIT_TIME[name]) p.upper.time = p.lower.time = phase.current * GAIT_TIME[name]; // all gaits share one stride clock
     }
-    mixer.update(step); if (hold) sitter.apply(hold); if (layer && motion && away < 30) { motion.time = state.clock.elapsedTime; layer.apply(step, motion); }
+    mixer.update(step); if (hold) sitter.apply(hold); if (rag && rag.blend(step)) { motion!.rag = null; limp.current = null; } if (layer && motion && !motion.rag && away < 30) { motion.time = state.clock.elapsedTime; layer.apply(step, motion); }
     const h = held.current; if (h) { const to = gripOf(weapon!, motion?.grip); h.grip += (to - h.grip) * (1 - Math.exp(-step * 9)); placeHeld(h.mesh, h.grip); }
     look.current += step; if (!motion && built.head && (anim === "idle" || anim === "talk" || anim === "sit")) { built.head.rotation.y += Math.sin(look.current * 0.45) * 0.16; built.head.rotation.x += Math.sin(look.current * 0.31) * 0.04; }
     blink.current -= dt; if (blink.current < 0) blink.current = Math.random() < 0.16 ? 0.24 : 2.2 + Math.random() * 4; if (!built.levels.length || level.current === 0) built.eyes.visible = blink.current > 0.1;

@@ -65,6 +65,10 @@ export class HitReaction {
   get down() { return !!this.knock; }
 }
 
+/** What being hit at this speed (m/s) does to somebody: nothing much at a crawl, the end at city speed. */
+export const roadDamage = (speed: number) => { const v = Math.abs(speed); return v < 3 ? 4 : Math.round(Math.pow((v - 2) / 9, 1.6) * 70 + 8); };
 /** One-shot nudge to the driven vehicle's speed (1 = none). Vehicles.tsx consumes and resets it each step. */
 export const vehicleImpulse = { scale: 1, at: 0 };
 export function slowCar(k: number) { vehicleImpulse.scale = Math.min(vehicleImpulse.scale, k); }
+/** A shove from the side by another car: slides her vehicle and turns it. Consumed by Vehicles.tsx. */
+export const shunt = { slip: 0, turn: 0, speed: 0 };

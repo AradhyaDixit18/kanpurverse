@@ -85,7 +85,7 @@ export class TileYard {
     const group = new THREE.Group(); group.name = "tile:" + d.key; const mask = maskTexture(d.mask.data, d.mask.size), ground = groundMaterial(mask), quad = groundQuad(d.x0, d.z0), t: Standing = { key: d.key, x0: d.x0, z0: d.z0, group, own: [mask, ground, quad], detail: null, squares: [], hull: d.hull, trees: d.trees, posts: d.posts, mask }; this.tiles.set(d.key, t); this.root.add(group);
     const job = (run: () => void) => this.jobs.push({ key: d.key, run: () => { if (this.tiles.get(d.key) === t) run(); } });
     this.show(new THREE.Mesh(quad, ground), group); groundMasks.set(d.key, { map: mask, x0: d.x0, z0: d.z0 }); this.version++;
-    for (const [slot, p] of d.parts) job(() => { const g = unpack(p), m = new THREE.Mesh(g, materialOf(slot)); t.own.push(g); m.name = slot; m.castShadow = this.plan.shadows && CAST.has(slot) && (this.plan.small || slot !== "kerbs"); this.show(m, group); });
+    for (const [slot, p] of d.parts) job(() => { const g = unpack(p), m = new THREE.Mesh(g, materialOf(slot)); t.own.push(g); m.name = slot; m.castShadow = this.plan.shadows && CAST.has(slot) && (this.plan.small || slot !== "kerbs"); m.userData.wide = slot === "walls"; this.show(m, group); });
     for (const p of d.lakes) job(() => { const g = unpack(p); t.own.push(g); this.show(new THREE.Mesh(g, waterMaterial("lake", 0x31422f, [0.01, 0.02], 0.55)), group); });
   }
   private furnish(t: Standing, d: NonNullable<TileData["detail"]>) {

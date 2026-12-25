@@ -3,6 +3,7 @@
  * along the street it faces; each plot gets its own height, paint, windows, shops, balconies and roof clutter from a repeatable seed.
  * Pure geometry: no React, no GPU. The work is a generator so the game can spread one tile over several frames.
  */
+import { wallGap } from "./kerb";
 import * as THREE from "three";
 import { OPENING, WALL } from "./facadeMaterial";
 import { signCell } from "./signAtlas";
@@ -157,7 +158,7 @@ function coping(o: TileBlocks, ax: number, az: number, bx: number, bz: number, i
 export function* enclose(o: TileBlocks, roads: BlockRoad[], x0: number, z0: number, size: number, free: (x: number, z: number, road: BlockRoad) => boolean): Generator<void, void> {
   const STEP = 3;
   for (const r of roads) {
-    if (r.cls === "service" || r.cls === "pedestrian" || r.pts.length < 2) continue; const off = r.w / 2 + (r.pw ?? 2.2) + 0.4;
+    if (r.cls === "service" || r.cls === "pedestrian" || r.pts.length < 2) continue; const off = r.w / 2 + wallGap(r);
     for (const side of [1, -1]) {
       const run: { x: number; z: number; tx: number; tz: number }[] = [];
       const flush = () => {

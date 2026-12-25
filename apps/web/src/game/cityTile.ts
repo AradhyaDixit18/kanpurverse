@@ -8,6 +8,7 @@ import { buildBlocks, enclose, StreetIndex, type ClearSpot, type Outline, type P
 import { buildBank, buildPlatform, isDeck, StreetNetwork, tileOf, type Paint, type StreetRoad } from "./cityStreets";
 import { paintMask, TILE } from "./groundMask";
 import { MODELLED, RESERVED } from "./landmarkSites";
+import { civicZones } from "./civicSites";
 import { south } from "./mallModel";
 import { metroPlan, metroZones, taken } from "./metroPlan";
 import { buffersOf, bytesOfColours, pack, type Packed } from "./packing";
@@ -36,7 +37,7 @@ const boxOf = (p: P2[]) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z
 const SPECIMENS: { x: number; z: number; species: TreeSite["species"]; scale: number }[] = [...[45, 53, 61, 69, 77, 85, 93].map((s, i) => { const p = south(s, 0, 10.6); return { x: p[0], z: p[2], species: "palm" as const, scale: 0.86 + (i % 3) * 0.09 }; }), ...[4, 13, 21].map((s, i) => { const p = south(s, 0, 11.4); return { x: p[0], z: p[2], species: "palm" as const, scale: 0.62 + (i % 2) * 0.12 }; }), { x: 479.5, z: -290.5, species: "banyan", scale: 1.22 }, { x: 516.5, z: -264, species: "neem", scale: 1.3 }];
 /** Every place the street builder, the trees and the stalls must leave alone. */
 export function clearSpots(geo: GeoData): ClearSpot[] {
-  const clear = clearZones().map(z => ({ x: z.x, z: z.z, r: z.hard ? z.r : Math.min(z.r, 4) })); for (const s of geo.stations) if (s.name === "Kanpur Central") clear.push({ x: s.p[0] + 14, z: s.p[1] + 4, r: 24 }); clear.push(...RESERVED, ...metroZones(metroPlan(geo, taken))); return clear;
+  const clear = clearZones().map(z => ({ x: z.x, z: z.z, r: z.hard ? z.r : Math.min(z.r, 4) })); for (const s of geo.stations) if (s.name === "Kanpur Central") clear.push({ x: s.p[0] + 14, z: s.p[1] + 4, r: 24 }); clear.push(...RESERVED, ...civicZones(), ...metroZones(metroPlan(geo, taken))); return clear;
 }
 /** Files the whole map by tile. Done once. */
 export function cityWorld(geo: GeoData): CityWorld {
@@ -80,7 +81,7 @@ export function buildTile(world: CityWorld, key: string, close: boolean, size: n
   const lakes: Packed[] = []; for (const p of src.lakes) { const flat = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], -q[1])), []), pos = p.flatMap(q => [q[0], -0.5, q[1]]), nor = p.flatMap(() => [0, 1, 0]), idx = flat.flatMap(([a, b, c]) => { const up = (p[b][0] - p[a][0]) * (p[c][1] - p[a][1]) - (p[b][1] - p[a][1]) * (p[c][0] - p[a][0]); return up > 0 ? [a, c, b] : [a, b, c]; }), sheet = pack(pos, nor, idx); if (sheet) lakes.push(sheet); const b = buildBank(p, 1.1, (x, z) => RESERVED.some(r => Math.hypot(r.x - x, r.z - z) < r.r + 6)); add("bank", paint(b.paint)); for (const v of b.solid) solid.push(v); }
   for (const p of src.platforms) { const s = buildPlatform(p); add("platforms", paint(s.paint)); for (const v of s.solid) solid.push(v); }
   const work = buildBlocks(src.outlines, world.streets, world.clear); let r = work.next(); while (!r.done) r = work.next(); const blocks = r.value;
-  const spots = world.clear.filter(c => c.x > x0 - 80 && c.x < x0 + TILE + 80 && c.z > z0 - 80 && c.z < z0 + TILE + 80); for (const _ of enclose(blocks, roads, x0, z0, TILE, (x, z, road) => !insideBuilding(x, z, 0.9) && !world.net.crossed(x, z, road as StreetRoad, 0.5) && !spots.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 5) && !src.water.some(w => crosses(x, z, w)) && !src.rails.some(p => nearLine(x, z, p, 5)))) void _;
+  const spots = world.clear.filter(c => c.x > x0 - 80 && c.x < x0 + TILE + 80 && c.z > z0 - 80 && c.z < z0 + TILE + 80); for (const _ of enclose(blocks, roads, x0, z0, TILE, (x, z, road) => !insideBuilding(x, z, 0.9) && !world.net.footed(x, z, road as StreetRoad) && !spots.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 5) && !src.water.some(w => crosses(x, z, w)) && !src.rails.some(p => nearLine(x, z, p, 5)))) void _;
   add("walls", soup(blocks.walls)); add("openings", soup(blocks.openings)); add("roofs", roof(blocks.roofs)); add("signs", sign(blocks.signs));
   const wood = world.trees.get(key) ?? [], trees = new Float32Array(wood.length * TREE_STRIDE); wood.forEach((s, i) => trees.set([s.x, s.z, s.scale, (s.seed % 9973) / 9973, SPECIES_LIST.indexOf(s.species)], i * TREE_STRIDE));
   const posts = Float32Array.from((world.posts.get(key) ?? []).flatMap(p => [p.x, p.z, p.yaw]));

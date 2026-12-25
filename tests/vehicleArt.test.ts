@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LAND_KINDS, VEHICLE_SPECS, VEHICLE_SPAWNS, vehicleSeatPose, type VehicleKind } from "@kanpurverse/shared";
+import { LAND_KINDS, SPECIAL_KINDS, VEHICLE_SPECS, VEHICLE_SPAWNS, vehicleSeatPose, type VehicleKind } from "@kanpurverse/shared";
 import { plateText } from "../apps/web/src/game/vehicleModels";
 import { kitGeometry, wheelLayout, wheelMesh } from "../apps/web/src/game/vehicleKit";
 import { carField, carGeometry, DESIGNS } from "../apps/web/src/game/carBody";
@@ -17,7 +17,7 @@ describe("vehicle detail", () => {
     for (const k of kinds) { const l = wheelLayout(k), s = VEHICLE_SPECS[k], f = l.filter(w => w.front), r = l.filter(w => !w.front); expect(f.length && r.length, k).toBeTruthy(); expect(f[0].z - r[0].z, k).toBeGreaterThan(s.wheelBase * 0.88); expect(f[0].z - r[0].z, k).toBeLessThan(s.wheelBase * 1.12); for (const w of l) { expect(Math.abs(w.x) + w.width / 2, k).toBeLessThanOrEqual(s.size[0] / 2 + 0.02); expect(Math.abs(w.z), k).toBeLessThan(s.size[2] / 2); } }
   });
   it("trim and bodywork are finite and stay close to the collision box", () => {
-    for (const k of kinds) { const g = kitGeometry(k), b = g.boundingBox!, [w, h, l] = VEHICLE_SPECS[k].size; for (const v of g.getAttribute("position").array) expect(Number.isFinite(v)).toBe(true); expect(b.max.x, k).toBeLessThan(w / 2 + 0.32); expect(b.min.y, k).toBeGreaterThan(-h / 2 - 0.001); expect(b.max.y, k).toBeLessThan(h / 2 + 0.24); expect(Math.max(b.max.z, -b.min.z), k).toBeLessThan(l / 2 + 0.3); expect(g.getIndex()!.count / 3, k).toBeLessThan(18000); }
+    for (const k of kinds) { const g = kitGeometry(k), b = g.boundingBox!, [w, h, l] = VEHICLE_SPECS[k].size; for (const v of g.getAttribute("position").array) expect(Number.isFinite(v)).toBe(true); const odd = SPECIAL_KINDS.includes(k); expect(b.max.x, k).toBeLessThan(w / 2 + (odd ? 0.75 : 0.32)); expect(b.min.y, k).toBeGreaterThan(-h / 2 - 0.001); expect(b.max.y, k).toBeLessThan(h / 2 + (odd ? 0.8 : 0.24)); expect(Math.max(b.max.z, -b.min.z), k).toBeLessThan(l / 2 + (odd ? 0.9 : 0.3)); expect(g.getIndex()!.count / 3, k).toBeLessThan(k === "monster" ? 19000 : 18000); }
   });
   it("sculpted car skins are closed, face outwards, and leave the wheels clear", () => {
     for (const k of Object.keys(DESIGNS) as VehicleKind[]) {

@@ -14,7 +14,10 @@ Node 20 or newer. `npm install`, then `npm run dev` and open http://localhost:30
 
 - **Story:** eight chapters and 23 side missions (`docs/STORY_CAMPAIGN.md`). They are played, not just walked to: chases on foot, by car and by boat, sneaking, fights, photographs, passengers, street cricket, a balloon stall.
 - **City:** streets, railways, the metro, parks and building outlines at their mapped places. Bada Chauraha, Z Square, Kanpur Central, Green Park, Lal Imli, JK Temple, Moti Jheel, Parmat Ghat and others are modelled one by one. Ordinary buildings stand where they really stand, at their real shape, with invented Kanpur-style fronts.
-- **Getting about:** on foot, in eighteen kinds of vehicle from cycle rickshaw to bus, by motor boat and rowing boat, and by metro. Traffic keeps left, stops at signals and level crossings, and trains run to a timetable.
+- **Places:** 47 schools, colleges, hospitals, police stations, temples, mosques, a gurdwara, picture houses and bus stations stand where OpenStreetMap has them. Twelve houses can be entered to sleep, eat, change and hide; 33 shops sell clothes, food, medicine, arms and vehicles, repair and respray.
+- **Getting about:** on foot, in eighteen kinds of vehicle from cycle rickshaw to bus, by motor boat and rowing boat, by metro, and in the doorway of a train. Traffic keeps left, stops at signals and level crossings, slows nobody at speed breakers, and five trains run to a timetable.
+- **Trouble:** any vehicle in the traffic can be taken from its driver. Witnesses report crimes, five stars bring constables, jeeps, roadblocks and a helicopter, and breaking their line of sight is the way out. People can be hurt, panic and flee; vehicles dent, burn and blow up.
+- **On the side:** taxi fares, races, six businesses to buy, stunts, 26 achievements, and ten cheat codes (pause menu, or the ` key).
 - **Controls:** `docs/CONTROLS.md`, or F1 in the game. Phones and gamepads work too.
 
 ## How it is put together
@@ -27,6 +30,9 @@ Node 20 or newer. `npm install`, then `npm run dev` and open http://localhost:30
 | `apps/web/src/game/proceduralHuman.ts`, `proceduralClothes.ts`, `motionClips.ts` | Bodies, faces, hair, clothes and movements |
 | `apps/web/src/game/atmosphere.ts`, `Sky.tsx`, `Effects.tsx` | The computed sky, light, haze and the look of the camera |
 | `apps/web/src/game/Stage*.tsx` | What has to be done at each step of a mission |
+| `apps/web/src/game/law.ts`, `wanted.ts`, `Police.tsx`, `folk.ts`, `ragdoll.ts` | Crime, stars, the police, and what happens to people |
+| `apps/web/src/game/homeModels.ts`, `shopModels.ts`, `civicModels.ts` | Houses and shops to walk into; schools, hospitals and the rest |
+| `apps/web/src/audio/bank.ts`, `bus.ts`, `radio.ts` | Every sound worked out as samples, the mixing desk, four radio stations |
 | `apps/web/src/net/client.ts` | Runs the game's state on this device; the name is historical, it makes no connection |
 | `apps/web/src/ui` | Menu, HUD, maps, touch controls |
 
@@ -34,7 +40,7 @@ The menu shows the same city as the game and starts the same worker, so play beg
 
 ## Saves
 
-Progress is kept in the browser (localStorage with a backup copy in IndexedDB) and is checked before it is used. It belongs to one browser on one device; private windows may not keep it. New Game keeps the last story as a backup.
+Progress is kept in the browser (localStorage with a backup copy in IndexedDB) and is checked before it is used. It belongs to one browser on one device; private windows may not keep it. There are three places to keep a story, and New Game keeps the last one as a backup. Achievements are kept apart from the stories.
 
 ## Graphics
 

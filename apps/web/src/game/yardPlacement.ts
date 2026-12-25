@@ -2,6 +2,8 @@
  * Where the things of yardModels.ts stand: one try per seven-metre square of open ground, always the same for the same square, never on a
  * street, a railway, a park, water or a spot the story uses. Beside a wall go things people keep by a wall; in the open, the rest.
  */
+import { civicZones } from "./civicSites";
+import { wallGap } from "./kerb";
 import { clearZones } from "@kanpurverse/shared";
 import { clearOfParkedVehicles, clearOfReserved, distToRoad } from "./propPlacement";
 import { rnd } from "./cityBlocks";
@@ -11,6 +13,7 @@ import { RESERVED } from "./landmarkSites";
 
 export interface Yard { name: string; x: number; z: number; yaw: number }
 type P2 = [number, number];
+const CIVIC_ZONES = civicZones();
 /** Side of the squares (m). */
 export const YARD_CELL = 7;
 const CELL = YARD_CELL, BY_WALL = ["bikeBlack", "bikeRed", "scooterGrey", "bikeBlue", "scooterMaroon", "cruiser", "drums", "bricks", "pots", "cot", "crates", "sacks", "wood", "bed", "bikeBlack"], OPEN = ["washingA", "sand", "washingB", "cart", "rubbish", "cot", "bricks", "sand", "washingA", "rubbish"];
@@ -26,8 +29,8 @@ const beside = (x: number, z: number, s: Shape, r: number) => { if (x < s.x0 || 
 
 /** Nothing of radius `r` here would stand in anybody's way. `kerb` is how far from the carriageway it has to be. */
 function free(x: number, z: number, r: number, kerb: number) {
-  for (const s of roadsNear(x, z, 30)) { const d = distToRoad(x, z, s) - s.w / 2; if (d < kerb + r || (s.cls !== "service" && s.cls !== "pedestrian" && Math.abs(d - (s.pw ?? 2.2) - 0.5) < r + 0.35)) return false; } const m = mapped(); // clear of the street, and of the compound walls behind its footpath
-  return !insideBuilding(x, z, Math.min(3, r)) && !waterAt(x, z) && clearOfReserved(x, z, r) && clearOfParkedVehicles(x, z, r, 1.2) && !clearZones().some(c => Math.hypot(c.x - x, c.z - z) < Math.min(c.r, 16) + r) && !RESERVED.some(c => Math.hypot(c.x - x, c.z - z) < c.r + r + 2) && !m.parks.some(p => within(x, z, p)) && !m.rails.some(s => beside(x, z, s, 5 + r));
+  for (const s of roadsNear(x, z, 30)) { const d = distToRoad(x, z, s) - s.w / 2; if (d < kerb + r || (s.cls !== "service" && s.cls !== "pedestrian" && Math.abs(d - wallGap(s) - 0.1) < r + 0.35)) return false; } const m = mapped(); // clear of the street, and of the compound walls behind its footpath
+  return !insideBuilding(x, z, Math.min(3, r)) && !waterAt(x, z) && clearOfReserved(x, z, r) && clearOfParkedVehicles(x, z, r, 1.2) && !clearZones().some(c => Math.hypot(c.x - x, c.z - z) < Math.min(c.r, 16) + r) && !RESERVED.some(c => Math.hypot(c.x - x, c.z - z) < c.r + r + 2) && !CIVIC_ZONES.some(c => Math.hypot(c.x - x, c.z - z) < c.r + r + 1) && !m.parks.some(p => within(x, z, p)) && !m.rails.some(s => beside(x, z, s, 5 + r));
 }
 /** What stands in one square, if anything. */
 export function yardIn(i: number, j: number): Yard | null {

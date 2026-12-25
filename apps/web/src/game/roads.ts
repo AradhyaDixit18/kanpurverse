@@ -1,6 +1,8 @@
 "use client";
 /** Road network used by traffic, crowds, props and the minimap. Starts as the hand-authored fallback grid; replaced by OSM segments when the extract loads. */
 import { dividers } from "./dividers";
+import { civicOutlines, civicZones } from "./civicSites";
+import { layHumps } from "./humps";
 import { mallHull } from "./mallModel";
 import { RoadIndex } from "./roadIndex";
 import { ROADS } from "@kanpurverse/shared";
@@ -34,10 +36,12 @@ let geo: GeoData | null = null; let version = 0; const listeners = new Set<() =>
 export const getRoads = () => segs; /** Streets plus flyovers, for route finding. */ export const getRoutes = () => (decks.length ? [...segs, ...decks] : segs); export const getGeo = () => geo; export const roadsVersion = () => version;
 export function onRoadsChange(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
+/** Those not cleared away for a school, a hospital or the like. */
+function standing<T extends { pts: [number, number][] }>(list: T[]): T[] { const zones = civicZones(); return list.filter(b => { let x = 0, z = 0; for (const p of b.pts) { x += p[0] / b.pts.length; z += p[1] / b.pts.length; } return !zones.some(c => Math.abs(c.x - x) < c.r && Math.abs(c.z - z) < c.r && Math.hypot(c.x - x, c.z - z) < c.r); }); }
 export function setGeo(g: GeoData) {
-  geo = g; const out: Seg[] = [], up: Seg[] = []; footprints = new Footprints([...g.buildings.map(b => (b.name === "Z Square Mall" ? { ...b, pts: mallHull(b.pts) } : b)), ...(g.outlines ?? [])]);
+  geo = g; const out: Seg[] = [], up: Seg[] = []; footprints = new Footprints([...standing([...g.buildings.map(b => (b.name === "Z Square Mall" ? { ...b, pts: mallHull(b.pts) } : b)), ...(g.outlines ?? [])]), ...civicOutlines()]);
   const share = dividers(g.roads); for (const r of g.roads) { const planted = share.get(r.id)?.planted; if (r.cls === "service" && r.pts.length < 3) continue; for (let i = 0; i + 1 < r.pts.length; i++) { const s = mk(r.pts[i], r.pts[i + 1], r.w, r.name, r.cls); s.pw = r.pw; if (r.oneway) s.oneway = true; if (planted) s.planted = true; if (s.len >= 6) (raised(r) ? up : out).push(s); } }
-  segs = out; decks = up; index = new RoadIndex(segs); version++; listeners.forEach(f => f());
+  segs = out; decks = up; index = new RoadIndex(segs); layHumps(g.roads.filter(r => !raised(r))); version++; listeners.forEach(f => f());
 }
 /** Segments near a point (cheap filter; callers memoise). */
 export function roadsNear(x: number, z: number, r: number) { return index.near(x, z, r); }

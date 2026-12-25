@@ -3,24 +3,31 @@
  * The camera. Distant streets sink into the same computed air the sky is made of, bright lamps and the sun bloom, and a film-like curve
  * turns real light levels into a picture, with a little grain and corner fall-off. Runs as one pass plus anti-aliasing; off on Low.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useThree } from "@react-three/fiber";
 import { EffectComposer, SMAA, N8AO } from "@react-three/postprocessing";
 import { BloomEffect, Effect, EffectAttribute } from "postprocessing";
 import * as THREE from "three";
 import { useGraphics } from "../state/store";
 import { SKY_GLSL } from "./atmosphere";
+import { ContactShade, SHADE_GLSL } from "./contactShade";
 import { film, liveSky } from "./skyTexture";
 
 /** Haze between the camera and what it looks at: thin near by, thicker with distance, thinner higher up, glowing towards the sun. */
 class Air extends Effect {
-  constructor(camera: THREE.Camera) {
-    super("Air", `uniform mat4 uToView, uToWorld; uniform float uRange; ${SKY_GLSL}
+  private shade: ContactShade | null;
+  constructor(camera: THREE.Camera, contact: boolean) {
+    const shade = contact ? new ContactShade(camera) : null;
+    super("Air", `uniform mat4 uToView, uToWorld; uniform float uRange, uBright; ${contact ? "\n" + SHADE_GLSL : ""}
+${SKY_GLSL}
       void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
-        vec4 seen = inputColor; if (!(seen.r >= 0.0 && seen.g >= 0.0 && seen.b >= 0.0 && seen.r + seen.g + seen.b < 6.0e4)) seen = vec4(0.0, 0.0, 0.0, 1.0); if (depth > 0.999998) { outputColor = seen; return; } vec4 q = uToView * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 v = normalize(q.xyz / q.w), d = normalize(mat3(uToWorld) * v); float far = getViewZ(depth) / v.z, high = max(0.0, uToWorld[3].y + d.y * far);
+        vec4 seen = inputColor; if (!(seen.r >= 0.0 && seen.g >= 0.0 && seen.b >= 0.0 && seen.r + seen.g + seen.b < 6.0e4)) seen = vec4(0.0, 0.0, 0.0, 1.0); if (depth > 0.999998) { outputColor = seen; return; } vec4 q = uToView * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 v = normalize(q.xyz / q.w), d = normalize(mat3(uToWorld) * v); float far = getViewZ(depth) / v.z;
+        ${contact ? "if (far < 120.0) { float open = shadeAt(uv, -getViewZ(depth)), lum = dot(seen.rgb, vec3(0.2126, 0.7152, 0.0722)) * uBright; seen.rgb *= mix(vec3(1.0), mix(vec3(open), vec3(1.0), (1.0 - open) * open * vec3(0.55, 0.4, 0.3)), mix(0.96, 0.5, smoothstep(0.25, 1.0, lum))); }" : ""}
+        float high = max(0.0, uToWorld[3].y + d.y * far);
         float k = 1.0 - exp(-3.1 * pow(far / uRange, 1.55) * exp(-high / 150.0)); outputColor = vec4(mix(seen.rgb, skyRadiance(normalize(vec3(d.x, clamp(d.y, 0.0, 1.0) * 0.5 + 0.02, d.z))) * 0.94, k), seen.a); }`,
-      { attributes: EffectAttribute.DEPTH, uniforms: new Map<string, THREE.Uniform>([["uToView", new THREE.Uniform(camera.projectionMatrixInverse)], ["uToWorld", new THREE.Uniform(camera.matrixWorld)], ["uRange", film.range as THREE.Uniform], ...(Object.entries(liveSky.uniforms) as [string, THREE.Uniform][])]) });
+      { attributes: EffectAttribute.DEPTH, uniforms: new Map<string, THREE.Uniform>([["uToView", new THREE.Uniform(camera.projectionMatrixInverse)], ["uToWorld", new THREE.Uniform(camera.matrixWorld)], ["uRange", film.range as THREE.Uniform], ["uBright", film.exposure as THREE.Uniform], ...(shade ? [["uShade", new THREE.Uniform(shade.target.texture)], ["uShadeTexel", new THREE.Uniform(shade.texel)]] as [string, THREE.Uniform][] : []), ...(Object.entries(liveSky.uniforms) as [string, THREE.Uniform][])]) }); this.shade = shade;
   }
+  setDepthTexture(t: THREE.Texture) { this.shade?.depth(t); } setSize(w: number, h: number) { this.shade?.size(w, h); } update(gl: THREE.WebGLRenderer) { this.shade?.render(gl); } free() { this.shade?.dispose(); }
 }
 /** Exposure, an AgX tone curve with a slightly stronger look, grain and vignette. */
 class Film extends Effect {
@@ -44,8 +51,8 @@ function glow() {
   if (m.fragmentShader.includes(line)) { m.fragmentShader = m.fragmentShader.replace(line, line + " if (!(texel.r >= 0.0 && texel.g >= 0.0 && texel.b >= 0.0)) texel = vec4(0.0); texel.rgb = min(texel.rgb, vec3(120.0));"); m.needsUpdate = true; } else console.warn("bloom shader has changed; its guard is off"); return b;
 }
 export function Effects() {
-  const g = useGraphics(), camera = useThree(s => s.camera), air = useMemo(() => new Air(camera), [camera]), look = useMemo(() => new Film(), []), bloom = useMemo(() => glow(), []); if (!g.post) return null;
-  return <EffectComposer key={`${g.ao}:${g.aa}`} multisampling={g.aa === "msaa" ? 4 : 0}>{[
+  const g = useGraphics(), camera = useThree(s => s.camera), air = useMemo(() => new Air(camera, g.contact), [camera, g.contact]), look = useMemo(() => new Film(), []), bloom = useMemo(() => glow(), []); useEffect(() => () => air.free(), [air]); if (!g.post) return null;
+  return <EffectComposer key={`${g.ao}:${g.aa}:${g.contact}`} multisampling={g.aa === "msaa" ? 4 : 0}>{[
     ...(g.ao !== "off" ? [<N8AO key="ao" aoRadius={1.6} distanceFalloff={0.6} intensity={2.2} quality={g.ao === "full" ? "medium" : "performance"} halfRes={g.ao !== "full"} depthAwareUpsampling />] : []),
     <primitive key="air" object={air} dispose={null} />,
     <primitive key="bloom" object={bloom} dispose={null} />,

@@ -2,6 +2,8 @@
  * Everything painted on or raised above the carriageway: lane lines, zebra crossings and stop lines that respect junctions, black and
  * white kerb stones, railway track and the flyovers. Works on the whole street network once, then hands each tile its share.
  */
+import { wallGap } from "./kerb";
+import { HUMP, humpsOf, type Hump } from "./humps";
 import * as THREE from "three";
 import { TILE } from "./groundMask";
 import { dividers, lanesIn, STRIP, type Share } from "./dividers";
@@ -46,7 +48,13 @@ export class StreetNetwork {
     const key = (p: P2) => Math.round(p[0] * 5) + "," + Math.round(p[1] * 5);
     for (const r of roads) r.pts.forEach((p, i) => { const k = key(p), l = this.nodes.get(k); if (l) l.push({ road: r, i }); else this.nodes.set(k, [{ road: r, i }]); });
     const file = (w: StreetRoad | StreetRail) => { const seen = new Set<string>(); for (let i = 0; i + 1 < w.pts.length; i++) { const a = w.pts[i], b = w.pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 40)); for (let k = 0; k <= n; k++) seen.add(tileOf(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n)); } for (const k of seen) { const l = this.touching.get(k); if (l) l.push(w); else this.touching.set(k, [w]); } };
-    for (const r of roads) { file(r); if (!isDeck(r)) this.fileLanes(r); } for (const r of rails) file(r); this.key = key; this.share = dividers(roads);
+    for (const r of roads) { file(r); if (!isDeck(r)) this.fileLanes(r); } for (const r of rails) file(r); this.key = key; this.share = dividers(roads); for (const h of humpsOf(roads.filter(r => !isDeck(r)))) { const k = tileOf(h.x, h.z), l = this.humps.get(k); if (l) l.push(h); else this.humps.set(k, [h]); }
+  }
+  private humps = new Map<string, Hump[]>();
+  /** A hump from kerb to kerb, striped, its paint worn along the wheel tracks. */
+  private raise(h: Hump) {
+    const k = this.put(h.x, h.z).kerbs, nx = -h.tz, nz = h.tx, N = 8, M = Math.max(4, Math.round(h.w / 0.6)), at = (i: number, o: number) => { const u = (i / N) * 2 - 1; return [h.x + h.tx * u * HUMP.half + nx * o, 0.006 + HUMP.high * 0.5 * (1 + Math.cos(u * Math.PI)), h.z + h.tz * u * HUMP.half + nz * o]; };
+    for (let m = 0; m < M; m++) { const o0 = -h.w / 2 + (m * h.w) / M, o1 = o0 + h.w / M, mid = Math.abs((o0 + o1) / 2), worn = Math.abs(mid - h.w / 4) < 0.8 ? 0.62 : 1; stripe(k, m % 2 === 0, m + h.x); const c = k.shade * (m % 2 ? 1.2 : worn); for (let i = 0; i < N; i++) k.face(at(i, o1), at(i + 1, o1), at(i, o0), at(i + 1, o0), c, c); }
   }
   private key: (p: P2) => string;
   /** Junctions along a road: distance from its start and how much of it the crossing street takes up. The place where the two halves of a
@@ -67,6 +75,10 @@ export class StreetNetwork {
   /** Is this spot on another street's tarmac? With a direction given, streets running the same way do not count. */
   crossed(x: number, z: number, self: StreetRoad, margin: number, tx = 0, tz = 0) {
     for (const s of this.lanes.get(Math.floor(x / 30) + "," + Math.floor(z / 30)) ?? []) { if (s.road === self || ((tx || tz) && Math.abs(tx * s.tx + tz * s.tz) > 0.85)) continue; const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], t = Math.max(0, Math.min(1, ((x - s.a[0]) * dx + (z - s.a[1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - s.a[0] - dx * t, z - s.a[1] - dz * t) < s.road.w / 2 + margin) return true; } return false;
+  }
+  /** Is this spot on another street's tarmac or footpath, where no wall may stand? */
+  footed(x: number, z: number, self: StreetRoad) {
+    for (const s of this.lanes.get(Math.floor(x / 30) + "," + Math.floor(z / 30)) ?? []) { if (s.road === self) continue; const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], t = Math.max(0, Math.min(1, ((x - s.a[0]) * dx + (z - s.a[1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - s.a[0] - dx * t, z - s.a[1] - dz * t) < s.road.w / 2 + wallGap(s.road) - 0.25) return true; } return false;
   }
   /** Is this spot on a street that runs alongside, and nearer the middle of it than of this one (`own` metres away)? Paint belongs to one of the two. */
   private shared(x: number, z: number, self: StreetRoad, own: number, tx: number, tz: number) {
@@ -118,7 +130,7 @@ export class StreetNetwork {
       for (let k = 0.3; k < l; k += 0.65) { const q = along(r.pts, s + k); t.sleepers.block(q.x, q.z, q.tx, q.tz, 0.25, 2.7, 0.12, 0.3, 0.42 + 0.12 * ((k * 7.3) % 1)); } }
   }
   /** Finished paint, kerbs and track for a tile. */
-  tile(k: string) { for (const w of this.touching.get(k) ?? []) { if (this.done.has(w)) continue; this.done.add(w); if ("cls" in w) { if (!isDeck(w)) this.paintRoad(w); } else this.layRail(w); } return this.tiles.get(k) ?? null; }
+  tile(k: string) { for (const h of this.humps.get(k) ?? []) this.raise(h); this.humps.delete(k); for (const w of this.touching.get(k) ?? []) { if (this.done.has(w)) continue; this.done.add(w); if ("cls" in w) { if (!isDeck(w)) this.paintRoad(w); } else this.layRail(w); } return this.tiles.get(k) ?? null; }
   roadsIn(k: string) { return (this.touching.get(k) ?? []).filter((w): w is StreetRoad => "cls" in w); }
 }
 

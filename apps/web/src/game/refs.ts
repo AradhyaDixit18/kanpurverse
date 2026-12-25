@@ -4,6 +4,8 @@ import type { BodyCues } from "./bodyCues";
 /** Lightweight shared runtime refs (no three.js import) so UI code can read game state without pulling the 3D bundle. */
 export const playerPos = { x: SPAWN_POINT[0], y: SPAWN_POINT[1], z: SPAWN_POINT[2], set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; } };
 export const playerYaw = { v: 0 };
+/** Where she was last drawn, between two physics steps. */
+export const drawnPos = { x: 0, y: 0, z: 0 };
 /** What her body is doing right now, read by her model every frame. */
 export const playerMotion: BodyCues = { speed: 0 };
 export const vehicleTelemetry = { speed: 0, kind: "" as string, name: "", reverse: false, indicator: 0 as -1 | 0 | 1 | 2 };

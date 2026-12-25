@@ -4,6 +4,8 @@ import { Mesher as Maker } from "./mesher";
 import { drumFacing, drumSkin, drumTop, mallHull, mallPillars, zSquareMall } from "./mallModel";
 import { anandeshwar, church, ghantaghar, greenPark, jheelPier, jkTemple, kanpurCentral, kemHall, lalImliTower, platformLine, platformRoof, mallBlock } from "./landmarkModels";
 import { packModel, type Packed } from "./packing";
+import { civicFacts, makeCivic } from "./civicModels";
+import { CIVIC } from "./civicSites";
 import type { GeoData } from "./roads";
 
 export type P2 = [number, number];
@@ -39,7 +41,9 @@ function mapped(geo: GeoData): Place[] {
       signs: boards.flatMap(b => [0, Math.PI].flatMap((q): Sign[] => { const n = [Math.sin(turn + q) * 0.07, Math.cos(turn + q) * 0.07]; return [{ text: name[0], p: [b[0] - o[0] + n[0], 3.2, b[1] - o[1] + n[1]], size: 0.72, color: "#161616", turn: turn + q }, { text: name[1], p: [b[0] - o[0] + n[0], 2.5, b[1] - o[1] + n[1]], size: 0.5, color: "#161616", turn: turn + q }]; })) }); });
   return out;
 }
-export const placesOf = (geo: GeoData): Place[] => [...PLACES, ...mapped(geo)];
+/** Schools, hospitals and the rest. What is solid and what is written is looked up when somebody comes near. */
+const civic = (): Place[] => CIVIC.map(s => { const place: Place = { id: s.id, p: s.p, yaw: s.yaw, reach: s.kind === "clinic" || s.kind === "thana" || s.kind === "temple" ? 380 : 520, build: k => makeCivic(k, s) }; Object.defineProperties(place, { solid: { get: (): Box[] => civicFacts(s).solid }, signs: { get: (): Sign[] => civicFacts(s).labels.map(l => ({ text: l.say === "hi" ? s.name[0] : l.say === "en" ? s.name[1] : l.say[0], en: typeof l.say === "string" ? undefined : l.say[1], p: l.p, size: l.size, color: l.color, turn: l.turn })) } }); return place; });
+export const placesOf = (geo: GeoData): Place[] => [...PLACES, ...mapped(geo), ...civic()];
 let listed: { geo: GeoData; list: Place[] } | null = null;
 /** One place as compact geometry. */
 export function buildPlace(geo: GeoData, id: string): Packed | null { if (listed?.geo !== geo) listed = { geo, list: placesOf(geo) }; const p = listed.list.find(q => q.id === id); if (!p) return null; const k = new Maker(); p.build(k); return packModel(k); }

@@ -12,6 +12,8 @@ export const input = {
   use: false,
   /** Held Alt/Option: stroll instead of jog. */
   walk: false,
+  /** The trigger is held: left mouse button, K, the strike button on a phone, or the right trigger. */
+  fire: false, mouseFire: false, touchFire: false, padFire: false,
   /** Right mouse button, left trigger on foot, or the aim button on a phone: sights or guard. */
   aim: false, touchAim: false, padAim: false, mouseAim: false,
   pressedOnce: new Set<string>(),
@@ -25,7 +27,7 @@ export function bindInput(canvas: HTMLElement) {
   // held key; otherwise the throttle would stay stuck on when the window came back.
   const up = (e: KeyboardEvent) => { keys.delete(e.code); if (e.code === "MetaLeft" || e.code === "MetaRight") keys.clear(); };
   window.addEventListener("keydown", down); window.addEventListener("keyup", up);
-  const blur = () => { keys.clear(); input.mouseAim = false; input.touchAim = false; input.pressedOnce.clear(); Object.assign(input.touch, { jump: false, use: false, sprint: false, gas: 0, brake: 0 }); input.touch.joy.x = 0; input.touch.joy.y = 0; };
+  const blur = () => { keys.clear(); input.mouseAim = false; input.touchAim = false; input.mouseFire = input.touchFire = input.padFire = false; input.pressedOnce.clear(); Object.assign(input.touch, { jump: false, use: false, sprint: false, gas: 0, brake: 0 }); input.touch.joy.x = 0; input.touch.joy.y = 0; };
   // Losing focus in any form releases every control: window blur, a hidden tab (Chrome can switch tabs without a blur
   // reaching the page in time), the page being frozen or put in the back/forward cache, and the context menu.
   const hidden = () => { if (document.visibilityState === "hidden") blur(); };
@@ -39,8 +41,8 @@ export function bindInput(canvas: HTMLElement) {
   canvas.addEventListener("wheel", wheel, { passive: true });
   const pointerlock = () => { input.pointerLocked = document.pointerLockElement === canvas; };
   document.addEventListener("pointerlockchange", pointerlock);
-  const mdown = (e: MouseEvent) => { if (e.button === 0 && input.pointerLocked && !input.wheel) input.pressedOnce.add("Mouse0"); if (e.button === 2) input.mouseAim = true; };
-  const mup = (e: MouseEvent) => { if (e.button === 2) input.mouseAim = false; };
+  const mdown = (e: MouseEvent) => { if (e.button === 0 && input.pointerLocked && !input.wheel) { input.pressedOnce.add("Mouse0"); input.mouseFire = true; } if (e.button === 2) input.mouseAim = true; };
+  const mup = (e: MouseEvent) => { if (e.button === 2) input.mouseAim = false; if (e.button === 0) input.mouseFire = false; };
   canvas.addEventListener("mousedown", mdown); window.addEventListener("mouseup", mup);
   const click = () => { if (!input.pointerLocked && !input.touch.lookActive && !matchMedia("(pointer: coarse)").matches) void (canvas.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => undefined); };
   canvas.addEventListener("click", click);
@@ -75,13 +77,13 @@ export const gamepad = { connected: false, id: "" };
 function pollPad() {
   const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : [];
   const p = Array.from(pads ?? []).find(Boolean); gamepad.connected = !!p; gamepad.id = p?.id ?? "";
-  if (!p) { input.padAim = false; return { fwd: 0, right: 0, held: new Set<string>() }; }
+  if (!p) { input.padAim = input.padFire = false; return { fwd: 0, right: 0, held: new Set<string>() }; }
   const held = new Set<string>();
   p.buttons.forEach((b, i) => { const m = GAMEPAD_MAP[i]; if (!m) return; const down = b.pressed || b.value > 0.5;
     if (down && m.held) held.add(m.code);
     if (down && !padPrev[i]) { if (m.key) window.dispatchEvent(new KeyboardEvent("keydown", { code: m.code, key: m.code })); else input.pressedOnce.add(m.code); }
     padPrev[i] = down; });
-  const rt = p.buttons[7]?.value ?? 0, lt = p.buttons[6]?.value ?? 0; const trig = rt - lt; input.padAim = lt > 0.4; if (rt > 0.5 && !padFire) input.pressedOnce.add("KeyK"); padFire = rt > 0.5;
+  const rt = p.buttons[7]?.value ?? 0, lt = p.buttons[6]?.value ?? 0; const trig = rt - lt; input.padAim = lt > 0.4; if (rt > 0.5 && !padFire) input.pressedOnce.add("KeyK"); padFire = rt > 0.5; input.padFire = padFire;
   input.look.dx += dz(p.axes[2] ?? 0) * 14; input.look.dy += dz(p.axes[3] ?? 0) * 10;
   return { fwd: Math.abs(trig) > 0.05 ? trig : -dz(p.axes[1] ?? 0), right: dz(p.axes[0] ?? 0), held };
 }
@@ -91,7 +93,7 @@ export function pollKeys() {
   const kr = (k("KeyD") || k("ArrowRight") ? 1 : 0) - (k("KeyA") || k("ArrowLeft") ? 1 : 0);
   const T = input.touch; input.fwd = kf || pad.fwd || (T.pedals ? T.gas - T.brake : -T.joy.y); input.right = kr || pad.right || input.touch.joy.x;
   input.sprint = h("ShiftLeft") || k("ShiftRight") || T.sprint;
-  input.jump = h("Space") || input.touch.jump; input.use = h("KeyE") || k("KeyF") || input.touch.use; input.horn = h("KeyH"); input.lookBackHeld = k("KeyQ"); input.walk = k("AltLeft") || k("AltRight"); input.aim = input.mouseAim || input.touchAim || input.padAim || k("KeyZ");
+  input.jump = h("Space") || input.touch.jump; input.use = h("KeyE") || k("KeyF") || input.touch.use; input.horn = h("KeyH"); input.lookBackHeld = k("KeyQ"); input.walk = k("AltLeft") || k("AltRight"); input.aim = input.mouseAim || input.touchAim || input.padAim || k("KeyZ"); input.fire = input.mouseFire || input.touchFire || input.padFire || k("KeyK");
 }
 export function once(code: string) { const had = input.pressedOnce.has(code); if (had) input.pressedOnce.delete(code); return had; }
 export function clearOnce() { input.pressedOnce.clear(); }

@@ -52,7 +52,7 @@ export type Step = Act & {
 
 /** Voices of people who are not in the NPC list. */
 export const SPEAKERS: Record<string, { hi: string; en: string; voice: string; female?: boolean }> = {
-  k: { hi: "कनुप्रिया", en: "Kanupriya", voice: "female_young", female: true }, seth: { hi: "लालटेन सेठ", en: "Lalten Seth", voice: "shopkeeper" }, boy: { hi: "पोस्टर वाला लड़का", en: "Poster boy", voice: "male_young" }, courier: { hi: "कूरियर", en: "Courier", voice: "male_young" }, thief: { hi: "पर्स चोर", en: "Purse snatcher", voice: "male_young" }, guard: { hi: "चौकीदार", en: "Watchman", voice: "male_local" },
+  k: { hi: "कनुप्रिया", en: "Kanupriya", voice: "female_young", female: true }, seth: { hi: "लालटेन सेठ", en: "Lalten Seth", voice: "shopkeeper" }, boy: { hi: "पोस्टर वाला लड़का", en: "Poster boy", voice: "male_young" }, courier: { hi: "कूरियर", en: "Courier", voice: "male_young" }, thief: { hi: "पर्स चोर", en: "Purse snatcher", voice: "male_young" }, constable: { hi: "सिपाही", en: "Constable", voice: "police" }, guard: { hi: "चौकीदार", en: "Watchman", voice: "male_local" },
   brother: { hi: "छोटू मल्लाह", en: "Chhotu the boatman", voice: "auto_driver" }, amma: { hi: "दीये वाली अम्मा", en: "Diya seller", voice: "female_local", female: true }, porter: { hi: "कुली नंबर 7", en: "Porter No. 7", voice: "male_local" }, fare: { hi: "सवारी", en: "Passenger", voice: "english_male" }, stall: { hi: "मेले वाला", en: "Stall keeper", voice: "shopkeeper" }, bowler: { hi: "पिंटू बॉलर", en: "Pintu the bowler", voice: "male_young" }, crowd: { hi: "भीड़", en: "Crowd", voice: "male_local" },
 };
 

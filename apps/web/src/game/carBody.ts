@@ -9,7 +9,7 @@ import { polygonise } from "./proceduralHuman";
 import { facadeUniforms } from "./facadeMaterial";
 
 type P2 = [number, number];
-interface Lines { gc: number; hood: P2; cowl: P2; header: P2; peak: P2; roofRear: P2; glassBase: P2; deck?: P2; tumble: number; round: number; plan: number; lamp: "slim" | "round" | "tall"; third?: boolean; clad: number; flare: number; frontOH: number; twoTone?: boolean }
+interface Lines { gc: number; hood: P2; cowl: P2; header: P2; peak: P2; roofRear: P2; glassBase: P2; deck?: P2; tumble: number; round: number; plan: number; lamp: "slim" | "round" | "tall"; third?: boolean; clad: number; flare: number; frontOH: number; twoTone?: boolean; /** Blue and red bands down the sides. */ police?: boolean; /** Body width when the wheels stand outside it, and how far the whole body is raised. */ bodyW?: number; lift?: number }
 /** The lines each body is drawn from. */
 export const DESIGNS: Partial<Record<VehicleKind, Lines>> = {
   hatchback: { gc: 0.19, hood: [1.72, 0.77], cowl: [1.0, 0.98], header: [0.16, 1.43], peak: [-0.45, 1.497], roofRear: [-1.48, 1.4], glassBase: [-1.83, 1.03], tumble: 0.23, round: 0.075, plan: 13, lamp: "slim", clad: 0, flare: 0.018, frontOH: 0.72 },
@@ -18,8 +18,13 @@ export const DESIGNS: Partial<Record<VehicleKind, Lines>> = {
   compactsuv: { gc: 0.23, hood: [1.84, 0.93], cowl: [1.08, 1.09], header: [0.42, 1.56], peak: [-0.4, 1.625], roofRear: [-1.6, 1.55], glassBase: [-1.9, 1.17], tumble: 0.21, round: 0.07, plan: 16, lamp: "slim", third: true, clad: 0.13, flare: 0.028, frontOH: 0.76 },
   suv: { gc: 0.26, hood: [2.12, 1.05], cowl: [1.16, 1.2], header: [0.64, 1.78], peak: [-0.4, 1.86], roofRear: [-2.04, 1.82], glassBase: [-2.24, 1.27], tumble: 0.17, round: 0.06, plan: 22, lamp: "tall", third: true, clad: 0.15, flare: 0.034, frontOH: 0.84 },
   muv: { gc: 0.21, hood: [2.12, 0.92], cowl: [1.32, 1.1], header: [0.6, 1.7], peak: [-0.5, 1.785], roofRear: [-2, 1.7], glassBase: [-2.26, 1.19], tumble: 0.2, round: 0.075, plan: 16, lamp: "tall", third: true, clad: 0, flare: 0.018, frontOH: 0.86 },
+  policejeep: { gc: 0.26, hood: [2.12, 1.05], cowl: [1.16, 1.2], header: [0.64, 1.78], peak: [-0.4, 1.86], roofRear: [-2.04, 1.82], glassBase: [-2.24, 1.27], tumble: 0.17, round: 0.06, plan: 22, lamp: "tall", third: true, clad: 0.15, flare: 0.034, frontOH: 0.84, police: true },
+  supercar: { gc: 0.155, hood: [1.94, 0.655], cowl: [0.98, 0.85], header: [0.0, 1.135], peak: [-0.42, 1.187], roofRear: [-1.06, 1.1], glassBase: [-1.74, 0.915], deck: [-2.08, 0.9], tumble: 0.33, round: 0.085, plan: 8, lamp: "slim", clad: 0, flare: 0.05, frontOH: 0.95 },
+  monster: { gc: 1.3, hood: [2.24, 2.11], cowl: [1.16, 2.27], header: [0.64, 2.85], peak: [-0.4, 2.985], roofRear: [-2.1, 2.9], glassBase: [-2.36, 2.34], tumble: 0.17, round: 0.06, plan: 22, lamp: "tall", third: true, clad: 0.12, flare: 0.05, frontOH: 0.975, bodyW: 1.92, lift: 1.07 },
   offroader: { gc: 0.28, hood: [1.9, 1.1], cowl: [0.96, 1.2], header: [0.74, 1.83], peak: [-0.3, 1.88], roofRear: [-1.86, 1.86], glassBase: [-1.94, 1.29], tumble: 0.1, round: 0.045, plan: 30, lamp: "round", clad: 0.16, flare: 0.05, frontOH: 0.66 },
 };
+/** Width of the body itself, which on a monster truck is less than the width over the wheels. */
+export const widthOf = (kind: VehicleKind) => DESIGNS[kind]?.bodyW ?? VEHICLE_SPECS[kind].size[0];
 export const axlesOf = (kind: VehicleKind) => { const s = VEHICLE_SPECS[kind], front = s.size[2] / 2 - (DESIGNS[kind]?.frontOH ?? (s.size[2] - s.wheelBase) / 2); return { front, rear: front - s.wheelBase }; };
 /** Blend two solids over a distance k: union and intersection with a rounded join. */
 const smin = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }, smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
@@ -34,13 +39,13 @@ function outlineField(pts: P2[], z0: number, y0: number, z1: number, y1: number,
 }
 /** The body as a solid: negative inside. */
 export function carField(kind: VehicleKind) {
-  const c = DESIGNS[kind]!, [W, H, L] = VEHICLE_SPECS[kind].size, hl = L / 2, w = W / 2, R = VEHICLE_SPECS[kind].wheelR, ax = axlesOf(kind), Ra = R + 0.06, tail = c.deck ?? [-hl + 0.07, c.glassBase[1] - 0.05] as P2, belt = (c.cowl[1] + c.glassBase[1]) / 2;
+  const c = DESIGNS[kind]!, [, H, L] = VEHICLE_SPECS[kind].size, hl = L / 2, w = widthOf(kind) / 2, up = c.lift ?? 0, R = VEHICLE_SPECS[kind].wheelR, ax = axlesOf(kind), Ra = R + 0.06, tail = c.deck ?? [-hl + 0.07, c.glassBase[1] - 0.05] as P2, belt = (c.cowl[1] + c.glassBase[1]) / 2;
   const lower: P2[] = [[hl - 0.16, c.gc], [hl - 0.05, c.gc + 0.1], [hl, c.gc + 0.3], [hl - 0.03, c.hood[1] - 0.15], [c.hood[0], c.hood[1]], [mix2(c.hood, c.cowl, 0.5)[0], mix2(c.hood, c.cowl, 0.5)[1] + 0.028], c.cowl, [0.1, belt - 0.01], [c.glassBase[0] * 0.55, belt + 0.01], ...(c.deck ? [[c.glassBase[0] - 0.02, c.glassBase[1] - 0.01] as P2] : []), tail, [-hl + 0.02, tail[1] - 0.14], [-hl, c.gc + 0.36], [-hl + 0.03, c.gc + 0.14], [-hl + 0.16, c.gc + 0.01], [-hl * 0.55, c.gc - 0.01], [0, c.gc - 0.015], [hl * 0.55, c.gc - 0.01]];
   const cabin: P2[] = [[c.cowl[0] + 0.12, c.cowl[1] - 0.08], [mix2(c.cowl, c.header, 0.5)[0], mix2(c.cowl, c.header, 0.5)[1] + 0.02], c.header, [(c.header[0] + c.peak[0]) / 2, (c.header[1] + c.peak[1]) / 2 + 0.018], c.peak, [(c.peak[0] + c.roofRear[0]) / 2, (c.peak[1] + c.roofRear[1]) / 2 + 0.02], c.roofRear, [mix2(c.roofRear, c.glassBase, 0.55)[0] - 0.015, mix2(c.roofRear, c.glassBase, 0.55)[1] + 0.03], [c.glassBase[0] - 0.03, c.glassBase[1] - 0.09], [c.glassBase[0] * 0.5, belt - 0.15], [0.2, belt - 0.15]];
   const P = outlineField(lower, -hl - 0.2, 0, hl + 0.2, H + 0.2), C = outlineField(cabin, -hl - 0.2, 0, hl + 0.2, H + 0.2), bow = c.lamp === "round" && !c.deck ? 0.02 : 0.11;
   return (x: number, y: number, z: number) => {
     const a = Math.abs(x), u = Math.abs(z) / hl, plan = u < 1 ? Math.pow(1 - Math.pow(u, c.plan), 0.42) : 0, rf = Math.hypot(z - ax.front, y - R), rr = Math.hypot(z - ax.rear, y - R), r = Math.min(rf, rr);
-    const swell = c.flare * Math.exp(-(((r - Ra - 0.03) / 0.09) ** 2)), low = y < 0.62 ? 0.075 * ((0.62 - y) / 0.4) ** 2 : 0.05 * ((y - 0.62) / 0.42) ** 2, crease = 0.012 * clamp((y - belt + 0.2) / 0.03, 0, 1);
+    const swell = c.flare * Math.exp(-(((r - Ra - 0.03) / 0.09) ** 2)), low = y - up < 0.62 ? 0.075 * ((0.62 - y + up) / 0.4) ** 2 : 0.05 * ((y - up - 0.62) / 0.42) ** 2, crease = 0.012 * clamp((y - belt + 0.2) / 0.03, 0, 1);
     const side = (a - (w - 0.012 - Math.max(0, c.flare - 0.014)) * plan - swell + low + crease) * 0.94, body = smax(P(z, y), side, c.round), t = clamp((y - belt) / (H - belt), 0, 1.1), zc = z + bow * (a / w) ** 2 * (z > c.peak[0] ? 1 : -0.7), wall = (a - (w - 0.075 - (c.tumble - 0.075) * Math.pow(t, 1.25)) * (0.55 + 0.45 * plan)) * 0.93;
     let d = smin(body, smax(C(zc, y), wall, c.round * 1.15), 0.035); const cut = Math.max(r - Ra + 0.022, w - 0.3 - a); d = smax(d, -cut, 0.012); return d;
   };
@@ -48,19 +53,19 @@ export function carField(kind: VehicleKind) {
 const meshes = new Map<string, THREE.BufferGeometry>();
 /** Skin of a car in its own frame (origin at half height). `cell` is the mesh size: 0.045 up close, 0.1 far away. */
 export function carGeometry(kind: VehicleKind, cell = 0.045) {
-  const key = kind + cell, hit = meshes.get(key); if (hit) return hit; const [W, H, L] = VEHICLE_SPECS[kind].size, m = cell * 2, p = polygonise(carField(kind), [-W / 2 - m, 0.05, -L / 2 - m], [W / 2 + m, H + m, L / 2 + m], cell), g = new THREE.BufferGeometry();
+  const key = kind + cell, hit = meshes.get(key); if (hit) return hit; const [W, H, L] = VEHICLE_SPECS[kind].size, m = cell * 2, p = polygonise(carField(kind), [-W / 2 - m, Math.min(0.05, DESIGNS[kind]!.gc - 0.17), -L / 2 - m], [W / 2 + m, H + m, L / 2 + m], cell), g = new THREE.BufferGeometry();
   const pos = new Float32Array(p.pos); g.setAttribute("aRaw", new THREE.BufferAttribute(pos.slice(), 3)); for (let i = 1; i < pos.length; i += 3) pos[i] -= H / 2; g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(p.nor), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(p.idx), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); meshes.set(key, g); return g;
 }
 
 /** Measurements the paint shader needs, derived from the same lines as the solid. */
 function sheet(kind: VehicleKind): THREE.Vector4[] {
-  const c = DESIGNS[kind]!, [W, , L] = VEHICLE_SPECS[kind].size, w = W / 2, hl = L / 2, R = VEHICLE_SPECS[kind].wheelR, ax = axlesOf(kind), V = (a: number, b: number, d: number, e: number) => new THREE.Vector4(a, b, d, e);
+  const c = DESIGNS[kind]!, [, , L] = VEHICLE_SPECS[kind].size, w = widthOf(kind) / 2, hl = L / 2, R = VEHICLE_SPECS[kind].wheelR, ax = axlesOf(kind), V = (a: number, b: number, d: number, e: number) => new THREE.Vector4(a, b, d, e);
   const u: P2[] = [[c.header[0] - 0.06, c.header[1] - 0.085], [c.peak[0], c.peak[1] - 0.1], [c.roofRear[0] + 0.14, c.roofRear[1] - 0.09]], den = (u[0][0] - u[1][0]) * (u[0][0] - u[2][0]) * (u[1][0] - u[2][0]), q = (u[2][0] * (u[1][1] - u[0][1]) + u[1][0] * (u[0][1] - u[2][1]) + u[0][0] * (u[2][1] - u[1][1])) / den, b = (u[2][0] ** 2 * (u[0][1] - u[1][1]) + u[1][0] ** 2 * (u[2][1] - u[0][1]) + u[0][0] ** 2 * (u[1][1] - u[2][1])) / den, a = u[0][1] - q * u[0][0] ** 2 - b * u[0][0];
   const zF = c.cowl[0] - 0.2, zR = c.glassBase[0] + (c.deck ? 0.2 : 0.34), yF = c.cowl[1] + 0.045, yR = c.glassBase[1] + 0.02, sF = (c.cowl[0] - c.header[0]) / (c.header[1] - c.cowl[1]) * 0.98, sR = c.deck ? ((c.roofRear[0] - c.glassBase[0]) / (c.roofRear[1] - c.glassBase[1])) * 0.9 : 0.35, zB = (zF + zR) / 2 + (c.third ? 0.34 : 0.1), top = w - c.tumble;
   const lampY = c.hood[1] - (c.lamp === "round" ? 0.15 : 0.085), tailTall = !c.deck;
   return [V(yF, yR, zF, zR), V(a, b, q, sF), V(sR, zB, c.third ? zB - 0.98 : -99, c.lamp === "round" && !c.deck ? 0.045 : 0.034), V(c.cowl[1] + 0.035, c.header[1] - 0.045, w - 0.17, top - 0.055), V(c.glassBase[1] + 0.045, c.roofRear[1] - 0.045, w - 0.24, top - 0.09),
     c.lamp === "round" ? V(w - 0.27, lampY, 0.095, 0.095) : V(w - 0.235, lampY, 0.185, c.lamp === "tall" ? 0.095 : 0.062), V(c.lamp === "round" ? 0 : 0.3, c.lamp === "round" ? 0.095 : 0.03, hl - 0.62, c.lamp === "round" ? 1 : 0), tailTall ? V(w - 0.15, c.glassBase[1] - 0.1, 0.085, 0.17) : V(w - 0.25, (c.deck as P2)[1] - 0.15, 0.2, 0.07), V(tailTall ? -0.1 : -0.12, 0.03, -hl + 0.5, 0),
-    V(lampY - (c.lamp === "round" ? 0 : 0.02), w - (c.lamp === "round" ? 0.42 : 0.47), c.lamp === "slim" ? 0.042 : 0.075, 0.03), V(c.gc + 0.17, w - 0.36, 0.07, 0.03), V(c.cowl[0] - 0.03, zB, Math.max(ax.rear + (R + 0.06) * 0.55, zR + 0.02), c.gc + 0.13), V(c.clad, c.hood[1], w - 0.2, c.twoTone ? 1 : 0), V(ax.front, ax.rear, R + 0.06, R), V(hl, c.gc, c.cowl[1], c.glassBase[1])];
+    V(lampY - (c.lamp === "round" ? 0 : 0.02), w - (c.lamp === "round" ? 0.42 : 0.47), c.lamp === "slim" ? 0.042 : 0.075, 0.03), V(c.gc + 0.17, w - 0.36, 0.07, 0.03), V(c.cowl[0] - 0.03, zB, Math.max(ax.rear + (R + 0.06) * 0.55, zR + 0.02), c.gc + 0.13), V(c.clad, c.hood[1], w - 0.2, c.twoTone ? 1 : c.police ? 2 : 0), V(ax.front, ax.rear, R + 0.06, R), V(hl, c.gc, c.cowl[1], c.glassBase[1])];
 }
 const COMMON = `
   uniform vec4 uQ[15]; uniform vec3 uPaint; uniform vec4 uLamp; uniform float uPass, uNight, uWet; varying vec3 vRaw; varying vec3 vRn; float cRough, cMetal, cCoat; vec3 cGlow, cBend;
@@ -74,7 +79,8 @@ const BODY = `
   { vec3 p = vRaw, n = normalize(vRn); float ax = abs(p.x), y = p.y, z = p.z, px = max(length(fwidth(p)) * 0.75, 0.0006); cCoat = 1.0; cGlow = vec3(0.0); cBend = vec3(0.0);
     float arch = min(length(vec2(z - uQ[13].x, y - uQ[13].w)), length(vec2(z - uQ[13].y, y - uQ[13].w))); if (arch < uQ[13].z && ax > uQ[12].z + 0.1 && abs(n.x) > 0.35) discard; // the mesh cuts the wheel arch a little small; the exact circle is cut here
     vec3 c = uPaint; cRough = 0.36; cMetal = 0.42; float bl = mix(uQ[0].y, uQ[0].x, clamp((z - uQ[0].w) / (uQ[0].z - uQ[0].w), 0.0, 1.0)), glass = 9.0;
-    if (uQ[12].w > 0.5) c = y > bl - 0.02 && y < uQ[1].x + 0.03 && abs(n.x) > 0.5 ? c : (y > bl - 0.02 ? vec3(0.78, 0.52, 0.03) : vec3(0.012));
+    if (uQ[12].w > 1.5) { float down = bl - y; if (abs(n.x) > 0.45 && down > 0.17 && down < 0.33) c = vec3(0.012, 0.045, 0.3); else if (abs(n.x) > 0.45 && down > 0.345 && down < 0.385) c = vec3(0.55, 0.01, 0.015); else if (n.z > 0.0 && n.y > 0.55 && ax < 0.42 && z > uQ[14].x - 0.75) c = vec3(0.012, 0.045, 0.3); }
+    else if (uQ[12].w > 0.5) c = y > bl - 0.02 && y < uQ[1].x + 0.03 && abs(n.x) > 0.5 ? c : (y > bl - 0.02 ? vec3(0.78, 0.52, 0.03) : vec3(0.012));
     if (abs(n.x) > 0.42 && y > bl - 0.12) { // side windows, with black pillars
       vec2 e = vec2(max(bl - y, y - (uQ[1].x + uQ[1].y * z + uQ[1].z * z * z)), max(z - (uQ[0].z - (y - bl) * uQ[1].w), (uQ[0].w + (y - bl) * uQ[2].x) - z)); float d = length(max(e + 0.05, 0.0)) + min(max(e.x, e.y) + 0.05, 0.0) - 0.05; glass = d;
       if (d < 0.0) { c = vec3(0.012); cRough = 0.12; cMetal = 0.0; float post = min(abs(z - uQ[2].y), abs(z - uQ[2].z)); if (post < uQ[2].w) glass = 1.0; } else if (d < 0.02) { c = vec3(0.012); cRough = 0.5; cMetal = 0.0; cCoat = 0.0; } }

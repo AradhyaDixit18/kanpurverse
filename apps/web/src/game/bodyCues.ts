@@ -1,3 +1,4 @@
+import type { Ragdoll } from "./ragdoll";
 /** Live state a person's body reads every frame. The player, the crowd and anyone in a fight each keep one and change it in place. */
 export interface Act { /** Changes for every new one, so the same blow can follow itself. */ id: number; clip: string; /** Clip seconds per second. */ rate: number; /** Keeps going until it is taken away. */ hold?: boolean; /** Moves the legs too while she is standing. */ full?: boolean; /** Seconds to come in and to leave. */ blend?: number }
 export interface BodyCues {
@@ -8,6 +9,7 @@ export interface BodyCues {
   /** Standing still: a clip instead of the usual one (leaning on a staff). */ idle?: string;
   look?: { yaw: number; pitch: number; weight?: number }; /** Aiming up or down. */ pitch?: number;
   landed?: { id: number; speed: number }; breath?: number; time?: number;
+  /** The body has gone limp: the clips stand aside until it is handed back. */ rag?: Ragdoll | null; /** Eyes closed for good. */ gone?: boolean;
   act?: Act | null; /** Time stands nearly still for a blink when a blow lands. */ freeze?: number;
   carry?: { along: [number, number, number]; fingers?: [number, number, number]; weight: number } | null; /** How far along a stick the hand sits (m from the butt). */ grip?: number;
   ground?: ((x: number, z: number) => number) | null; /** Set by the body: strides 0..1, for footsteps and the camera. */ phase?: number;

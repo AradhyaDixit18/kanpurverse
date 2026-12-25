@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { stepDriving, turningRadius, type DriveState } from "../apps/web/src/game/driving";
 import { SPECS } from "../apps/web/src/game/vehicleSpecs";
-import { VEHICLE_INFO, VEHICLE_SPAWNS, type VehicleKind } from "@kanpurverse/shared";
+import { SPECIAL_KINDS, VEHICLE_INFO, VEHICLE_SPAWNS, type VehicleKind } from "@kanpurverse/shared";
 import { carBodyBounds, CAR_KINDS } from "../apps/web/src/game/vehicleModels";
 
 const DT = 1 / 60;
@@ -14,7 +14,7 @@ const time0to = (kind: VehicleKind, v: number) => { let s: DriveState = { speed:
 
 describe("vehicle handling classes", () => {
   it("every vehicle class has catalogue info and at least one parked example", () => {
-    for (const k of Object.keys(SPECS) as VehicleKind[]) { expect(VEHICLE_INFO[k].name.length).toBeGreaterThan(2); expect(VEHICLE_SPAWNS.some(v => v.kind === k)).toBe(true); }
+    for (const k of Object.keys(SPECS) as VehicleKind[]) { expect(VEHICLE_INFO[k].name.length).toBeGreaterThan(2); if (!SPECIAL_KINDS.includes(k)) expect(VEHICLE_SPAWNS.some(v => v.kind === k)).toBe(true); }
   });
   it("sport bike out-accelerates a hatchback, which out-accelerates an e-rickshaw and a bus", () => {
     expect(time0to("sportbike", 6)).toBeLessThan(time0to("hatchback", 6));

@@ -15,6 +15,7 @@ interface Store {
   saveState?: "saved" | "error"; lastSavedAt?: number;
   /** Phase D gameplay state (single authority, persisted in save v2). Money stays in profile.coins. */
   game: GameState; cleared: string[]; waypoint?: { p: [number, number]; label: string }; route?: { pts: [number, number][]; length: number; ok: boolean; dest: [number, number]; label: string; at: number }; lastVehicle?: string; previewOutfit?: Outfit; shop?: string; notice?: { text: string; sub?: string; at: number }; dead?: { at: number; bill: number };
+  /** Stars the police have on her, and whether they have lost sight of her. */ wanted: number; searching?: boolean; /** Taken in: the screen fades and she comes out of the station house. */ arrest?: { at: number; fine: number; stars: number };
   /** Story cutscene currently on screen (input and mission timers pause while set). */
   cutscene?: { title: string; lines: CutsceneLine[]; i: number; then?: "credits" }; credits?: boolean;
   missionResult?: {id:string;success:boolean;coins:number;xp:number}; health: number; ownedVehicles: string[]; collectibles: string[];
@@ -22,7 +23,7 @@ interface Store {
   name: string; appearance: Appearance; token?: string; settings: Settings;
   connected: boolean; selfId?: string; profile?: PlayerProfile; players: Record<string, PlayerSnapshot>; vehicles: Record<string, VehicleSnapshot>; worldTime: number;
   subtitle?: Subtitle; toasts: { id: number; text: string; kind: string }[]; mission?: MissionState;
-  dialogue?: { npc: string; lineId: string }; nearby?: { kind: "npc" | "vehicle" | "landmark" | "checkpoint" | "shop" | "metro"; id: string; label: string };
+  dialogue?: { npc: string; lineId: string }; nearby?: { kind: "npc" | "vehicle" | "traffic" | "landmark" | "checkpoint" | "shop" | "metro" | "job" | "biz" | "home" | "train"; id: string; label: string };
   /** Something in her hand that is not a weapon: a glass of chai, a borrowed bat. */
   prop?: string;
   /** Metro station whose ticket window is open. */
@@ -42,7 +43,7 @@ export const PROTAGONIST_LOOK: Appearance = { ...DEFAULT_APPEARANCE, body: "f", 
 export const useStore = create<Store>((set, get) => {
   const local = typeof window !== "undefined" ? loadLocal() : {};
   return {
-    health: 100, game: newGameState(), cleared: [], ownedVehicles: ["v_scooter_1"], collectibles: [], screen: "landing", name: local.name ?? PROTAGONIST.handle, appearance: local.appearance ?? PROTAGONIST_LOOK, token: local.token, settings: { ...DEFAULT_SETTINGS, ...(local.settings ?? {}) },
+    health: 100, game: newGameState(), wanted: 0, cleared: [], ownedVehicles: ["v_scooter_1"], collectibles: [], screen: "landing", name: local.name ?? PROTAGONIST.handle, appearance: local.appearance ?? PROTAGONIST_LOOK, token: local.token, settings: { ...DEFAULT_SETTINGS, ...(local.settings ?? {}) },
     connected: false, players: {}, vehicles: {}, worldTime: 0.3, toasts: [], paused: false, fps: 0,
     set: (p) => set(p),
     saveLocal: () => { const { settings, appearance, name, token } = get(); try { localStorage.setItem(LS, JSON.stringify({ settings, appearance, name, token })); } catch { /* private mode */ } },

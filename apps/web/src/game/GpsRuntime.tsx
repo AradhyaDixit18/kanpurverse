@@ -25,6 +25,7 @@ export function currentDestination(): { p: [number, number]; label: string } | u
 }
 
 export function GpsRuntime() {
+  useEffect(() => { roadGraph(); return onRoadsChange(() => { roadGraph(); }); }, []); // worked out while the loading screen is up, not when the first police car needs a way
   const [ver, setVer] = useState(roadsVersion()); useEffect(() => onRoadsChange(() => setVer(roadsVersion())), []);
   const last = useRef({ t: 0, key: "" });
   useFrame(({ clock }) => {

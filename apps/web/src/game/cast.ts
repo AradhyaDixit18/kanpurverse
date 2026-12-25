@@ -22,6 +22,8 @@ export function stallLook(role: "vendor" | "customer", seed: number): Look {
   const n = seed % COMPANY, key = role + n; let l = company.get(key); if (!l) { const who = 300 + n * 17 + (role === "vendor" ? 5 : 0), female = role === "customer" ? n % 5 < 2 : n % 7 === 0, part = role === "vendor" ? "vendor" as const : "pedestrian" as const; l = { app: appearanceFor(who, part, female), kit: kitFor(who, part, female) }; company.set(key, l); } return l;
 }
 
+/** Whoever opens the door at home: grey-haired, in a saree or a white kurta. */
+export function elder(seed: number, female: boolean): Look { const key = "e:" + seed; let l = company.get(key); if (!l) { const c = [0x8a2f4a, 0x2f5f6a, 0x6a4a8a, 0xb0662a, 0x3f6f3a][seed % 5], app = appearanceFor(700 + seed, "pedestrian", female), kit = kitFor(700 + seed, "pedestrian", female); l = { app: { ...app, hair: female ? 3 : 1, hairColor: 3, accessory: 0 }, kit: { ...kit, ...(female ? { cut: "blouse" as const, legs: "saree" as const, top: c, bottom: c } : { cut: "kurta" as const, legs: "salwar" as const, top: 0xeee6d2, bottom: 0xeee6d2, moustache: seed % 2 === 0 }), bag: "none" as const, glasses: seed % 3 !== 0, height: 0.95, build: 1.08 } }; company.set(key, l); } return l; }
 /** People who only turn up in missions: who they are, and how to tell them apart at a glance. */
 const EXTRAS: Record<string, { seed: number; role: PersonRole; female?: boolean; app?: Partial<Appearance>; kit?: Partial<PersonKit> }> = {
   seth: { seed: 411, role: "shopkeeper", app: { hair: 1, hairColor: 3, accessory: 0, skin: 2 }, kit: { cut: "kurta", legs: "salwar", top: 0xf1ead8, bottom: 0xf1ead8, weave: "silk", build: 1.2, height: 0.97, moustache: true, beard: false, glasses: true } },
@@ -34,3 +36,6 @@ const EXTRAS: Record<string, { seed: number; role: PersonRole; female?: boolean;
 };
 export const STRANGERS = Object.keys(EXTRAS);
 export function stranger(id: string): Look { const key = "x:" + id; let l = company.get(key); if (!l) { const e = EXTRAS[id] ?? EXTRAS.fare, f = !!e.female; l = { app: { ...appearanceFor(e.seed, e.role, f), ...e.app }, kit: { ...kitFor(e.seed, e.role, f), ...e.kit } }; company.set(key, l); } return l; }
+/** Constables in khaki, and the squad that comes when things have gone too far. Six of each. */
+export const POLICE: Look[] = [0, 1, 2, 3, 4, 5].map(i => ({ app: appearanceFor(610 + i * 3, "police", false), kit: { ...kitFor(610 + i * 3, "police", false), height: 0.99 + (i % 3) * 0.02, build: 1 + (i % 2) * 0.06, bag: "none" as const, glasses: false } }));
+export const SQUAD: Look[] = POLICE.map(l => ({ app: l.app, kit: { ...l.kit, top: 0x262b31, bottom: 0x1f2328, shoes: 0x111111 } }));

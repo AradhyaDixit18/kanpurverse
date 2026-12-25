@@ -18,18 +18,22 @@ import { hurtPlayer } from "./combatRuntime";
 import { levelsOf, Many, type Spot } from "./Many";
 import { useGraphics, useStore } from "../state/store";
 import { sfx } from "../audio/sfx";
+import { ride, trains } from "./trainRide";
 
 /** Seconds of railway time. It stops while the game is paused. */
 export const railClock = { s: 34 };
 type Kind = Parameters<typeof trainModel>[0];
-interface Run { service: Service; cars: Kind[] }
-const EXPRESS: Kind[] = ["loco", "general", "sleeper", "sleeper", "sleeper", "sleeper", "ac", "ac", "ac", "general"], GOODS: Kind[] = ["loco", ...Array.from({ length: 16 }, (): Kind => "wagon")];
+interface Run { service: Service; cars: Kind[]; /** Stations it calls at: how far along its line, and their names. */ calls: { s: number; name: string; nameHi: string }[]; /** Its place in the list of trains she can catch. */ id: number }
+const EXPRESS: Kind[] = ["loco", "general", "sleeper", "sleeper", "sleeper", "sleeper", "ac", "ac", "ac", "general"], GOODS: Kind[] = ["loco", ...Array.from({ length: 16 }, (): Kind => "wagon")], LOCAL: Kind[] = ["loco", "general", "general", "general", "sleeper", "general", "general", "general"], RAJ: Kind[] = ["loco", "ac", "ac", "ac", "ac", "ac", "ac", "ac", "ac"];
+const HINDI: Record<string, string> = { "Kanpur Central": "कानपुर सेंट्रल", "Kanpur Anwarganj": "अनवरगंज", Govindpuri: "गोविंदपुरी", Rawatpur: "रावतपुर" };
 const lengthOf = (k: Kind) => (k === "loco" ? LOCO_LENGTH : k === "wagon" ? WAGON_LENGTH : COACH_LENGTH);
 const plans = new WeakMap<GeoData, { runs: Run[]; lines: Line[] }>();
 /** The two through lines and what runs on them. */
 export function railPlan(geo: GeoData) {
-  let p = plans.get(geo); if (p) return p; const lines = throughLines(geo.rails, 2), stops = (l: Line) => geo.stations.filter(s => /Central|Anwarganj|Govindpuri/.test(s.name ?? "")).map(s => nearestOn(l, s.p[0], s.p[1])).filter(q => q.d < 130).map(q => q.s), runs: Run[] = [];
-  if (lines[0]) runs.push({ cars: EXPRESS, service: { line: lines[0], back: false, stops: stops(lines[0]), speed: 19, halt: 45, gap: 16, lengths: EXPRESS.map(lengthOf), start: 0 } }); if (lines[1]) runs.push({ cars: GOODS, service: { line: lines[1], back: true, stops: [], speed: 13, halt: 0, gap: 25, lengths: GOODS.map(lengthOf), start: 90 } });
+  let p = plans.get(geo); if (p) return p; const lines = throughLines(geo.rails, 5), runs: Run[] = [], calls = (l: Line) => { const out: Run["calls"] = []; for (const s of geo.stations) { const name = s.name ?? ""; if (!HINDI[name]) continue; const q = nearestOn(l, s.p[0], s.p[1]); if (q.d < 130 && !out.some(o => o.name === name)) out.push({ s: q.s, name, nameHi: HINDI[name] }); } return out; };
+  /** What runs on each line, which way, how fast (m/s), how long it stands and how long until the next one. */
+  const table: { cars: Kind[]; back: boolean; speed: number; halt: number; gap: number; start: number; through?: boolean }[] = [{ cars: EXPRESS, back: false, speed: 19, halt: 45, gap: 16, start: 0 }, { cars: GOODS, back: true, speed: 13, halt: 0, gap: 25, start: 90, through: true }, { cars: RAJ, back: false, speed: 24, halt: 40, gap: 30, start: 210 }, { cars: LOCAL, back: true, speed: 15, halt: 50, gap: 12, start: 60 }, { cars: LOCAL, back: true, speed: 12, halt: 40, gap: 14, start: 150 }];
+  lines.forEach((line, i) => { const t = table[i]; if (!t) return; const at = calls(line); runs.push({ id: i, cars: t.cars, calls: at, service: { line, back: t.back, stops: t.through ? [] : at.map(c => c.s), speed: t.speed, halt: t.halt, gap: t.gap, lengths: t.cars.map(lengthOf), start: t.start } }); });
   p = { runs, lines }; plans.set(geo, p); return p;
 }
 
@@ -39,12 +43,13 @@ export function callTrain(p: P2, soon: number) {
 }
 
 function Train({ run }: { run: Run }) {
+  useEffect(() => () => { delete trains[run.id]; if (ride.train === run.id) ride.on = false; }, [run]);
   const cars = useRef<(THREE.Mesh | null)[]>([]), blocks = useRef<(RapierRigidBody | null)[]>([]), horn = useRef(0), hit = useRef(0), now = useRef<{ x: number; z: number; yaw: number }[]>([]), v = useRef(0);
   useBeforePhysicsStep(world => {
-    const q = trainAt(run.service, railClock.s), list = (now.current = q ? consist(run.service, q.s) : []); v.current = q?.v ?? 0;
+    const q = trainAt(run.service, railClock.s), list = (now.current = q ? consist(run.service, q.s) : []); v.current = q?.v ?? 0; const t = (trains[run.id] ??= { kinds: run.cars, at: [], v: 0, to: [] }); t.at = list; t.v = v.current; if (q) { const L = run.service.line.length, next = run.calls.map(c => ({ c, d: (run.service.back ? L - c.s : c.s) - q.s })).filter(c => c.d > 30).sort((m, n) => m.d - n.d)[0]?.c; t.to = next ? [next.nameHi, next.name] : ["शहर के बाहर", "out of town"]; }
     // the few vehicles beside the player are solid
     const close = list.map((c, i) => ({ c, i, d: Math.hypot(c.x - playerPos.x, c.z - playerPos.z) })).filter(o => o.d < 45).sort((a, b) => a.d - b.d); blocks.current.forEach((rb, n) => { if (!rb) return; const o = close[n]; rb.collider(0).setEnabled(!!o); if (!o) return; const long = lengthOf(run.cars[o.i]) / 2; rb.setNextKinematicTranslation({ x: o.c.x, y: 2.2, z: o.c.z }); rb.setNextKinematicRotation({ x: 0, y: Math.sin(o.c.yaw / 2), z: 0, w: Math.cos(o.c.yaw / 2) }); (rb.collider(0) as unknown as { setHalfExtents: (e: { x: number; y: number; z: number }) => void }).setHalfExtents({ x: 1.6, y: 2.1, z: long }); });
-    if (v.current > 2.5 && close[0] && performance.now() - hit.current > 1500 && playerPos.y < 2.5) { const { c, i } = close[0], dx = playerPos.x - c.x, dz = playerPos.z - c.z, f = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw), s = Math.abs(dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw)); if (s < 2 && Math.abs(f) < lengthOf(run.cars[i]) / 2 + 0.8) { hit.current = performance.now(); hurtPlayer(80, "crash"); sfx.crash(1); } } void world;
+    if (v.current > 2.5 && !ride.on && close[0] && performance.now() - hit.current > 1500 && playerPos.y < 2.5) { const { c, i } = close[0], dx = playerPos.x - c.x, dz = playerPos.z - c.z, f = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw), s = Math.abs(dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw)); if (s < 2 && Math.abs(f) < lengthOf(run.cars[i]) / 2 + 0.8) { hit.current = performance.now(); hurtPlayer(80, "crash"); sfx.crash(1); } } void world;
   });
   useFrame(() => { const list = now.current; let near = Infinity; cars.current.forEach((m, i) => { if (!m) return; const p = list[i]; m.visible = !!p; if (!p) return; const d = Math.hypot(p.x - playerPos.x, p.z - playerPos.z); near = Math.min(near, d); m.visible = d < 620; m.castShadow = d < 160; m.position.set(p.x, 0.19, p.z); m.rotation.y = p.yaw; }); if (near < 190 && v.current > 6 && performance.now() - horn.current > 21000) { horn.current = performance.now(); sfx.trainHorn(); } });
   return <>{run.cars.map((k, i) => <mesh key={i} ref={m => { cars.current[i] = m; }} geometry={trainModel(k)} material={trainMaterial()} castShadow receiveShadow visible={false} />)}{[0, 1, 2].map(i => <RigidBody key={"b" + i} ref={b => { blocks.current[i] = b; }} type="kinematicPosition" colliders={false} position={[0, -30 - i * 9, 0]}><CuboidCollider args={[1.6, 2.1, 11]} /></RigidBody>)}</>;

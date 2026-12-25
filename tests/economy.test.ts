@@ -63,7 +63,7 @@ describe("player status rules", () => {
     expect(st.stamina).toBeLessThan(30); expect(sprinted).toBeLessThan(60 * 8);
     for (let i = 0; i < 60 * 3; i++) st = stepStamina(st, false, false, 1 / 60); expect(st.exhausted).toBe(false); expect(st.stamina).toBeGreaterThan(25);
   });
-  it("falls and crashes hurt only beyond safe limits", () => { expect(fallDamage(8)).toBe(0); expect(fallDamage(16)).toBeGreaterThan(20); expect(fallDamage(60)).toBe(60); expect(crashDamage(5)).toBe(0); expect(crashDamage(20)).toBeGreaterThan(0); });
+  it("falls and crashes hurt only beyond safe limits", () => { expect(fallDamage(8)).toBe(0); expect(fallDamage(16)).toBeGreaterThan(20); expect(fallDamage(60)).toBe(100); expect(crashDamage(5)).toBe(0); expect(crashDamage(20)).toBeGreaterThan(0); });
 });
 
 describe("combat and knock-out (runtime)", () => {

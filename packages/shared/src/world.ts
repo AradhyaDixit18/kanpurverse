@@ -11,6 +11,7 @@ export interface Building { p: [number, number]; w: number; d: number; h: number
 import { ANCHORS, GEO_WORLD_SIZE } from "./geo";
 import { VEHICLE_SPECS } from "./vehicles";
 import { SHOPS } from "./shops";
+import { HOMES } from "./homes";
 import type { VehicleKind } from "./protocol";
 export const WORLD_SIZE = GEO_WORLD_SIZE; // playable square, centred at origin (OSM extract)
 export const RAIL_Z = 190; // hand-authored fallback district only (OSM rails replace this)
@@ -203,7 +204,7 @@ export function clearZones() {
   for (const v of VEHICLE_SPAWNS) out.push({ x: v.p[0], z: v.p[1], r: 6 });
   for (const m of MISSIONS) { out.push({ x: m.start[0], z: m.start[1], r: 6 }); for (const c of m.checkpoints) out.push({ x: c[0], z: c[1], r: m.radius + 3 }); }
   for (const l of LANDMARKS) if (l.kind === "cafe" || l.kind === "viewpoint" || l.kind === "garage") out.push({ x: l.p[0], z: l.p[1], r: l.r + 8 });
-  for (const sh of SHOPS) out.push({ x: sh.p[0], z: sh.p[1], r: 9, hard: true });
+  for (const sh of [...SHOPS, ...HOMES]) out.push({ x: sh.p[0], z: sh.p[1], r: 9, hard: true });
   for (let i = -2; i <= 2; i++) out.push({ x: -319 + i * 19.4, z: -1934.5 + i * 11.5, r: 17, hard: true }); // Parmat Ghat, along the bank
   out.push({ x: PETROL_PUMP.x, z: PETROL_PUMP.z, r: PETROL_PUMP.r + 3, hard: true });
   return (_clear = out);

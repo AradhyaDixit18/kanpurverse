@@ -28,7 +28,7 @@ export interface GraphicsOverrides {
 }
 
 export interface ResolvedGraphics {
-  shadows: ShadowQuality; shadowMap: number; shadowExtent: number; softShadows: boolean;
+  shadows: ShadowQuality; shadowMap: number; shadowExtent: number; softShadows: boolean; /** Reach (m) and size of the second shadow map, of buildings only; 0 is none. */ farShadow: number; farMap: number; /** Corners and the feet of things are a little darker, as light has less room to get there. */ contact: boolean;
   aa: AAMode; ao: AOMode; post: boolean; ibl: boolean;
   viewDistance: number; fogNear: number; cameraFar: number;
   effects: Level; traffic: number; crowd: number; dustScale: number;
@@ -75,7 +75,7 @@ export function resolveGraphics(quality: Quality, overrides: GraphicsOverrides =
   const resScale = Math.min(1, Math.max(0.5, o.resScale));
   const cap = DPR_CAP[quality] * resScale;
   return {
-    shadows: o.shadows, shadowMap: SHADOW_MAP[o.shadows], shadowExtent: SHADOW_EXTENT[o.shadows], softShadows: o.shadows !== "low",
+    shadows: o.shadows, shadowMap: SHADOW_MAP[o.shadows], shadowExtent: SHADOW_EXTENT[o.shadows], softShadows: o.shadows !== "low", farShadow: { off: 0, low: 0, medium: 190, high: 250, ultra: 330 }[o.shadows], farMap: { off: 0, low: 0, medium: 1024, high: 2048, ultra: 4096 }[o.shadows], contact: o.post && o.ao === "off",
     aa: o.aa, ao: o.post ? o.ao : "off", post: o.post, ibl: o.ibl,
     viewDistance, fogNear: Math.round(viewDistance * 0.3), cameraFar: Math.round(viewDistance * 1.9),
     effects: o.effects, traffic: o.effects === "low" ? 12 : o.effects === "medium" ? 24 : 36, crowd: o.effects === "low" ? 8 : o.effects === "medium" ? 18 : 28,

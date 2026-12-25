@@ -3,7 +3,7 @@ export interface VehicleSpec {
   accel: number; max: number; turn: number; size: [number, number, number]; seats: number; wheelR: number;
   wheelBase: number; steerLock: number; brake: number; grip: number; drag: number; response: number; steerFade: number;
   /** Visual/handling family. */
-  cls: "car" | "two" | "three" | "heavy" | "pedal" | "boat";
+  cls: "car" | "two" | "three" | "heavy" | "pedal" | "boat" | "air";
 }
 type S = Omit<VehicleSpec, "turn" | "seats" | "drag"> & { drag?: number; seats?: number };
 const v = (s: S): VehicleSpec => ({ turn: 2, seats: 2, drag: s.cls === "two" ? 0.0022 : s.cls === "heavy" ? 0.0026 : 0.0016, ...s });
@@ -27,6 +27,12 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   schoolbus: v({ cls: "heavy", accel: 4.5, max: 20, size: [2.4, 2.9, 8.0], wheelR: 0.45, wheelBase: 4.6, steerLock: 0.52, brake: 10, grip: 0.65, response: 3.5, steerFade: 14 }),
   bus: v({ cls: "heavy", accel: 4.2, max: 22, size: [2.5, 3.1, 10.5], wheelR: 0.5, wheelBase: 6.0, steerLock: 0.5, brake: 10, grip: 0.62, response: 3.2, steerFade: 14 }),
   truck: v({ cls: "heavy", accel: 4.5, max: 22, size: [2.4, 2.8, 7.5], wheelR: 0.5, wheelBase: 4.2, steerLock: 0.52, brake: 10, grip: 0.62, response: 3.4, steerFade: 14 }),
+  policejeep: v({ cls: "car", accel: 10.5, max: 37, size: [1.86, 1.88, 4.6], wheelR: 0.4, wheelBase: 2.75, steerLock: 0.54, brake: 11.5, grip: 1.0, response: 8, steerFade: 20 }),
+  supercar: v({ cls: "car", accel: 17, max: 62, size: [1.98, 1.2, 4.52], wheelR: 0.345, wheelBase: 2.66, steerLock: 0.5, brake: 15, grip: 1.45, response: 12, steerFade: 26, drag: 0.0008 }),
+  monster: v({ cls: "car", accel: 12.5, max: 34, size: [2.7, 3.02, 5.0], wheelR: 0.82, wheelBase: 3.05, steerLock: 0.56, brake: 12, grip: 1.05, response: 6.5, steerFade: 16 }),
+  rocketauto: v({ cls: "three", accel: 14, max: 36, size: [1.4, 1.75, 2.65], wheelR: 0.27, wheelBase: 1.95, steerLock: 0.62, brake: 14, grip: 1.25, response: 10, steerFade: 22, drag: 0.0008 }),
+  // The flying cot hangs in the air; `size[1] / 2` is how far its middle sits above the ground when it lands.
+  khatola: v({ cls: "air", accel: 15, max: 44, size: [1.5, 1.1, 2.4], wheelR: 0.3, wheelBase: 1.6, steerLock: 0.5, brake: 12, grip: 1, response: 5, steerFade: 20 }),
   // Boats float at half height: `size[1] / 2` is how far their middle sits above the waterline.
   rowboat: v({ cls: "boat", accel: 1.5, max: 2.7, size: [1.7, 1.0, 6.2], wheelR: 0.3, wheelBase: 3, steerLock: 0.6, brake: 1.2, grip: 0.4, response: 3, steerFade: 6 }),
   motorboat: v({ cls: "boat", accel: 3.4, max: 12.5, size: [2.0, 1.1, 5.2], wheelR: 0.3, wheelBase: 2.6, steerLock: 0.5, brake: 2.5, grip: 0.4, response: 3, steerFade: 9 }),
@@ -55,12 +61,19 @@ export const VEHICLE_INFO: Record<VehicleKind, { name: string; nameHi: string; c
   schoolbus: { name: "Peeli School Bus", nameHi: "पीली स्कूल बस", cls: "School bus", clsHi: "स्कूल बस" },
   bus: { name: "Nagar Sewa Bus", nameHi: "नगर सेवा बस", cls: "City bus", clsHi: "सिटी बस" },
   truck: { name: "Horn OK Truck", nameHi: "हॉर्न ओके ट्रक", cls: "Goods truck", clsHi: "ट्रक" },
+  policejeep: { name: "Velto Kotwal", nameHi: "वेल्टो कोतवाल", cls: "Police SUV", clsHi: "पुलिस की गाड़ी" },
+  supercar: { name: "Sone ki Chidiya GT", nameHi: "सोने की चिड़िया GT", cls: "Golden supercar", clsHi: "सोने की सुपरकार" },
+  monster: { name: "Velto Haathi", nameHi: "वेल्टो हाथी", cls: "Monster truck", clsHi: "मॉन्स्टर ट्रक" },
+  rocketauto: { name: "Rocket Auto", nameHi: "रॉकेट ऑटो", cls: "Turbo auto-rickshaw", clsHi: "टर्बो ऑटो-रिक्शा" },
+  khatola: { name: "Udan Khatola", nameHi: "उड़न खटोला", cls: "Flying cot", clsHi: "उड़ने वाली खाट" },
   rowboat: { name: "Nishad Naav", nameHi: "निषाद नाव", cls: "Rowing boat", clsHi: "चप्पू वाली नाव" },
   motorboat: { name: "Ganga Lehar", nameHi: "गंगा लहर", cls: "Motor boat", clsHi: "मोटर बोट" },
 };
 export const TWO_WHEELERS: readonly VehicleKind[] = ["bike", "cruiser", "sportbike", "scooter"];
+/** Machines that only turn up by a cheat, a purchase or the police: never part of the ordinary traffic. */
+export const SPECIAL_KINDS: readonly VehicleKind[] = ["policejeep", "supercar", "monster", "rocketauto", "khatola"];
 /** Everything that runs on the road. */
-export const LAND_KINDS = (Object.keys(VEHICLE_SPECS) as VehicleKind[]).filter(k => VEHICLE_SPECS[k].cls !== "boat");
+export const LAND_KINDS = (Object.keys(VEHICLE_SPECS) as VehicleKind[]).filter(k => VEHICLE_SPECS[k].cls !== "boat" && VEHICLE_SPECS[k].cls !== "air");
 
 export type VehicleSeat = "driver" | "passenger";
 type V3 = [number, number, number];
@@ -71,17 +84,18 @@ type V3 = [number, number, number];
  */
 export interface SeatPlace { seat: V3; lean: number; hand: V3 | null; foot: V3; turn?: number }
 /** Cars: seat height, floor height, z of the foot of the windscreen, steering-wheel height. India drives on the left, so the wheel is on the right. */
-const CABIN: Partial<Record<VehicleKind, [number, number, number, number]>> = { hatchback: [0.47, 0.285, 1, 0.955], taxi: [0.46, 0.285, 0.94, 0.96], sedan: [0.46, 0.275, 1.04, 0.958], compactsuv: [0.59, 0.325, 1.08, 1.08], suv: [0.74, 0.355, 1.16, 1.185], muv: [0.68, 0.305, 1.32, 1.095], offroader: [0.76, 0.375, 0.96, 1.195] };
+const CABIN: Partial<Record<VehicleKind, [number, number, number, number]>> = { hatchback: [0.47, 0.285, 1, 0.955], taxi: [0.46, 0.285, 0.94, 0.96], sedan: [0.46, 0.275, 1.04, 0.958], compactsuv: [0.59, 0.325, 1.08, 1.08], suv: [0.74, 0.355, 1.16, 1.185], muv: [0.68, 0.305, 1.32, 1.095], offroader: [0.76, 0.375, 0.96, 1.195], policejeep: [0.74, 0.355, 1.16, 1.185], supercar: [0.29, 0.24, 0.98, 0.76], monster: [1.8, 1.42, 1.16, 2.25] };
 /** Every seat of a vehicle: the driver's first, then the rest from the most to the least used. */
 export function vehicleSeats(kind: VehicleKind): { driver: SeatPlace; rest: SeatPlace[] } {
   const [w, , l] = VEHICLE_SPECS[kind].size, cabin = CABIN[kind], at = (x: number, y: number, z: number, lean: number, foot: V3, hand: V3 | null = null, turn = 0): SeatPlace => ({ seat: [x, y, z], lean, hand, foot, turn });
-  if (cabin) { const [y, floor, cowl, wheel] = cabin, x = w * 0.23, z = cowl - 1.06, foot: V3 = [0.1, floor + 0.09, 0.69]; return { driver: at(-x, y, z, -0.16, foot, [0.175, wheel, 0.41]), rest: [at(x, y, z, -0.2, foot), at(0.36, y + 0.03, cowl - 1.94, -0.18, [0.1, floor + 0.09, 0.44]), at(-0.36, y + 0.03, cowl - 1.94, -0.18, [0.1, floor + 0.09, 0.44])] }; }
+  if (cabin) { const [y, floor, cowl, wheel] = cabin, low = kind === "supercar", x = (kind === "monster" ? 1.88 : w) * 0.23, z = cowl - (low ? 1.18 : 1.06), foot: V3 = [0.1, floor + 0.09, low ? 0.78 : 0.69]; if (low) return { driver: at(-x, y, z, -0.62, foot, [0.17, wheel, 0.36]), rest: [at(x, y, z, -0.64, foot)] }; return { driver: at(-x, y, z, -0.16, foot, [0.175, wheel, 0.41]), rest: [at(x, y, z, -0.2, foot), at(0.36, y + 0.03, cowl - 1.94, -0.18, [0.1, floor + 0.09, 0.44]), at(-0.36, y + 0.03, cowl - 1.94, -0.18, [0.1, floor + 0.09, 0.44])] }; }
   switch (kind) {
     case "bike": return { driver: at(0, 0.845, -0.14, 0.2, [0.17, 0.39, 0.11], [0.34, 0.99, 0.385]), rest: [at(0, 0.87, -0.56, 0.05, [0.17, 0.5, 0.17])] };
     case "cruiser": return { driver: at(0, 0.83, -0.16, 0.2, [0.17, 0.39, 0.13], [0.34, 1.03, 0.47]), rest: [at(0, 0.865, -0.66, 0.05, [0.17, 0.5, 0.27])] };
     case "sportbike": return { driver: at(0, 0.835, -0.2, 0.56, [0.17, 0.39, 0.14], [0.34, 0.92, 0.495]), rest: [at(0, 0.965, -0.66, 0.4, [0.17, 0.52, 0.27])] };
     case "scooter": return { driver: at(0, 0.82, -0.18, 0.18, [0.1, 0.415, 0.37], [0.29, 0.99, 0.455]), rest: [at(0, 0.82, -0.62, 0.05, [0.18, 0.42, 0.2])] };
-    case "auto": return { driver: at(0, 0.72, 0.2, 0.1, [0.15, 0.495, 0.42], [0.34, 1.005, 0.3]), rest: [0.33, -0.33].map(x => at(x, 0.79, -0.68, -0.1, [0.09, 0.495, 0.44])) };
+    case "khatola": return { driver: at(0, 0.6, 0.3, 0.04, [0.13, 0.17, 0.42], [0.24, 1.02, 0.42]), rest: [at(0, 0.6, -0.5, -0.06, [0.14, 0.17, 0.42])] };
+    case "auto": case "rocketauto": return { driver: at(0, 0.72, 0.2, 0.1, [0.15, 0.495, 0.42], [0.34, 1.005, 0.3]), rest: [0.33, -0.33].map(x => at(x, 0.79, -0.68, -0.1, [0.09, 0.495, 0.44])) };
     case "erickshaw": return { driver: at(0, 0.84, 0.46, 0.1, [0.14, 0.555, 0.4], [0.32, 1.065, 0.21]), rest: [...[0.3, -0.3].map(x => at(x, 0.81, -1.14, -0.08, [0.09, 0.555, 0.44])), ...[0.3, -0.3].map(x => at(x, 0.81, 0.08, -0.05, [0.09, 0.555, 0.44], null, Math.PI))] };
     case "cyclerickshaw": return { driver: at(0, 0.965, 0.17, 0.44, [0.14, 0.5, 0.17], [0.29, 1.025, 0.45]), rest: [0.22, -0.22].map(x => at(x, 0.84, -0.6, -0.1, [0.08, 0.52, 0.44])) };
     // Heights in a boat are from the waterline. A rower sits with their back to the bow.

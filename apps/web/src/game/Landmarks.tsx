@@ -21,12 +21,13 @@ function Built({ place, solid }: { place: Place; solid: boolean }) {
   useEffect(() => { let on = true, made: THREE.BufferGeometry | null = null; void city.yard?.place(place.id).then(p => { if (!on || !p) return; made = unpack(p); setGeometry(made); }); return () => { on = false; made?.dispose(); }; }, [place]);
   const hull = useMemo(() => { if (!place.hull) return null; const v: number[] = [], r = place.hull; for (let i = 0; i < r.length; i++) { const [ax, az] = r[i], [bx, bz] = r[(i + 1) % r.length], [ox, oz] = place.p; v.push(ax - ox, 0, az - oz, bx - ox, 0, bz - oz, ax - ox, 12, az - oz, bx - ox, 0, bz - oz, bx - ox, 12, bz - oz, ax - ox, 12, az - oz); } return new Float32Array(v); }, [place]);
   return <group position={[place.p[0], 0, place.p[1]]} rotation={[0, place.yaw, 0]} name={place.id}>
-    {geometry && <mesh geometry={geometry} material={modelMaterial()} castShadow receiveShadow />}
+    {geometry && <mesh geometry={geometry} material={modelMaterial()} userData={WIDE} castShadow receiveShadow />}
     {geometry && place.signs?.map((s, i) => <SignText key={i} position={s.p} rotation={[0, s.turn ?? 0, 0]} fontSize={s.size} color={s.color}>{english && s.en ? s.en : s.text}</SignText>)}
     {solid && (place.solid || hull) && <RigidBody type="fixed" colliders={false}>{place.solid?.map((b, i) => <CuboidCollider key={i} args={[b[3], b[4], b[5]]} position={[b[0], b[1], b[2]]} />)}{hull && <TrimeshCollider args={[hull, Uint32Array.from({ length: hull.length / 3 }, (_, i) => i)]} />}</RigidBody>}
   </group>;
 }
 
+const WIDE = { wide: true };
 export function Landmarks({ geo, solid = true }: { geo: GeoData; solid?: boolean }) {
   const places = useMemo(() => placesOf(geo), [geo]), [shown, setShown] = useState<string[]>([]), [touch, setTouch] = useState<string[]>([]), at = useRef(0);
   useFrame(({ clock }) => {

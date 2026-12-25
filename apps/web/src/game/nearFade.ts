@@ -24,3 +24,7 @@ export function nearFade<T extends THREE.Material>(mat: T, radius = 1.6): T {
   mat.customProgramCacheKey = () => (key ? key() : "") + "|nearFade" + radius;
   return mat;
 }
+/** Is the camera inside a vehicle of this size standing at (x, y, z)? Then that vehicle is left undrawn: a lorry that closes up behind her would otherwise swallow the whole view. */
+export function swallowed(cam: { x: number; y: number; z: number }, x: number, y: number, z: number, yaw: number, size: readonly [number, number, number], gap = 0.4) {
+  const dx = cam.x - x, dz = cam.z - z; if (Math.abs(dx) > 9 || Math.abs(dz) > 9) return false; const s = Math.sin(yaw), c = Math.cos(yaw); return Math.abs(dx * c - dz * s) < size[0] / 2 + gap && Math.abs(dx * s + dz * c) < size[2] / 2 + gap && cam.y > y - size[1] / 2 - gap && cam.y < y + size[1] / 2 + gap;
+}

@@ -24,6 +24,8 @@ export class Mesher {
     for (let i = 0; i < pos.length; i += 3) { _p.set(pos[i], pos[i + 1], pos[i + 2]).applyMatrix4(m); _n.set(nor[i], nor[i + 1], nor[i + 2]).applyMatrix3(_nm).normalize(); this.pos.push(_p.x, _p.y, _p.z); this.nor.push(_n.x, _n.y, _n.z); this.col.push(this.c.r, this.c.g, this.c.b); this.pbr.push(this.r, this.k, this.g); }
     for (let i = 0; i < idx.length; i += 3) if (flip) this.idx.push(base + idx[i], base + idx[i + 2], base + idx[i + 1]); else this.idx.push(base + idx[i], base + idx[i + 1], base + idx[i + 2]); return this;
   }
+  /** Another finished model, with the colours it has. */
+  model(g: THREE.BufferGeometry) { const base = this.pos.length / 3, p = g.getAttribute("position"), n = g.getAttribute("normal"), c = g.getAttribute("color"), q = g.getAttribute("aPbr"); this.mesh(p.array, n.array, g.getIndex()!.array); for (let v = 0; v < p.count; v++) for (let i = 0; i < 3; i++) { this.col[(base + v) * 3 + i] = c.getComponent(v, i); this.pbr[(base + v) * 3 + i] = q.getComponent(v, i); } return this; }
   add(g: THREE.BufferGeometry) { const p = g.getAttribute("position"), n = g.getAttribute("normal"), i = g.getIndex(); this.mesh(p.array, n.array, i ? i.array : Array.from({ length: p.count }, (_, k) => k)); g.dispose(); return this; }
   /** Block centred at (x, y, z); `bevel` rounds its edges so they catch the light. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, bevel = 0) {

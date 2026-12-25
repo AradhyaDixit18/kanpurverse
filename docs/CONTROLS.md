@@ -12,9 +12,10 @@ The same list is in the game: start menu → Controls, or F1 while playing (`app
 | Sneak | X |
 | Jump, climb, vault | Space |
 | Look | Mouse (click once to lock it) |
-| Talk, enter, take | E or F |
+| Talk, enter, take, catch a train | E or F |
+| Take the vehicle that has stopped in front of her | F |
 | Longer tasks: open, load, sit | Hold E |
-| Strike, or shoot while aiming | Left click or K |
+| Strike or shoot; hold it with a carbine or a rifle | Left click or K |
 | Guard, or aim | Right click or Z |
 | Weapon wheel | Tab |
 | Reload | R |
@@ -30,7 +31,10 @@ The same list is in the game: start menu → Controls, or F1 while playing (`app
 | Accelerate, brake, steer | W, S, A D |
 | Handbrake | Space |
 | Get out | F |
-| Horn | H |
+| Horn; siren in a police jeep | H |
+| Radio: four stations, or off | N |
+| Boost in the special vehicles; down in the flying cot | Shift |
+| Shoot from the window, change the weapon | Right click and left click, T |
 | Headlamps | L |
 | Indicators, hazard lights | Z, X, B |
 | Fill up at the pump | Y |
@@ -47,7 +51,7 @@ The same list is in the game: start menu → Controls, or F1 while playing (`app
 
 ## Game
 
-Map M, story and missions J, inventory I, photo mode P, help F1, pause Esc.
+Map M, story and missions J, inventory I, cheat code box `, photo mode P, help F1, pause Esc.
 
 ## Phone and gamepad
 
