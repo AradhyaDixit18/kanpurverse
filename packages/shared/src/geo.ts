@@ -22,10 +22,21 @@ export const ANCHORS: Record<string, Anchor> = {
   christ_church: { id: "christ_church", name: "Christ Church", nameHi: "क्राइस्ट चर्च", p: [639, -168], source: "osm", note: "OSM building" },
   lal_imli: { id: "lal_imli", name: "Lal Imli Mills", nameHi: "लाल इमली मिल", p: [-800, -800], source: "osm", note: "OSM building cluster 'Lal Imli Complex'" },
   anandeshwar: { id: "anandeshwar", name: "Baba Anandeshwar Temple", nameHi: "बाबा आनंदेश्वर मंदिर", p: [-400, -1942], source: "osm", note: "OSM place_of_worship (Parmat, Ganga bank)" },
-  moti_jheel: { id: "moti_jheel", name: "Moti Jheel", nameHi: "मोती झील", p: ll(26.4775, 80.3365), source: "approx", note: "published coordinates; lake polygon not in extract yet (water=lake query pending)" },
-  jk_temple: { id: "jk_temple", name: "JK Temple", nameHi: "जे.के. मंदिर", p: ll(26.4869, 80.3284), source: "approx", note: "published coordinates (Sarvodaya Nagar)" },
+  moti_jheel: { id: "moti_jheel", name: "Moti Jheel", nameHi: "मोती झील", p: [-3270, -820], source: "osm", note: "centre of the northern of the two mapped reservoirs, beside Kargil Park; position checked against Google Maps" },
+  jheel_pier: { id: "jheel_pier", name: "Moti Jheel Boat Club", nameHi: "मोती झील बोट क्लब", p: [-3222, -747], source: "osm", note: "mapped pier on the east bank of the northern reservoir" },
+  kargil_park: { id: "kargil_park", name: "Kargil Park", nameHi: "कारगिल पार्क", p: [-3285, -670], source: "osm", note: "OSM park around both reservoirs" },
+  japani_garden: { id: "japani_garden", name: "Japani Garden", nameHi: "जापानी गार्डन", p: [-3022, -880], source: "osm", note: "OSM garden" },
+  gumti: { id: "gumti", name: "Gumti No. 5", nameHi: "गुमटी नंबर पाँच", p: [-3100, 200], source: "osm", note: "cluster of mapped shops around Gumti Gurudwara" },
+  rave_moti: { id: "rave_moti", name: "Rave@Moti", nameHi: "रेव मोती", p: [-4684, -1284], source: "osm", note: "OSM building footprint centroid" },
+  zoo: { id: "zoo", name: "Kanpur Zoological Park", nameHi: "कानपुर प्राणी उद्यान", p: [-4633, -3379], source: "osm", note: "OSM tourism=zoo node" },
+  ganga_barrage: { id: "ganga_barrage", name: "Ganga Barrage", nameHi: "गंगा बैराज", p: [-2821, -4460], source: "osm", note: "middle of the mapped barrage bridge" },
+  atal_ghat: { id: "atal_ghat", name: "Atal Ghat", nameHi: "अटल घाट", p: [-2800, -3575], source: "osm", note: "OSM park polygon beside the barrage" },
+  ghantaghar: { id: "ghantaghar", name: "Ghantaghar", nameHi: "घंटाघर", p: [204, 1462], source: "approx", note: "clock tower crossing at the foot of the Ghantaghar flyover" },
+  kem_hall: { id: "kem_hall", name: "Kanpur Sangrahalaya (KEM Hall)", nameHi: "कानपुर संग्रहालय", p: [1494, 348], source: "osm", note: "OSM building, Phool Bagh" },
+  gurudwara_gumti: { id: "gurudwara_gumti", name: "Gumti Gurudwara", nameHi: "गुमटी गुरुद्वारा", p: [-2986, 85], source: "osm", note: "OSM place of worship" },
+  jk_temple: { id: "jk_temple", name: "JK Temple", nameHi: "जे.के. मंदिर", p: [-4152, -396], source: "osm", note: "OSM building footprint centroid" },
   chunniganj: { id: "chunniganj", name: "Chunniganj", nameHi: "चुन्नीगंज", p: [-990, -784], source: "osm", note: "OSM metro station node" },
   nayaganj: { id: "nayaganj", name: "Nayaganj", nameHi: "नयागंज", p: [1246, 650], source: "osm", note: "OSM metro station node" },
 };
-/** Playable extent (metres from origin). Matches the Overpass bbox (~5 km × 5 km). */
-export const GEO_WORLD_SIZE = 5200;
+/** Playable extent (metres across, centred on the origin). The mapped city runs from Geeta Nagar in the west to the Cantonment in the east. */
+export const GEO_WORLD_SIZE = 11_400;
