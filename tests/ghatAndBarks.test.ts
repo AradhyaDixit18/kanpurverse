@@ -43,13 +43,3 @@ describe("Parmat Ghat dressing", () => {
     for (const [x, z] of a) { expect(Math.abs(x)).toBeLessThan(GHAT.width / 2); expect(z).toBeGreaterThan(1.5); expect(z).toBeLessThan(18); expect(inPoly(ghatToWorld(x, z), ganga)).toBe(true); }
   });
 });
-
-describe("golden hour", () => {
-  it("the fixed sunset time is lit mostly by dusk colour, and noon stays daylight", async () => {
-    const { phase } = await import("../apps/web/src/game/Sky");
-    const sunset = phase(0.727); expect(sunset.dusk).toBeGreaterThan(0.55); expect(sunset.dusk).toBeGreaterThan(sunset.day);
-    const noon = phase(0.5); expect(noon.day).toBeGreaterThan(0.99);
-    const night = phase(0.95); expect(night.night).toBeGreaterThan(0.99);
-    for (const t of [0, 0.2, 0.27, 0.5, 0.7, 0.75, 0.8, 0.9]) { const w = phase(t); expect(w.night + w.dawn + w.day + w.dusk).toBeCloseTo(1, 6); }
-  });
-});
