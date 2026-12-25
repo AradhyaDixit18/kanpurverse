@@ -42,7 +42,7 @@ export function carField(kind: VehicleKind) {
     const a = Math.abs(x), u = Math.abs(z) / hl, plan = u < 1 ? Math.pow(1 - Math.pow(u, c.plan), 0.42) : 0, rf = Math.hypot(z - ax.front, y - R), rr = Math.hypot(z - ax.rear, y - R), r = Math.min(rf, rr);
     const swell = c.flare * Math.exp(-(((r - Ra - 0.03) / 0.09) ** 2)), low = y < 0.62 ? 0.075 * ((0.62 - y) / 0.4) ** 2 : 0.05 * ((y - 0.62) / 0.42) ** 2, crease = 0.012 * clamp((y - belt + 0.2) / 0.03, 0, 1);
     const side = (a - (w - 0.012 - Math.max(0, c.flare - 0.014)) * plan - swell + low + crease) * 0.94, body = smax(P(z, y), side, c.round), t = clamp((y - belt) / (H - belt), 0, 1.1), zc = z + bow * (a / w) ** 2 * (z > c.peak[0] ? 1 : -0.7), wall = (a - (w - 0.075 - (c.tumble - 0.075) * Math.pow(t, 1.25)) * (0.55 + 0.45 * plan)) * 0.93;
-    let d = smin(body, smax(C(zc, y), wall, c.round * 1.15), 0.035); const cut = Math.max(r - Ra, w - 0.3 - a); d = smax(d, -cut, 0.012); return d;
+    let d = smin(body, smax(C(zc, y), wall, c.round * 1.15), 0.035); const cut = Math.max(r - Ra + 0.022, w - 0.3 - a); d = smax(d, -cut, 0.012); return d;
   };
 }
 const meshes = new Map<string, THREE.BufferGeometry>();
@@ -72,6 +72,7 @@ const COMMON = `
 `;
 const BODY = `
   { vec3 p = vRaw, n = normalize(vRn); float ax = abs(p.x), y = p.y, z = p.z, px = max(length(fwidth(p)) * 0.75, 0.0006); cCoat = 1.0; cGlow = vec3(0.0); cBend = vec3(0.0);
+    float arch = min(length(vec2(z - uQ[13].x, y - uQ[13].w)), length(vec2(z - uQ[13].y, y - uQ[13].w))); if (arch < uQ[13].z && ax > uQ[12].z + 0.1 && abs(n.x) > 0.35) discard; // the mesh cuts the wheel arch a little small; the exact circle is cut here
     vec3 c = uPaint; cRough = 0.36; cMetal = 0.42; float bl = mix(uQ[0].y, uQ[0].x, clamp((z - uQ[0].w) / (uQ[0].z - uQ[0].w), 0.0, 1.0)), glass = 9.0;
     if (uQ[12].w > 0.5) c = y > bl - 0.02 && y < uQ[1].x + 0.03 && abs(n.x) > 0.5 ? c : (y > bl - 0.02 ? vec3(0.78, 0.52, 0.03) : vec3(0.012));
     if (abs(n.x) > 0.42 && y > bl - 0.12) { // side windows, with black pillars
@@ -92,7 +93,7 @@ const BODY = `
       // grille, lower intake, number-plate recess
       if (n.z > 0.25 && z > uQ[14].x - 0.45) { float d = rbox(vec2(ax, y - uQ[9].x), uQ[9].yz, uQ[9].w), e = rbox(vec2(ax, y - uQ[10].x), uQ[10].yz, uQ[10].w), m = min(d, e); if (m < 0.0) { vec2 h = vec2(p.x, y) * 46.0; h.x += 0.5 * floor(h.y); float hole = cs(0.18, 0.36, max(abs(fract(h.x) - 0.5), abs(fract(h.y) - 0.5))); c = mix(vec3(0.006), vec3(0.03), hole); cRough = 0.6; cMetal = 0.1; cCoat = 0.0; if (d < 0.0 && abs(y - uQ[9].x) < 0.008) { c = vec3(0.62); cRough = 0.16; cMetal = 1.0; } } else if (d < 0.012) { c = vec3(0.6); cRough = 0.15; cMetal = 1.0; } else if (e < 0.012) { c = vec3(0.02); cRough = 0.7; cCoat = 0.0; } }
       // dark cladding, sills and wheel wells
-      float ra = min(length(vec2(z - uQ[13].x, y - uQ[13].w)), length(vec2(z - uQ[13].y, y - uQ[13].w))); bool well = ra < uQ[13].z + 0.004; float clad = uQ[12].x; if (well || y < uQ[14].y + 0.045 || n.y < -0.6) { c = vec3(0.014); cRough = 0.9; cMetal = 0.0; cCoat = 0.0; } else if (clad > 0.0 && (ra < uQ[13].z + 0.05 || y < uQ[14].y + clad)) { c = vec3(0.022); cRough = 0.72; cMetal = 0.0; cCoat = 0.0; }
+      float ra = min(length(vec2(z - uQ[13].x, y - uQ[13].w)), length(vec2(z - uQ[13].y, y - uQ[13].w))); bool well = ra < uQ[13].z - 0.004; float clad = uQ[12].x; if (well || y < uQ[14].y + 0.045 || n.y < -0.6) { c = vec3(0.014); cRough = 0.9; cMetal = 0.0; cCoat = 0.0; } else if (clad > 0.0 && (ra < uQ[13].z + 0.05 || y < uQ[14].y + clad)) { c = vec3(0.022); cRough = 0.72; cMetal = 0.0; cCoat = 0.0; }
       if (clad > 0.0 && n.y > 0.55 && y > uQ[3].y && abs(ax - uQ[3].w - 0.03) < 0.02) { c = vec3(0.4); cRough = 0.3; cMetal = 0.9; } // roof rails
       // dust thrown up by the wheels
       float film = cn(vec2(z * 5.0, y * 9.0)) * 0.6 + cn(vec2(z * 23.0, y * 31.0)) * 0.4, low = cs(uQ[14].y + 0.55, uQ[14].y, y) * (0.35 + 0.5 * film) + 0.05 * film + 0.12 * cs(0.6, 1.0, n.y) * film; low *= (1.0 - 0.6 * uWet) * (well ? 0.12 : 1.0); c = mix(c, vec3(0.32, 0.265, 0.2), clamp(low, 0.0, 0.6)); cRough = mix(cRough, 0.8, clamp(low * 1.1, 0.0, 0.7)); cCoat *= 1.0 - clamp(low * 1.2, 0.0, 0.85);
