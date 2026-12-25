@@ -29,16 +29,16 @@ export interface SpeciesSpec {
 }
 
 export const SPECIES: Record<Species, SpeciesSpec> = {
-  neem:       { name: "Neem", nameHi: "नीम", trunkH: [3.2, 4.2], trunkR: [0.22, 0.34], trunkColor: "#6a5646", blobs: 5, spread: 1.5, blobR: [1.5, 2.1], squash: 0.82, lift: 0.9, greens: ["#4f7a38", "#5b8740", "#456f33", "#668f45"] , clear: 3.5 },
-  peepal:     { name: "Peepal", nameHi: "पीपल", trunkH: [3.6, 4.8], trunkR: [0.26, 0.4], trunkColor: "#8a8478", blobs: 6, spread: 1.9, blobR: [1.6, 2.3], squash: 0.8, lift: 0.8, greens: ["#6f9a3e", "#7aa545", "#5f8a38", "#84ad4a"] , clear: 3.5 },
-  banyan:     { name: "Banyan", nameHi: "बरगद", trunkH: [2.8, 3.4], trunkR: [0.5, 0.7], trunkColor: "#7d7466", blobs: 8, spread: 3.6, blobR: [2.0, 2.8], squash: 0.52, lift: 0.7, greens: ["#3f6b30", "#4a7736", "#385f2b"], roots: true , clear: 3.2 },
-  mango:      { name: "Mango", nameHi: "आम", trunkH: [2.4, 3.2], trunkR: [0.28, 0.42], trunkColor: "#4e3a2b", blobs: 5, spread: 1.5, blobR: [1.7, 2.3], squash: 0.85, lift: 0.8, greens: ["#2f5a2a", "#386532", "#2a5126", "#3f7036"], fruit: { kind: "mango", perBlob: [3, 6], size: 1, seasons: ["summer", "monsoon"] } , clear: 3.5 },
-  ashoka:     { name: "Ashoka", nameHi: "अशोक", trunkH: [2.6, 3.4], trunkR: [0.16, 0.24], trunkColor: "#5d4a3a", blobs: 4, spread: 0.45, blobR: [1.0, 1.35], squash: 1.5, lift: 1.4, greens: ["#2f5f33", "#376b3a", "#2a5530"] , clear: 3.2 },
-  gulmohar:   { name: "Gulmohar", nameHi: "गुलमोहर", trunkH: [3.0, 3.8], trunkR: [0.22, 0.32], trunkColor: "#6e5b49", blobs: 6, spread: 2.3, blobR: [1.5, 2.0], squash: 0.6, lift: 0.8, greens: ["#6d9a3c", "#78a443", "#5f8b36"], flower: { seasons: ["summer"], colors: ["#d8472b", "#e8642a", "#cf3a2a"], share: 0.8 } , clear: 3.5 },
-  amaltas:    { name: "Amaltas", nameHi: "अमलतास", trunkH: [2.8, 3.6], trunkR: [0.16, 0.26], trunkColor: "#6a5a49", blobs: 5, spread: 1.7, blobR: [1.2, 1.7], squash: 0.75, lift: 0.9, greens: ["#7aa545", "#86af4c", "#6f9a3e"], flower: { seasons: ["summer"], colors: ["#e8c433", "#dcae2a", "#f0d04a"], share: 0.85 } , clear: 3.5 },
-  jamun:      { name: "Jamun", nameHi: "जामुन", trunkH: [3.0, 4.0], trunkR: [0.24, 0.36], trunkColor: "#5a4a3c", blobs: 5, spread: 1.3, blobR: [1.5, 2.1], squash: 1.0, lift: 1.0, greens: ["#2d5a33", "#356638", "#285029", "#3b6e3c"], fruit: { kind: "jamun", perBlob: [6, 11], size: 1, seasons: ["monsoon"] } , clear: 3.5 },
+  neem: { name: "Neem", nameHi: "नीम", trunkH: [3.2, 4.2], trunkR: [0.22, 0.34], trunkColor: "#6a5646", blobs: 5, spread: 1.5, blobR: [1.5, 2.1], squash: 0.82, lift: 0.9, greens: ["#4f7a38", "#5b8740", "#456f33", "#668f45"] , clear: 3.5 },
+  peepal: { name: "Peepal", nameHi: "पीपल", trunkH: [3.6, 4.8], trunkR: [0.26, 0.4], trunkColor: "#8a8478", blobs: 6, spread: 1.9, blobR: [1.6, 2.3], squash: 0.8, lift: 0.8, greens: ["#6f9a3e", "#7aa545", "#5f8a38", "#84ad4a"] , clear: 3.5 },
+  banyan: { name: "Banyan", nameHi: "बरगद", trunkH: [2.8, 3.4], trunkR: [0.5, 0.7], trunkColor: "#7d7466", blobs: 8, spread: 3.6, blobR: [2.0, 2.8], squash: 0.52, lift: 0.7, greens: ["#3f6b30", "#4a7736", "#385f2b"], roots: true , clear: 3.2 },
+  mango: { name: "Mango", nameHi: "आम", trunkH: [2.4, 3.2], trunkR: [0.28, 0.42], trunkColor: "#4e3a2b", blobs: 5, spread: 1.5, blobR: [1.7, 2.3], squash: 0.85, lift: 0.8, greens: ["#2f5a2a", "#386532", "#2a5126", "#3f7036"], fruit: { kind: "mango", perBlob: [3, 6], size: 1, seasons: ["summer", "monsoon"] } , clear: 3.5 },
+  ashoka: { name: "Ashoka", nameHi: "अशोक", trunkH: [2.6, 3.4], trunkR: [0.16, 0.24], trunkColor: "#5d4a3a", blobs: 4, spread: 0.45, blobR: [1.0, 1.35], squash: 1.5, lift: 1.4, greens: ["#2f5f33", "#376b3a", "#2a5530"] , clear: 3.2 },
+  gulmohar: { name: "Gulmohar", nameHi: "गुलमोहर", trunkH: [3.0, 3.8], trunkR: [0.22, 0.32], trunkColor: "#6e5b49", blobs: 6, spread: 2.3, blobR: [1.5, 2.0], squash: 0.6, lift: 0.8, greens: ["#6d9a3c", "#78a443", "#5f8b36"], flower: { seasons: ["summer"], colors: ["#d8472b", "#e8642a", "#cf3a2a"], share: 0.8 } , clear: 3.5 },
+  amaltas: { name: "Amaltas", nameHi: "अमलतास", trunkH: [2.8, 3.6], trunkR: [0.16, 0.26], trunkColor: "#6a5a49", blobs: 5, spread: 1.7, blobR: [1.2, 1.7], squash: 0.75, lift: 0.9, greens: ["#7aa545", "#86af4c", "#6f9a3e"], flower: { seasons: ["summer"], colors: ["#e8c433", "#dcae2a", "#f0d04a"], share: 0.85 } , clear: 3.5 },
+  jamun: { name: "Jamun", nameHi: "जामुन", trunkH: [3.0, 4.0], trunkR: [0.24, 0.36], trunkColor: "#5a4a3c", blobs: 5, spread: 1.3, blobR: [1.5, 2.1], squash: 1.0, lift: 1.0, greens: ["#2d5a33", "#356638", "#285029", "#3b6e3c"], fruit: { kind: "jamun", perBlob: [6, 11], size: 1, seasons: ["monsoon"] } , clear: 3.5 },
   eucalyptus: { name: "Eucalyptus", nameHi: "सफ़ेदा", trunkH: [5.4, 7.4], trunkR: [0.14, 0.22], trunkColor: "#cdc5b4", blobs: 3, spread: 0.9, blobR: [1.0, 1.4], squash: 1.15, lift: 1.0, greens: ["#6f8f78", "#7b9a82", "#668670"] , clear: 4.0 },
-  guava:      { name: "Guava", nameHi: "अमरूद", trunkH: [1.5, 2.1], trunkR: [0.1, 0.16], trunkColor: "#8b7358", blobs: 4, spread: 0.8, blobR: [0.9, 1.25], squash: 0.85, lift: 0.8, greens: ["#82ad4e", "#8ab655", "#779f47"], fruit: { kind: "guava", perBlob: [2, 4], size: 1, seasons: ["monsoon", "winter"] } , clear: 1.2 },
+  guava: { name: "Guava", nameHi: "अमरूद", trunkH: [1.5, 2.1], trunkR: [0.1, 0.16], trunkColor: "#8b7358", blobs: 4, spread: 0.8, blobR: [0.9, 1.25], squash: 0.85, lift: 0.8, greens: ["#82ad4e", "#8ab655", "#779f47"], fruit: { kind: "guava", perBlob: [2, 4], size: 1, seasons: ["monsoon", "winter"] } , clear: 1.2 },
 };
 export const SPECIES_LIST = Object.keys(SPECIES) as Species[];
 
@@ -151,7 +151,9 @@ export function valueNoise(x: number, z: number, seed = 0) {
 
 export interface TreeSite { x: number; z: number; species: Species; seed: number; scale: number; where: "road" | "park" }
 export interface SiteRoad { id: number; cls: string; w: number; pts: P2[]; bridge?: boolean }
-export interface SiteInput { roads: SiteRoad[]; buildings: { pts: P2[] }[]; rails: { pts: P2[] }[]; water: { pts: P2[] }[]; parks: { id?: number; pts: P2[] }[]; avoid: { x: number; z: number; r: number }[] }
+export interface SiteInput { roads: SiteRoad[]; buildings: { pts: P2[] }[]; rails: { pts: P2[] }[]; water: { pts: P2[] }[]; parks: { id?: number; pts: P2[] }[]; avoid: { x: number; z: number; r: number }[];
+  /** Area whose open yards, compounds and back gardens also get trees. */
+  yards?: { x0: number; z0: number; x1: number; z1: number } }
 
 const SPACING: Record<string, number> = { primary: 24, secondary: 21, tertiary: 18, unclassified: 19, residential: 15, living_street: 13 };
 
@@ -173,13 +175,14 @@ export function treeSites(inp: SiteInput, seed = 1): TreeSite[] {
   for (const r of inp.roads) for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1]; roadGrid.add(Math.min(a[0], b[0]) - 8, Math.min(a[1], b[1]) - 8, Math.max(a[0], b[0]) + 8, Math.max(a[1], b[1]) + 8, { a, b, w: r.w, id: r.id }); }
   for (const b of inp.buildings) { const bb = bbox(b.pts); bGrid.add(bb.x0 - 1, bb.z0 - 1, bb.x1 + 1, bb.z1 + 1, b.pts); }
   for (const r of inp.rails) for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1]; railGrid.add(Math.min(a[0], b[0]) - 8, Math.min(a[1], b[1]) - 8, Math.max(a[0], b[0]) + 8, Math.max(a[1], b[1]) + 8, { a, b }); }
+  const waters = inp.water.map(w => ({ pts: w.pts, bb: bbox(w.pts) }));
   const taken = new Grid<P2>(8); const out: TreeSite[] = [];
   const free = (x: number, z: number, ownRoad: number | null): boolean => {
     const p: P2 = [x, z];
     for (const s of roadGrid.at(x, z)) { if (s.id === ownRoad) continue; if (distToSegment(p, s.a, s.b) < s.w / 2 + 1.3) return false; }
     for (const poly of bGrid.at(x, z)) if (pointInPoly(p, poly)) return false;
     for (const s of railGrid.at(x, z)) if (distToSegment(p, s.a, s.b) < 6) return false;
-    for (const w of inp.water) { const bb = bbox(w.pts); if (x > bb.x0 - 1 && x < bb.x1 + 1 && z > bb.z0 - 1 && z < bb.z1 + 1 && pointInPoly(p, w.pts)) return false; }
+    for (const { pts, bb } of waters) { if (x > bb.x0 - 1 && x < bb.x1 + 1 && z > bb.z0 - 1 && z < bb.z1 + 1 && pointInPoly(p, pts)) return false; }
     for (const a of inp.avoid) if (Math.hypot(a.x - x, a.z - z) < a.r + 2) return false;
     for (const t of taken.at(x, z)) if (Math.hypot(t[0] - x, t[1] - z) < 7) return false;
     return true;
@@ -209,5 +212,12 @@ export function treeSites(inp: SiteInput, seed = 1): TreeSite[] {
     const rr = rng(seed * 104729 + Math.round(bb.x0 * 3 + bb.z0 * 7)); let tries = 0, made = 0;
     while (made < n && tries++ < n * 12) { const x = lerp(bb.x0, bb.x1, rr()), z = lerp(bb.z0, bb.z1, rr()); if (!pointInPoly([x, z], p.pts)) continue; const before = out.length; place(x, z, pickSpecies(rr(), PARK_WEIGHTS), rr, "park", null); if (out.length > before) made++; }
   }
+  if (inp.yards) { // neem and ashoka behind compound walls: one try per 30 m square, more in the leafy neighbourhoods
+    const { x0, z0, x1, z1 } = inp.yards, C = 30; for (let cx = Math.floor(x0 / C); cx * C < x1; cx++) for (let cz = Math.floor(z0 / C); cz * C < z1; cz++) {
+      const rr = rng(seed * 6151 + cx * 7349 + cz * 104147), x = (cx + rr()) * C, z = (cz + rr()) * C; if (rr() > 0.18 + 0.75 * valueNoise(x / 420, z / 420, seed + 5)) continue;
+      if (bGrid.at(x, z).some(poly => poly.some((a, i) => distToSegment([x, z], a, poly[(i + 1) % poly.length]) < 2.6)) || roadGrid.at(x, z).some(s => distToSegment([x, z], s.a, s.b) < s.w / 2 + 3.4)) continue;
+      place(x, z, pickSpecies(rr(), PARK_WEIGHTS), rr, "park", null); }
+  }
   return out;
 }
+
