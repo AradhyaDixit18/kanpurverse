@@ -15,8 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "apps/web/public/geo/kanpur.json"
 AUDIT = ROOT / "docs/geo_provenance.json"
 
-# Central Kanpur: Moti Jheel / Civil Lines / Mall Road / Phool Bagh / Kanpur Central / Green Park / JK Temple (Sarvodaya Nagar)
-BBOX = (26.448, 80.318, 26.492, 80.368)          # south, west, north, east
+# Central Kanpur, 8 km by 7.5 km: Kanpur Central and the old city in the south-east, Mall Road and Phool Bagh, west to the real
+# Moti Jheel, JK Temple, Rave@Moti and the zoo, north over the Ganga to the barrage
+BBOX = (26.446, 80.292, 26.5125, 80.372) # south, west, north, east
 CENTER = (26.4700, 80.3470)                      # Mall Road ~ Civil Lines Road junction becomes world origin
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
 
@@ -157,7 +158,7 @@ def main():
     AUDIT.write_text(json.dumps(prov, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"wrote {OUT} ({OUT.stat().st_size // 1024} kB)"); print(json.dumps(prov["counts"])); print("named roads:", len(named)); print("stations:", prov["stations"])
 
-def clip_rect(pts, lim=5000.0):
+def clip_rect(pts, lim=7000.0):
     """Sutherland-Hodgman clip of a polygon to the square [-lim, lim]^2 (keeps the Ganga relation's ring local)."""
     def clip_edge(poly, inside, inter):
         out = []
