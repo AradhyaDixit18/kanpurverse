@@ -3,7 +3,7 @@
 import { RoadIndex } from "./roadIndex";
 import { ROADS } from "@kanpurverse/shared";
 
-export interface Seg { a: [number, number]; b: [number, number]; w: number; name?: string; cls?: string; len: number; dx: number; dz: number; nx: number; nz: number }
+export interface Seg { a: [number, number]; b: [number, number]; w: number; pw?: number; name?: string; cls?: string; len: number; dx: number; dz: number; nx: number; nz: number }
 export interface GeoData {
   /** `w` is the carriageway and `pw` the footpath on each side, both measured between the real building fronts. */
   roads: { id: number; name?: string; nameHi?: string; cls: string; w: number; pw?: number; lanes: number; oneway: boolean; bridge: boolean; pts: [number, number][] }[];
@@ -34,7 +34,7 @@ export function onRoadsChange(fn: () => void) { listeners.add(fn); return () => 
 
 export function setGeo(g: GeoData) {
   geo = g; const out: Seg[] = [], up: Seg[] = []; footprints = new Footprints([...g.buildings, ...(g.outlines ?? [])]);
-  for (const r of g.roads) { if (r.cls === "service" && r.pts.length < 3) continue; for (let i = 0; i + 1 < r.pts.length; i++) { const s = mk(r.pts[i], r.pts[i + 1], r.w, r.name, r.cls); if (s.len >= 6) (raised(r) ? up : out).push(s); } }
+  for (const r of g.roads) { if (r.cls === "service" && r.pts.length < 3) continue; for (let i = 0; i + 1 < r.pts.length; i++) { const s = mk(r.pts[i], r.pts[i + 1], r.w, r.name, r.cls); s.pw = r.pw; if (s.len >= 6) (raised(r) ? up : out).push(s); } }
   segs = out; decks = up; index = new RoadIndex(segs); version++; listeners.forEach(f => f());
 }
 /** Segments near a point (cheap filter; callers memoise). */
