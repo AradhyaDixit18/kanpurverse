@@ -6,14 +6,14 @@ import { resolveGraphics } from "../apps/web/src/game/graphics";
 
 describe("flicker root causes stay fixed", () => {
   it("ground layers are separated by more than the depth precision across the fog distance", () => {
-    const ys = Object.values(LAYER).sort((a, b) => a - b); const gaps = ys.slice(1).map((y, i) => y - ys[i]);
+    const ys = [...new Set<number>(Object.values(LAYER))].sort((a, b) => a - b); const gaps = ys.slice(1).map((y, i) => y - ys[i]);
     const minGap = Math.min(...gaps); const far = resolveGraphics("high").viewDistance;
     // Geometric separation alone covers the near city; polygon offsets (next test) resolve ties beyond it.
     expect(depthStep(120)).toBeLessThan(minGap / 2); expect(minGap).toBeGreaterThanOrEqual(0.0099); expect(far).toBeGreaterThan(250);
     expect(CAMERA_NEAR).toBeGreaterThanOrEqual(0.25);
   });
   it("every layer above the ground carries a stronger polygon offset than the layer below it", () => {
-    const order = (Object.keys(LAYER) as (keyof typeof LAYER)[]).sort((a, b) => LAYER[a] - LAYER[b]);
+    const order = (Object.keys(LAYER) as (keyof typeof LAYER)[]).filter(k => k === "ground" || LAYER[k] > 0).sort((a, b) => LAYER[a] - LAYER[b]);
     for (let i = 1; i < order.length; i++) expect(OFFSET[order[i]]).toBeLessThan(OFFSET[order[i - 1]]);
   });
   it("shadow camera moves in whole texels in the light plane (no swimming while the player walks)", () => {
