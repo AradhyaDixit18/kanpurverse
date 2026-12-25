@@ -6,14 +6,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { getRoads, roadsVersion, onRoadsChange } from "./roads";
+import { getRoads, getRoutes, roadsVersion, onRoadsChange } from "./roads";
 import { buildRoadGraph, route, offRoute, type RoadGraph } from "./gps";
 import { useStore } from "../state/store";
 import { playerPos } from "./refs";
 import { LAYER } from "./layers";
 
 let graph: RoadGraph | null = null; let graphVer = -1;
-export function roadGraph() { const v = roadsVersion(); if (!graph || graphVer !== v) { graph = buildRoadGraph(getRoads()); graphVer = v; } return graph; }
+export function roadGraph() { const v = roadsVersion(); if (!graph || graphVer !== v) { graph = buildRoadGraph(getRoutes()); graphVer = v; } return graph; }
 
 /** Current destination: mission objective first, then the map waypoint. */
 export function currentDestination(): { p: [number, number]; label: string } | undefined {
