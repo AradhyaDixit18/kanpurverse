@@ -107,8 +107,8 @@ function dress(o: TileBlocks, p: Plot, ax: number, az: number, tx: number, tz: n
     for (let j = 0; j < units; j++) { const u = j * uw, r = R(11, j);
       if (j === stairs) { open(u + uw * 0.18, 0.2, 1.05, 2.15, OPENING.door, new THREE.Color(pick(DOORS, r))); if (uw > 2.9) open(u + uw * 0.18 + 1.35, 1.0, uw - 1.35 - uw * 0.3, 1.1, OPENING.casement, p.frame); continue; }
       const stock = Math.floor(R(12, j) * 6), w = uw - 0.34, h = Math.min(2.62, p.ground - 0.78), closed = r > 0.8; open(u + 0.17, 0.2, w, h, closed ? OPENING.shutter : OPENING.shop, new THREE.Color(pick(SHUTTERS, R(13, j))), stock);
-      const sh = 0.62 + 0.24 * R(14, j), sy = 0.2 + h + 0.1, cell = signCell(stock, R(15, j)), a = at(u + 0.08, 0), b = at(u + uw - 0.08, 0);
-      o.signs.quad(a[0], a[1], b[0], b[1], sy, Math.min(sy + sh, p.ground + 0.35), cell, 0, 0, 0, 0, C.white, 0.2); box(u + uw / 2, (sy + Math.min(sy + sh, p.ground + 0.35)) / 2, 0.095, uw - 0.16, Math.min(sh, p.ground + 0.35 - sy) + 0.05, 0.19, C.steel);
+      const sh = 0.62 + 0.24 * R(14, j), sy = 0.2 + h + 0.1, head = Math.min(sy + sh, p.ground + (p.balcony > 0.28 ? -0.08 : 0.35)), cell = signCell(stock, R(15, j)), a = at(u + 0.08, 0), b = at(u + uw - 0.08, 0);
+      o.signs.quad(a[0], a[1], b[0], b[1], sy, head, cell, 0, 0, 0, 0, C.white, 0.2); box(u + uw / 2, (sy + head) / 2, 0.095, uw - 0.16, head - sy + 0.05, 0.19, C.steel);
       if (R(16, j) < 0.42) { const col = new THREE.Color(pick(AWNINGS, R(17, j))), d = 1.1 + 0.7 * R(18, j); box(u + uw / 2, sy - 0.14 - d * 0.1, 0.2 + d / 2, uw - 0.1, 0.035, d, col, 0.24); }
       if (!closed && R(19, j) < 0.5) { const m = 2 + Math.floor(R(20, j) * 3); for (let q = 0; q < m; q++) { const s = 0.28 + 0.2 * R(21, j * 9 + q); box(u + 0.4 + q * 0.55, 0.22 + s / 2, 0.6, 0.45, s, 0.4, new THREE.Color(pick(AWNINGS, R(22, j * 9 + q))).multiplyScalar(0.8)); } } // crates and sacks out front
     }
@@ -128,7 +128,7 @@ function dress(o: TileBlocks, p: Plot, ax: number, az: number, tx: number, tz: n
         if (r < 0.2) box(u0 + bay * 0.5, y0 + 0.62, (gallery ? deck : 0.9) - 0.01, 0.8 + r, 0.75, 0.04, new THREE.Color(pick(AWNINGS, r * 5))); // washing over the rail
       } else { const w = p.window === OPENING.sliding ? Math.min(1.9, bay * 0.62) : Math.min(1.35, bay * 0.5), u = u0 + (bay - w) / 2; if (r > 0.93) open(u0 + bay / 2 - 0.28, y0 + 1.75, 0.56, 0.5, OPENING.ventilator, p.frame); else { open(u, y0 + 0.88, w, 1.3, p.window, p.frame); box(u + w / 2, y0 + 0.83, 0.05, w + 0.22, 0.08, 0.17, C.trim); } }
       box(u0 + bay / 2, y0 + 2.36, gallery ? 0.2 : 0.27, Math.min(bay - 0.12, 2.1), 0.07, gallery ? 0.4 : 0.54, C.slab); // chhajja: the sunshade slab over every opening
-      const k = R(70 + f, j); if (street && k < 0.13) { box(u0 + bay * 0.5, y0 + 0.42, 0.24, 0.8, 0.55, 0.3, C.ac); box(u0 + bay * 0.5 - 0.13, y0 + 0.42, 0.395, 0.42, 0.42, 0.015, C.steel); } else if (street && !gallery && k < 0.27) { box(u0 + bay * 0.5, y0 + 1.25, 0.36, 0.72, 0.8, 0.62, C.cooler); box(u0 + bay * 0.5, y0 + 0.82, 0.36, 0.8, 0.05, 0.7, C.rust); }
+      const k = R(70 + f, j); if (street && k < 0.13) { box(u0 + bay * 0.5, y0 + 0.42, 0.24, 0.8, 0.55, 0.3, C.ac); for (const [fw, fh] of [[0.42, 0.18], [0.34, 0.34], [0.18, 0.42]]) box(u0 + bay * 0.5 - 0.13, y0 + 0.42, 0.392, fw, fh, 0.012, C.steel); } else if (street && !gallery && k < 0.27) { box(u0 + bay * 0.5, y0 + 1.25, 0.36, 0.72, 0.8, 0.62, C.cooler); box(u0 + bay * 0.5, y0 + 0.82, 0.36, 0.8, 0.05, 0.7, C.rust); }
     }
   }
   if (street) { const u = R(90) < 0.5 ? 0.16 : len - 0.16; box(u, p.top / 2, 0.09, 0.1, p.top, 0.1, C.pipe); for (let f = 1; f < p.floors; f++) box(u, p.ground + (f - 1) * p.storey + 0.3, 0.09, 0.15, 0.12, 0.14, C.pipe); if (R(91) < 0.6) box(len - u * 0.9, 2.2, 0.08, 0.4, 0.5, 0.14, C.steel); }
