@@ -18,7 +18,7 @@ describe("street wildlife placement on the real Kanpur map", () => {
     expect(life.some(l => l.grazers.some(g => g.kind === "goat"))).toBe(true); expect(life.some(l => l.flocks.length > 0)).toBe(true);
   });
   it("is deterministic and respects the per-species caps", () => {
-    expect(cellLife(4, -4, roads)).toEqual(cellLife(4, -4, roads)); expect(wildlifeAround(438, -320, 260, roads)).toEqual(life[0]);
+    expect(cellLife(4, -4, roads)).toEqual(cellLife(4, -4, roads)); expect(wildlifeAround(hatch.p[0], hatch.p[1], 260, roads)).toEqual(life[0]);
     for (const l of life) { expect(l.grazers.filter(g => g.kind === "cattle").length).toBeLessThanOrEqual(WILDLIFE.max.cattle); expect(l.grazers.filter(g => g.kind === "goat").length).toBeLessThanOrEqual(WILDLIFE.max.goat); expect(l.dogs.length).toBeLessThanOrEqual(WILDLIFE.max.dog); expect(l.flocks.length).toBeLessThanOrEqual(WILDLIFE.max.flocks); }
     const ids = life.flatMap(l => [...l.grazers, ...l.dogs, ...l.flocks].map(a => a.id)); expect(new Set(life[0].grazers.map(g => g.id)).size).toBe(life[0].grazers.length); expect(ids.length).toBeGreaterThan(20);
   });
