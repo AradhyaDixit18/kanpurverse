@@ -70,8 +70,8 @@ h1, h2, h3 { margin: .2em 0 .5em; letter-spacing: -.01em; }
 .story-chip{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#e5c17b}
 .story-btn{font-weight:700;letter-spacing:.04em}
 @keyframes csIn{from{opacity:0}to{opacity:1}}
-.credits{position:fixed;inset:0;z-index:70;background:#050607;color:#f6e6c5;overflow:hidden;pointer-events:auto;display:flex;justify-content:center}
-.credits-roll{text-align:center;animation:roll 38s linear forwards;padding-top:100vh;max-width:720px}
+.credits{position:fixed;inset:0;z-index:70;background:radial-gradient(120% 90% at 50% 50%,rgba(5,6,7,.5),rgba(5,6,7,.84));animation:csIn 2.4s ease-out;text-shadow:0 1px 12px rgba(0,0,0,.7);color:#f6e6c5;overflow:hidden;pointer-events:auto;display:flex;justify-content:center}
+.credits-roll{text-align:center;animation:roll 34s linear forwards;padding-top:78vh;max-width:720px}
 .credits-roll h1{font-size:clamp(34px,6vw,64px);letter-spacing:.06em;color:#e5c17b;margin:0}
 .credits-roll h2{font-size:22px;margin:4px 0 40px}
 .credits-end{letter-spacing:.4em;font-size:14px;margin-bottom:48px}

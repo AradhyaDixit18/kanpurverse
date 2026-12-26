@@ -39,6 +39,7 @@ import type { BodyPose } from "./suspension";
 import { BoatVehicle } from "./Boats";
 import { headlamps } from "./lampPool";
 import { shoulderCamera } from "./playerCamera";
+import { swallowed } from "./nearFade";
 export { vehicleTelemetry };
 
 export function Vehicles() { const vehicles = useStore(s => s.vehicles); const selfId = useStore(s => s.selfId); useFrame((_, dt) => { beat.value = (beat.value + Math.min(dt, 0.1)) % 1000; }); return <>{Object.values(vehicles).map(v => SPECS[v.kind].cls === "boat" ? <BoatVehicle key={v.id} snap={v} /> : SPECS[v.kind].cls === "air" ? <Khatola key={v.id} snap={v} /> : <Vehicle key={v.id + ":" + (v.driver === selfId)} snap={v} />)}</>; }
@@ -150,7 +151,8 @@ function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
 
   // Riders follow the chassis pose (a bike's rider leans with the frame), and the driven vehicle publishes the pose it
   // is actually drawn at, so the chase camera tracks the interpolated car rather than the raw 60 Hz step position.
-  useFrame(() => {
+  useFrame(({ camera }) => {
+    if (vis.current) vis.current.visible = isDriver || !swallowed(camera.position, snap.p[0], snap.p[1], snap.p[2], 2 * Math.atan2(snap.q[1], snap.q[3]), spec.size, 0.12);
     const r = riders.current; if (r) { r.position.set(pose.current.x, pose.current.y, 0); r.rotation.set(pose.current.pitch, 0, pose.current.roll); }
     if (isDriver && vis.current) { drivenRender.id = snap.id; drivenRender.o = vis.current; drivenRender.turn = 2.2; readDriven(snap.id); }
   });

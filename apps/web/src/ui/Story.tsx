@@ -25,7 +25,7 @@ export function Cutscene() {
   // each line is said aloud and gives way to the next by itself; a key or a tap only hurries it on
   useEffect(() => {
     if (!c) return; const l = c.lines[c.i]; let on = true; const who = NPCS.find(n => n.name === l.speaker)?.id ?? (l.speaker === PROTAGONIST.name ? "k" : Object.entries(SPEAKERS).find(([, v]) => v.en === l.speaker)?.[0]), text = useStore.getState().settings.lang === "english" ? l.en : l.hi, said = who ? speak({ id: "film", npc: who, text, category: "social", emotion: "warm" }, who) : new Promise<void>(r => setTimeout(r, Math.max(2800, 1300 + text.length * 62)));
-    void said.then(() => setTimeout(() => { if (on) advance(); }, 550)); return () => { on = false; stopVoice(); };
+    void said.then(() => setTimeout(() => { if (on) advance(); }, 550)); return () => { on = false; stopVoice(); if (useStore.getState().subtitle?.text === text) set({ subtitle: undefined }); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c?.lines, c?.i]);
   if (!c) return null;

@@ -10,6 +10,7 @@ import { buildBank, buildPlatform, isDeck, StreetNetwork, tileOf, type Paint, ty
 import { frontage } from "./frontage";
 import { paintMask, TILE } from "./groundMask";
 import { MODELLED, RESERVED } from "./landmarkSites";
+import { PLANTED } from "./gardens";
 import { civicZones } from "./civicSites";
 import { south } from "./mallModel";
 import { metroPlan, metroZones, taken } from "./metroPlan";
@@ -38,7 +39,7 @@ const crosses = (x: number, z: number, p: P2[]) => { let c = false; for (let i =
 const nearLine = (x: number, z: number, p: P2[], r: number) => { for (let i = 0; i + 1 < p.length; i++) { const dx = p[i + 1][0] - p[i][0], dz = p[i + 1][1] - p[i][1], t = Math.max(0, Math.min(1, ((x - p[i][0]) * dx + (z - p[i][1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - p[i][0] - dx * t, z - p[i][1] - dz * t) < r) return true; } return false; };
 const boxOf = (p: P2[]) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const q of p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); } return { x0, x1, z0, z1 }; };
 /** Trees set where the real ones stand: palms before Z Square, the old banyan by the metro. */
-const SPECIMENS: { x: number; z: number; species: TreeSite["species"]; scale: number }[] = [...[45, 53, 61, 69, 77, 85, 93].map((s, i) => { const p = south(s, 0, 10.6); return { x: p[0], z: p[2], species: "palm" as const, scale: 0.86 + (i % 3) * 0.09 }; }), ...[4, 13, 21].map((s, i) => { const p = south(s, 0, 11.4); return { x: p[0], z: p[2], species: "palm" as const, scale: 0.62 + (i % 2) * 0.12 }; }), { x: 479.5, z: -290.5, species: "banyan", scale: 1.22 }, { x: 516.5, z: -264, species: "neem", scale: 1.3 }];
+const SPECIMENS: { x: number; z: number; species: TreeSite["species"]; scale: number }[] = [...[45, 53, 61, 69, 77, 85, 93].map((s, i) => { const p = south(s, 0, 10.6); return { x: p[0], z: p[2], species: "palm" as const, scale: 0.86 + (i % 3) * 0.09 }; }), ...[4, 13, 21].map((s, i) => { const p = south(s, 0, 11.4); return { x: p[0], z: p[2], species: "palm" as const, scale: 0.62 + (i % 2) * 0.12 }; }), { x: 479.5, z: -290.5, species: "banyan", scale: 1.22 }, { x: 516.5, z: -264, species: "neem", scale: 1.3 }, ...PLANTED];
 /** Every place the street builder, the trees and the stalls must leave alone. */
 export function clearSpots(geo: GeoData): ClearSpot[] {
   const clear = clearZones().map(z => ({ x: z.x, z: z.z, r: z.hard ? z.r : Math.min(z.r, 4) })); for (const s of geo.stations) if (s.name === "Kanpur Central") clear.push({ x: s.p[0] + 14, z: s.p[1] + 4, r: 24 }); clear.push(...RESERVED, ...civicZones(), ...metroZones(metroPlan(geo, taken))); return clear;
@@ -90,7 +91,7 @@ export function buildTile(world: CityWorld, key: string, close: boolean, size: n
   if (lines) { add("marks", paint(lines.marks)); add("kerbs", paint(lines.kerbs)); add("ballast", paint(lines.ballast)); add("steel", paint(lines.steel)); for (const v of lines.solid) solid.push(v); }
   const lakes: Packed[] = []; for (const p of src.lakes) { const flat = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], -q[1])), []), pos = p.flatMap(q => [q[0], -0.5, q[1]]), nor = p.flatMap(() => [0, 1, 0]), idx = flat.flatMap(([a, b, c]) => { const up = (p[b][0] - p[a][0]) * (p[c][1] - p[a][1]) - (p[b][1] - p[a][1]) * (p[c][0] - p[a][0]); return up > 0 ? [a, c, b] : [a, b, c]; }), sheet = pack(pos, nor, idx); if (sheet) lakes.push(sheet); const b = buildBank(p, 1.1, (x, z) => RESERVED.some(r => Math.hypot(r.x - x, r.z - z) < r.r + 6)); add("bank", paint(b.paint)); for (const v of b.solid) solid.push(v); }
   for (const p of src.platforms) { const s = buildPlatform(p); add("platforms", paint(s.paint)); for (const v of s.solid) solid.push(v); }
-  const build = (list: Outline[], only = false): TileBlocks => { const work = buildBlocks(list, world.streets, world.clear, only); let r = work.next(); while (!r.done) r = work.next(); return r.value; }, blocks = build(src.outlines);
+  const build = (list: Outline[], only = false): TileBlocks => { const work = buildBlocks(list, world.streets, world.clear, only, src.parks); let r = work.next(); while (!r.done) r = work.next(); return r.value; }, blocks = build(src.outlines);
   const [ka, kb] = key.split(",").map(Number), next = [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(j => (i || j ? world.get(ka + i + "," + (kb + j)).outlines : []))).filter(b => { const e = boxOf(b.pts); return e.x1 > x0 - 14 && e.x0 < x0 + TILE + 14 && e.z1 > z0 - 14 && e.z0 < z0 + TILE + 14; });
   const shopped = shopBehind([...blocks.fronts, ...build(next, true).fronts]);
   const spots = world.clear.filter(c => c.x > x0 - 80 && c.x < x0 + TILE + 80 && c.z > z0 - 80 && c.z < z0 + TILE + 80); for (const _ of enclose(blocks, roads, x0, z0, TILE, (x, z, road) => !shopped(x, z) && !insideBuilding(x, z, 0.9) && !world.net.footed(x, z, road as StreetRoad) && !spots.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 5) && !src.water.some(w => crosses(x, z, w)) && !src.rails.some(p => nearLine(x, z, p, 5)))) void _;

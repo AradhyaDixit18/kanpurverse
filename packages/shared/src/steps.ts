@@ -52,7 +52,7 @@ export type Step = Act & {
 
 /** Voices of people who are not in the NPC list. */
 export const SPEAKERS: Record<string, { hi: string; en: string; voice: string; female?: boolean }> = {
-  k: { hi: "कनुप्रिया", en: "Kanupriya", voice: "female_young", female: true }, seth: { hi: "लालटेन सेठ", en: "Lalten Seth", voice: "shopkeeper" }, boy: { hi: "पोस्टर वाला लड़का", en: "Poster boy", voice: "male_young" }, courier: { hi: "कूरियर", en: "Courier", voice: "male_young" }, thief: { hi: "पर्स चोर", en: "Purse snatcher", voice: "male_young" }, constable: { hi: "सिपाही", en: "Constable", voice: "police" }, guard: { hi: "चौकीदार", en: "Watchman", voice: "male_local" },
+  k: { hi: "कनुप्रिया", en: "Kanupriya", voice: "female_young", female: true }, seth: { hi: "लालटेन सेठ", en: "Lalten Seth", voice: "shopkeeper" }, boy: { hi: "पोस्टर वाला लड़का", en: "Poster boy", voice: "male_young" }, courier: { hi: "कूरियर", en: "Courier", voice: "male_young" }, thief: { hi: "पर्स चोर", en: "Purse snatcher", voice: "male_young" }, carthief: { hi: "गाड़ी चोर", en: "Car thief", voice: "male_young" }, constable: { hi: "सिपाही", en: "Constable", voice: "police" }, guard: { hi: "चौकीदार", en: "Watchman", voice: "male_local" },
   brother: { hi: "छोटू मल्लाह", en: "Chhotu the boatman", voice: "auto_driver" }, amma: { hi: "दीये वाली अम्मा", en: "Diya seller", voice: "female_local", female: true }, porter: { hi: "कुली नंबर 7", en: "Porter No. 7", voice: "male_local" }, fare: { hi: "सवारी", en: "Passenger", voice: "english_male" }, stall: { hi: "मेले वाला", en: "Stall keeper", voice: "shopkeeper" }, bowler: { hi: "पिंटू बॉलर", en: "Pintu the bowler", voice: "male_young" }, crowd: { hi: "भीड़", en: "Crowd", voice: "male_local" },
 };
 
@@ -112,7 +112,7 @@ export const STEPS: Record<string, Step[]> = {
     { do: "snap", target: [436, 9, 1813], what: ["स्टेशन की इमारत फ़्रेम में लो", "Frame the station building"], far: 90, say: ["कानपुर सेंट्रल की तस्वीर लो।", "Photograph Kanpur Central."] },
   ],
   park_photo: [
-    { do: "snap", target: [1330, 3, -225], what: ["पार्क को फ़्रेम में लो", "Frame the park"], far: 90, say: ["नाना राव पार्क की तस्वीर लो।", "Photograph Nana Rao Park."] },
+    { do: "snap", target: [1308.2, 6, -270.8], what: ["तात्या टोपे की प्रतिमा फ़्रेम में लो", "Frame the statue of Tatya Tope"], far: 100, say: ["नाना राव पार्क में तात्या टोपे की प्रतिमा की तस्वीर लो।", "Photograph the statue of Tatya Tope in Nana Rao Park."] },
     { do: "snap", target: [1367, 6, 342], what: ["फूल बाग़ को फ़्रेम में लो", "Frame Phool Bagh"], far: 90, say: ["फूल बाग़ की तस्वीर लो।", "Photograph Phool Bagh."] },
   ],
   taxi_station: [
@@ -147,7 +147,7 @@ export const STEPS: Record<string, Step[]> = {
   gali_cricket: [{ do: "cricket", runs: 20, balls: 9, wickets: 2, say: ["आखिरी ओवर: 9 गेंद में 20 रन चाहिए।", "Last over: 20 runs from 9 balls."], after: [["ped_vikas", "क्या मारा है दीदी! ग्रीन पार्क वालों को ख़बर करनी पड़ेगी।", "What a hit, didi! Someone tell the Green Park selectors."]] }],
   mela_nishana: [{ do: "balloons", hits: 14, secs: 45, say: ["गुलेल उठाओ: 45 सेकंड में 14 गुब्बारे फोड़ो।", "Pick up the slingshot: burst 14 balloons in 45 seconds."], after: [["stall", "अरे बाप रे! इनाम ले जाओ, पर कल मत आना!", "Good heavens! Take the prize, but don't come back tomorrow!"]] }],
   purse_snatcher: [{ do: "runner", path: [[404, 1858], [90, 2010]], who: "thief", say: ["पर्स चोर को पकड़ो!", "Catch the purse snatcher!"], after: [["thief", "लो दीदी, लो पर्स! पैर नहीं, रॉकेट हैं आपके!", "Take it, didi, take the purse! Those aren't legs, they're rockets!"]] }, { do: "talk", who: "ped_rekha", say: ["पर्स रेखा को लौटाओ।", "Give the purse back to Rekha."], after: [["ped_rekha", "भगवान भला करे! ट्रेन का टिकट इसी में था।", "God bless you! My train ticket was in there."]] }],
-  stolen_car: [{ do: "runaway", path: [[463, -322], [1367, 307]], kind: "sedan", color: 0x15161a, who: "thief", say: ["चोरी की काली सिडान का पीछा करो।", "Chase down the stolen black sedan."], after: [["thief", "गाड़ी ले लो, हमरी साँस तो छोड़ दो!", "Take the car, just let me breathe!"], ["police_singh", "(वायरलेस पे) कानपुर पुलिस में भर्ती होना है क्या, बिटिया?", "(on the wireless) Thinking of joining the Kanpur police, young lady?"]] }],
+  stolen_car: [{ do: "runaway", path: [[463, -322], [1367, 307]], kind: "sedan", color: 0x15161a, who: "carthief", say: ["चोरी की काली सिडान का पीछा करो।", "Chase down the stolen black sedan."], after: [["carthief", "गाड़ी ले लो, हमरी साँस तो छोड़ दो!", "Take the car, just let me breathe!"], ["police_singh", "(वायरलेस पे) कानपुर पुलिस में भर्ती होना है क्या, बिटिया?", "(on the wireless) Thinking of joining the Kanpur police, young lady?"]] }],
   metro_ride: [
     { do: "go", say: ["बड़ा चौराहा मेट्रो स्टेशन पहुँचो।", "Go to Bada Chauraha metro station."], after: [["k", "ज़मीन के नीचे से झील तक। नया कानपुर!", "Under the ground to the lake. New Kanpur!"]] },
     { do: "go", metro: true, say: ["मेट्रो पकड़कर मोती झील उतरो।", "Take the metro and get off at Moti Jheel."] },
@@ -158,5 +158,7 @@ export const STEPS: Record<string, Step[]> = {
 
 /** What is asked for at checkpoint `i`. Missions without steps of their own just want her there, with their goons beaten. */
 export function stepOf(def: MissionDef, i: number): Step { return STEPS[def.id]?.[i] ?? { do: def.enemies?.some(e => e.index === i) ? "fight" : "go" }; }
+/** Somebody she has picked up and not yet let out again: he is with her, and not where he is usually found. */
+export function besideHer(def: MissionDef | undefined, index: number): string | null { let who: string | null = null; if (def) for (let i = 0; i < index; i++) { const s = stepOf(def, i); if (s.do === "pickup") who = s.who; else if (s.do === "dropoff") who = null; } return who; }
 /** True when simply standing there (goons beaten) finishes the checkpoint. */
 export const byPresence = (s: Step) => s.do === "go" || s.do === "fight";

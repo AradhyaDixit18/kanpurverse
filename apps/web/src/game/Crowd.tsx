@@ -21,12 +21,13 @@ import { STANCE, type Move } from "./crowdMoves";
 import { weatherNow } from "./weather";
 import { Avatar } from "./Avatar";
 import { DANCE, danceAt, runtime } from "./playerStatus";
-import { ANSWERS, hello, playerPos, playerYaw } from "./refs";
+import { ANSWERS, hello, playerMotion, playerPos, playerYaw } from "./refs";
 import { enemies, hurtPlayer, mark, wound, type EnemyState } from "./combatRuntime";
 import { folk, frightAt } from "./folk";
 import { calling, law } from "./law";
 import { Ragdoll } from "./ragdoll";
 import { newWalker, stepWalker, wrap, type Walker } from "./footwork";
+import { parkedBoxes, roundCars, type Round } from "./parked";
 import { STRIKES } from "./motionClips";
 import type { BodyCues } from "./bodyCues";
 import { habitOf } from "./habits";
@@ -44,13 +45,15 @@ type Mood = "calm" | "flee" | "cower" | "fight" | "surrender" | "phone" | "down"
 /** Somebody who starts out in the road instead of on the pavement: thrown out of a vehicle that is no longer his. */
 export interface Born { x: number; z: number; yaw: number; push: { x: number; y: number; z: number }; hurt: number }
 let acts = 400000;
+/** How near two people can be to each other, middle to middle (m). */
+const BODIES = 0.62;
 /** What people stop for on the way: a message, a breather, a look about. */
 const PAUSES: Move[] = ["text", "text", "hips", "back", "idle", "idle", "phone"];
 
 export function Walking({ who, index, id, born, onGone }: { who: Passer; index: number; id: string; born?: Born; onGone?: () => void }) {
   const { world } = useRapier(), camera = useThree(s => s.camera), body = useRef<RapierRigidBody>(null), vis = useRef<THREE.Group>(null), [anim, setAnim] = useState<AnimState>("idle"), [held, setHeld] = useState<string>(), cues = useMemo<BodyCues>(() => ({ speed: 0, habit: habitOf(who, index) }), [who, index]), female = who.app.body === "f";
   const me = useMemo<EnemyState>(() => ({ id, mission: "", pos: new THREE.Vector3(0, 0, -9000), health: FOLK.health, stunUntil: 0, knockedAt: 0, hitAt: 0, attackAt: 0, yaw: 0, blows: 0, side: "folk", tall: who.kit.height }), [id, who]);
-  const m = useRef({ way: null as Way | null, /** Whom in the crowd he is, and how he stood there. */ extra: null as Extra | null, face: null as number | null, how: "idle" as Move, hi: 0, reply: null as [string, number?] | null, replyIn: 0, claps: 0, clapping: "", busy: 0, cross: 0, w: newWalker(), x: 0, z: -9000, from: new THREE.Vector3(0, 0, -9000), to: new THREE.Vector3(0, 0, -9000), yaw0: 0, yaw1: 0, debt: 0, stop: 0, t: Math.random() * 9, glance: 0, mood: "calm" as Mood, moodFor: 0, seen: 0, dodged: 0, strike: 0, struck: false, brave: false, cry: 0, carAt: -9, first: true });
+  const m = useRef({ way: null as Way | null, /** Whom in the crowd he is, and how he stood there. */ extra: null as Extra | null, face: null as number | null, how: "idle" as Move, hi: 0, reply: null as [string, number?] | null, replyIn: 0, claps: 0, clapping: "", busy: 0, cross: 0, w: newWalker(), x: 0, z: -9000, from: new THREE.Vector3(0, 0, -9000), to: new THREE.Vector3(0, 0, -9000), yaw0: 0, yaw1: 0, debt: 0, stop: 0, t: Math.random() * 9, glance: 0, mood: "calm" as Mood, moodFor: 0, seen: 0, dodged: 0, strike: 0, struck: false, brave: false, cry: 0, carAt: -9, first: true, bumped: -9, round: { box: null, turn: 1, free: 0 } as Round });
   useEffect(() => { const q = m.current; cues.off = !born; return () => { folk.delete(id); if (q.extra) about.now?.drop(q.extra); q.extra = null; }; }, [id, cues, born]);
   const act = (clip: string | null, rate = 1, hold = false, full = true, blend = 0.1, from = 0) => { cues.act = clip ? { id: ++acts, clip, rate, hold, full, blend, from } : null; };
   /** Limp, with whatever threw him behind him. */
@@ -105,7 +108,10 @@ export function Walking({ who, index, id, born, onGone }: { who: Passer; index: 
         else { q.face = null; const ahead = Math.min(w.seg.len, Math.max(0, w.d + w.dir * 2.2)), [tx, tz] = segPoint(w.seg, ahead, offOf(w)); let vx = tx - q.x, vz = tz - q.z; const L = Math.hypot(vx, vz) || 1; vx /= L; vz /= L; if (near && d < 1.7 && playerPos.y < 1) { const side = Math.sign(dx * vz - dz * vx) || 1; vx += vz * side * (1.7 - d) * 1.2; vz -= vx * side * (1.7 - d) * 1.2; } goal = { x: vx, z: vz, speed: fleeing ? 4.7 + (index % 5) * 0.22 : who.pace * (wet && !hasBrolly(index) ? 1.7 : 1) }; const g = Math.hypot(goal.x, goal.z) || 1; goal.x /= g; goal.z /= g; w.d += w.dir * dt * goal.speed * 0.98; const [hx, hz] = segPoint(w.seg, Math.min(w.seg.len, Math.max(0, w.d)), offOf(w)); if (Math.hypot(hx - q.x, hz - q.z) > 3.5) w.d -= w.dir * dt * goal.speed; if (w.d < 0 || w.d > w.seg.len) q.way = onward(w); if (!wet && Math.random() < dt * 0.014) { q.stop = 5 + Math.random() * 16; q.how = oneOf(PAUSES, Math.random()); } }
       }
     }
-    const idle = q.mood === "dead" || q.mood === "down" || q.mood === "rise"; if (idle) { q.w = { ...newWalker(q.w.yaw) }; } else { q.w = stepWalker(W, goal, true, dt); const push = me.shove ?? 0; if (push > 0.05) { q.w.x = q.w.x * 0.4 + (me.from?.[0] ?? 0) * push; q.w.z = q.w.z * 0.4 + (me.from?.[1] ?? 0) * push; me.shove = push * Math.exp(-dt * 7); } q.x += q.w.x * dt; q.z += q.w.z * dt; }
+    const idle = q.mood === "dead" || q.mood === "down" || q.mood === "rise"; if (idle) { q.w = { ...newWalker(q.w.yaw) }; } else { const go = goal.speed > 0, by = d < 80 ? roundCars(parkedBoxes(s.vehicles), q.x, q.z, go ? goal.x : 0, go ? goal.z : 0, q.round) : null; if (by) goal = { x: by.x, z: by.z, speed: by.out ? Math.max(1.6, goal.speed) : goal.speed, face: go ? undefined : goal.face };
+      q.w = stepWalker(W, goal, true, dt); const push = me.shove ?? 0; if (push > 0.05) { q.w.x = q.w.x * 0.4 + (me.from?.[0] ?? 0) * push; q.w.z = q.w.z * 0.4 + (me.from?.[1] ?? 0) * push; me.shove = push * Math.exp(-dt * 7); } q.x += q.w.x * dt; q.z += q.w.z * dt;
+      // two people do not stand in one place: she shoulders past him, and he staggers if she came at a run
+      if (d < 3 && !s.inVehicle && Math.abs(playerPos.y) < 1.3) { const ex = q.x - playerPos.x, ez = q.z - playerPos.z, gap = Math.hypot(ex, ez) || 0.01; if (gap < BODIES) { const k = Math.min(BODIES - gap, 3.2 * dt) / gap; q.x += (ex || 0.01) * k; q.z += ez * k; } if (gap < BODIES + 0.24 && playerMotion.speed > 3.6 && q.t - q.bumped > 2.5 && q.mood !== "fight") { q.bumped = q.t; const side = wrap(Math.atan2(-ex, -ez) - q.w.yaw); act(Math.abs(side) < 0.75 ? "Hit_Chest" : side > 0 ? "Hit_Left" : "Hit_Right", 1.1, false, false, 0.06); q.busy = q.t + 0.9; me.from = [ex / gap, ez / gap]; me.shove = Math.min(2.6, playerMotion.speed * 0.4); sfx.step(); if (Math.random() < 0.7) sfx.shout(q.x, q.z); } } }
     const solid = near && !idle; if (solid) rb.setNextKinematicTranslation({ x: q.x, y: CHARACTER.feetOffset, z: q.z }); if (rb.collider(0).isEnabled() !== solid) { rb.collider(0).setEnabled(solid); if (solid) rb.wakeUp(); else rb.sleep(); }
     if (idle && cues.rag?.live) { cues.rag.where(_v); me.pos.set(_v.x, Math.max(0, _v.y - 0.9), _v.z); } else me.pos.set(q.x, 0, q.z); me.yaw = q.w.yaw;
     if (!idle) { cues.speed = Math.hypot(q.w.x, q.w.z); cues.turning = q.w.turn; cues.push = q.w.push; cues.lean = -q.w.lean * 0.5; if (q.t > q.glance) { q.glance = q.t + 1.2 + Math.random() * 3.5; const off = wrap(Math.atan2(-dx, -dz) - q.w.yaw); cues.look = d < 5 && Math.abs(off) < 1.9 ? { yaw: off, pitch: 0, weight: 0.85 } : { yaw: (Math.random() - 0.5) * 1.1, pitch: (Math.random() - 0.4) * 0.2, weight: 0.7 }; } }

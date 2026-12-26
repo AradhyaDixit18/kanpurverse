@@ -33,7 +33,7 @@ function inTheWay(eye: THREE.Vector3, face: THREE.Vector3, x: number, y: number,
 }
 
 export function Director() {
-  const cut = useStore(s => s.cutscene), lines = cut?.lines, height = useHeight(), { world, rapier } = useRapier(), [extras, setExtras] = useState<Standin[]>([]), shot = useRef({ line: -1, t: 0, from: 0, pick: 0 }), film = useLamp(() => ({ x: 0, y: 2, z: 0, color: "#ffdcb0", power: 0, reach: 7 }), []);
+  const cut = useStore(s => s.cutscene), lines = cut?.lines, height = useHeight(), { world, rapier } = useRapier(), [extras, setExtras] = useState<Standin[]>([]), shot = useRef({ line: -1, t: 0, from: 0, pick: 0 }), leaving = useRef<{ t: number; room: number } | null>(null), film = useLamp(() => ({ x: 0, y: 2, z: 0, color: "#ffdcb0", power: 0, reach: 7 }), []);
   const wanted = useMemo(() => [...new Set((lines ?? []).filter(l => l.speaker && !HERS.has(l.speaker) && !onPhone(l)).map(l => idOf(l.speaker)).filter((v): v is string => !!v))], [lines]);
   useEffect(() => {
     if (!lines) { setExtras([]); stage.face = null; stage.says = undefined; playerMotion.idle = undefined; return; } shot.current = { line: -1, t: 0, from: playerYaw.v, pick: 0 }; const s = useStore.getState(); if (s.inVehicle) { setExtras([]); return; }
@@ -42,7 +42,7 @@ export function Director() {
     setExtras(out); stage.face = base;
   }, [lines, wanted, height]);
   useFrame(({ camera }, raw) => {
-    const s = useStore.getState(), c = s.cutscene; film.urgent = !!c; if (!c) { film.power = 0; return; } const dt = Math.min(raw, 0.1), q = shot.current, l = c.lines[c.i], cam = camera as THREE.PerspectiveCamera; const fresh = q.line !== c.i; if (fresh) { q.line = c.i; q.t = 0; } q.t += dt; if (!l) return;
+    const s = useStore.getState(), c = s.cutscene; film.urgent = !!c; if (!c) { film.power = 0; if (s.credits && !s.inVehicle) farewell(camera as THREE.PerspectiveCamera, Math.min(raw, 0.1)); else leaving.current = null; return; } const dt = Math.min(raw, 0.1), q = shot.current, l = c.lines[c.i], cam = camera as THREE.PerspectiveCamera; const fresh = q.line !== c.i; if (fresh) { q.line = c.i; q.t = 0; } q.t += dt; if (!l) return;
     const mine = HERS.has(l.speaker), id = mine || !l.speaker || onPhone(l) ? null : idOf(l.speaker), live = id ? npcPositions.get(id) : undefined, stand = extras.find(e => e.who === id), at = stand ? { x: stand.p[0], y: stand.y, z: stand.p[1] } : live && Math.hypot(live.x - playerPos.x, live.z - playerPos.z) < 9 ? { x: live.x, y: playerPos.y, z: live.z } : null;
     if (fresh) { const m = mine && !onPhone(l) ? mannerOf(l.hi, c.i) : null; stage.says = m?.loop; if (m?.act && !s.inVehicle) playerMotion.act = { id: 130000 + ++hers.n, clip: m.act, rate: 1, blend: 0.22 }; } if (at) stage.face = Math.atan2(at.x - playerPos.x, at.z - playerPos.z); const side = c.i % 2 ? 1 : -1, ease = 1 - Math.exp(-q.t * 0.5); let fov = 34; const sky = !s.inVehicle && performance.now() < party.until && /मेला चलेगा|कानपुर की कहानी अभी/.test(l.hi);
     if (sky) { // everyone's backs, the river and what is going off above it
@@ -59,6 +59,12 @@ export function Director() {
     _to.copy(_eye).sub(_head); const d = _to.length(); _to.normalize(); const hit = sky ? null : world.castRay(new rapier.Ray(_head, _to), d + 0.2, true, rapier.QueryFilterFlags.ONLY_FIXED); if (hit && hit.timeOfImpact < d + 0.15) _eye.copy(_head).addScaledVector(_to, Math.max(0.7, hit.timeOfImpact - 0.2));
     cam.position.copy(_eye); if (!s.settings.reduceMotion) { cam.position.y += Math.sin(q.t * 0.9) * 0.008; cam.position.x += Math.sin(q.t * 0.7 + 1) * 0.006; } cam.up.set(0, 1, 0); cam.lookAt(_head); if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   });
+  /** While the names go by the lens draws back and up from the ghat, as far as the houses behind it leave room. */
+  function farewell(cam: THREE.PerspectiveCamera, dt: number) {
+    const a = Math.atan2(playerPos.x + 262, playerPos.z + 2010), at = (k: number) => _eye.set(playerPos.x + Math.sin(a) * (7.5 + 24 * k), playerPos.y + 1.5 + 17 * k, playerPos.z + Math.cos(a) * (7.5 + 24 * k)); let q = leaving.current;
+    if (!q) { q = leaving.current = { t: 0, room: 0.12 }; for (let k = 0.1; k <= 1.001; k += 0.06) { _head.set(playerPos.x, playerPos.y + 2.2, playerPos.z); _to.copy(at(k)).sub(_head); const d = _to.length(); if (world.castRay(new rapier.Ray(_head, _to.normalize()), d + 2.5, true, rapier.QueryFilterFlags.ONLY_FIXED)) break; q.room = k; } }
+    q.t += dt; const u = Math.min(1, q.t / 32), k = u * u * (3 - 2 * u) * q.room; at(k); _head.set(playerPos.x - Math.sin(a) * 34, playerPos.y + 13 - 7 * k + Math.sin(q.t * 0.11) * 0.8, playerPos.z - Math.cos(a) * 34); cam.position.copy(_eye); cam.up.set(0, 1, 0); cam.lookAt(_head); if (Math.abs(cam.fov - 60) > 0.01) { cam.fov = 60; cam.updateProjectionMatrix(); }
+  }
   const speaker = cut?.lines[cut.i]?.speaker, talking = speaker ? idOf(speaker) : null;
   return <>{extras.map(e => <Person key={e.who} who={e.who} p={e.p} y={e.y} yaw={e.yaw} watch={false} tag={false} says={talking === e.who ? cut!.lines[cut!.i].hi : ""} />)}</>;
 }

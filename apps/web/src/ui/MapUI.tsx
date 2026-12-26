@@ -74,7 +74,7 @@ export function drawNames(x: CanvasRenderingContext2D, k: number, v: { cx: numbe
 export function Guidance() {
   const route = useStore(s => s.route); const en = useStore(s => s.settings.lang === "english"); const [g, setG] = useState<ReturnType<typeof guidance> | null>(null);
   useEffect(() => { if (!route) { setG(null); return; } const tick = () => setG(guidance(route.pts, playerPos.x, playerPos.z)); tick(); const i = setInterval(tick, 300); return () => clearInterval(i); }, [route]);
-  if (!route || !g) return null; const m = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)} km` : `${Math.round(v / 10) * 10} m`;
+  if (!route || !g || g.remaining < 20) return null; const m = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)} km` : `${Math.round(v / 10) * 10} m`;
   const road = g.turn && streetAt(g.turn.onto[0], g.turn.onto[1], 10), turn = g.turn && g.turn.in < 400 ? (en ? `in ${m(g.turn.in)} turn ${g.turn.dir}${road ? ` onto ${road.name}` : ""}` : `${m(g.turn.in)} बाद ${g.turn.dir === "left" ? "बाएँ" : "दाएँ"} मुड़ें${road ? `, ${road.nameHi}` : ""}`) : (en ? "continue straight" : "सीधे चलते रहें");
   return <div className="gps-guide"><span className="gps-arrow">{g.turn && g.turn.in < 60 ? (g.turn.dir === "left" ? "↰" : "↱") : "↑"}</span><div><b>{turn}</b><small>{route.label} · {m(g.remaining)}{route.ok ? "" : en ? " · no road route, heading direct" : " · सड़क नहीं मिली, सीधा रास्ता"}</small></div></div>;
 }

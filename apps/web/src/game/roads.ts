@@ -6,6 +6,8 @@ import { layHumps } from "./humps";
 import { mallHull } from "./mallModel";
 import { RoadIndex } from "./roadIndex";
 import { ROADS } from "@kanpurverse/shared";
+import { LAWNS, WALKS } from "./gardens";
+import { RESERVED } from "./landmarkSites";
 
 export interface Seg { a: [number, number]; b: [number, number]; w: number; pw?: number; oneway?: boolean; /** Divided by a planted strip, with its own lamp posts. */ planted?: boolean; name?: string; cls?: string; len: number; dx: number; dz: number; nx: number; nz: number }
 export interface GeoData {
@@ -37,11 +39,11 @@ export const getRoads = () => segs; /** Streets plus flyovers, for route finding
 export function onRoadsChange(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
 /** Those not cleared away for a school, a hospital or the like. */
-function standing<T extends { pts: [number, number][] }>(list: T[]): T[] { const zones = civicZones(); return list.filter(b => { let x = 0, z = 0; for (const p of b.pts) { x += p[0] / b.pts.length; z += p[1] / b.pts.length; } return !zones.some(c => Math.abs(c.x - x) < c.r && Math.abs(c.z - z) < c.r && Math.hypot(c.x - x, c.z - z) < c.r); }); }
+function standing<T extends { pts: [number, number][] }>(list: T[]): T[] { const zones = [...civicZones(), ...RESERVED]; return list.filter(b => { let x = 0, z = 0; for (const p of b.pts) { x += p[0] / b.pts.length; z += p[1] / b.pts.length; } return !zones.some(c => Math.abs(c.x - x) < c.r && Math.abs(c.z - z) < c.r && Math.hypot(c.x - x, c.z - z) < c.r); }); }
 /** Grounds the open map leaves out: the wooded acres of the zoo at Azad Nagar, traced along the roads that run round them. */
 const ZOO: GeoData["parks"][number] = { id: 900000001, name: "Kanpur Zoological Park", kind: "zoo", pts: [[-4400, -3900], [-4372, -3760], [-4378, -3690], [-4378, -3560], [-4345, -3330], [-4290, -3165], [-4330, -2910], [-4480, -2870], [-4640, -2900], [-4800, -2960], [-4960, -3000], [-5060, -3160], [-5100, -3330], [-5080, -3520], [-5000, -3680], [-4880, -3790], [-4760, -3850], [-4600, -3900], [-4400, -3900]] };
 export function setGeo(g: GeoData) {
-  geo = g; if (g.parks && !g.parks.some(p => p.id === ZOO.id)) g.parks.push(ZOO); const out: Seg[] = [], up: Seg[] = []; footprints = new Footprints([...standing([...g.buildings.map(b => (b.name === "Z Square Mall" ? { ...b, pts: mallHull(b.pts) } : b)), ...(g.outlines ?? [])]), ...civicOutlines()]);
+  geo = g; if (g.parks && !g.parks.some(p => p.id === ZOO.id)) g.parks.push(ZOO, ...LAWNS); if (!g.roads.some(r => r.id === WALKS[0].id)) g.roads.push(...WALKS); const out: Seg[] = [], up: Seg[] = []; footprints = new Footprints([...standing([...g.buildings.map(b => (b.name === "Z Square Mall" ? { ...b, pts: mallHull(b.pts) } : b)), ...(g.outlines ?? [])]), ...civicOutlines()]);
   const share = dividers(g.roads); for (const r of g.roads) { const planted = share.get(r.id)?.planted; if (r.cls === "service" && r.pts.length < 3) continue; for (let i = 0; i + 1 < r.pts.length; i++) { const s = mk(r.pts[i], r.pts[i + 1], r.w, r.name, r.cls); s.pw = r.pw; if (r.oneway) s.oneway = true; if (planted) s.planted = true; if (s.len >= 6) (raised(r) ? up : out).push(s); } }
   segs = out; decks = up; index = new RoadIndex(segs); layHumps(g.roads.filter(r => !raised(r))); version++; listeners.forEach(f => f());
 }

@@ -219,7 +219,7 @@ export function treeSites(inp: SiteInput, seed = 1): TreeSite[] {
     }
   }
   for (const p of inp.parks) {
-    const bb = bbox(p.pts), area = polyArea(p.pts), n = Math.min(p.kind === "zoo" ? 900 : 60, Math.floor(area / 260)); if (n < 1) continue;
+    const bb = bbox(p.pts), area = polyArea(p.pts), n = Math.min(p.kind === "zoo" ? 900 : area > 60000 ? 240 : 60, Math.floor(area / 260)); if (n < 1 || p.kind === "pitch" || p.kind === "stadium") continue; // nothing is planted on a playing field
     const rr = rng(seed * 104729 + Math.round(bb.x0 * 3 + bb.z0 * 7)); let tries = 0, made = 0;
     while (made < n && tries++ < n * 12) { const x = lerp(bb.x0, bb.x1, rr()), z = lerp(bb.z0, bb.z1, rr()); if (!pointInPoly([x, z], p.pts)) continue; const before = out.length; place(x, z, pickSpecies(rr(), PARK_WEIGHTS), rr, "park", null); if (out.length > before) made++; }
   }

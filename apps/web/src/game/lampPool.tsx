@@ -28,6 +28,10 @@ for (const part of ["lights_fragment_begin"] as const) {
   const chunk = THREE.ShaderChunk[part]; if (!chunk.includes("if ( directLight.visible ) RE_Direct")) THREE.ShaderChunk[part] = chunk.replace(/(getPointLightInfo|getSpotLightInfo)([\s\S]*?)RE_Direct\(/g, "$1$2if ( directLight.visible ) RE_Direct(");
 }
 
+// The only spotlights in the city are the two headlamps, and headlamps are dipped: full on the road, little above the level of the lamp, so
+// that a white van in front is bright round the bumper and does not glow from top to bottom.
+{ const part = "lights_pars_begin", chunk = THREE.ShaderChunk[part]; if (!chunk.includes("dipped")) THREE.ShaderChunk[part] = chunk.replace(/(float spotAttenuation = getSpotAttenuation\([^;]*;)/, "$1\n\t\t{ float dipped = dot( light.direction - spotLight.direction, viewMatrix[ 1 ].xyz ); spotAttenuation *= mix( 0.14, 1.0, smoothstep( - 0.1, - 0.03, dipped ) ); }"); }
+
 /** Mount once, after everything that moves a lamp. */
 export function LampPool() {
   const g = useGraphics(), points = useRef<(THREE.PointLight | null)[]>([]), spots = useRef<(THREE.SpotLight | null)[]>([]), aims = useMemo(() => [new THREE.Object3D(), new THREE.Object3D()], []), found = useMemo(() => [] as { lamp: Lamp; d: number }[], []);

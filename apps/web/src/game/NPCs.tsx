@@ -22,7 +22,7 @@ import { usePedestrianBody } from "./usePedestrianBody";
 import { CHARACTER } from "./characterPhysics";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { NPCS, seasonFromMonth, type NpcDef, type AnimState, type DialogueLine } from "@kanpurverse/shared";
+import { besideHer, NPCS, seasonFromMonth, type NpcDef, type AnimState, type DialogueLine } from "@kanpurverse/shared";
 import { weatherNow } from "./weather";
 import { nightFactor } from "./NightLights";
 import { Avatar } from "./Avatar";
@@ -37,7 +37,7 @@ import { npcLook, passers, stallLook, type Look } from "./cast";
 import { streetStalls, stallPeople, type StallPerson } from "./propPlacement";
 export { npcPositions };
 
-export function NPCs() { const crowd = useGraphics().crowd, people = useMemo(() => passers(crowd), [crowd]); return <>{NPCS.map(n => <NPC key={n.id} def={n} />)}<Throng people={people} /><Crowd people={people} /><ThrownOut /><StallPeople max={crowd > 20 ? 14 : crowd > 12 ? 9 : 5} /></>; }
+export function NPCs() { const crowd = useGraphics().crowd, people = useMemo(() => passers(crowd), [crowd]), along = useStore(s => besideHer(s.mission?.def, s.mission?.index ?? 0)); return <>{NPCS.map(n => n.id !== along && <NPC key={n.id} def={n} />)}<Throng people={people} /><Crowd people={people} /><ThrownOut /><StallPeople max={crowd > 20 ? 14 : crowd > 12 ? 9 : 5} /></>; }
 
 /** Vendors behind the nearest stalls and the odd customer in front of them: standing people, so each is one fixed capsule. */
 function StallPeople({ max }: { max: number }) {
@@ -72,7 +72,7 @@ function NPC({ def }: { def: NpcDef }) {
   /** The people of the story can be struck, and mind it, but they do not die. */
   const me = useMemo<EnemyState>(() => ({ id: "npc:" + def.id, mission: "", pos: new THREE.Vector3(def.path[0][0], 0, def.path[0][1]), health: 999, stunUntil: 0, knockedAt: 0, hitAt: 0, attackAt: 0, yaw: 0, blows: 0, side: "folk", safe: true }), [def]); useEffect(() => () => { folk.delete(me.id); }, [me]);
   const motion=usePedestrianBody([def.path[0][0],0,def.path[0][1]]);
-  useEffect(() => { npcPositions.set(def.id, { x: pos.current.x, z: pos.current.z }); }, [def.id]);
+  useEffect(() => { npcPositions.set(def.id, { x: pos.current.x, z: pos.current.z }); return () => { npcPositions.set(def.id, { x: 1e6, z: 1e6 }); }; }, [def.id]); // gone with her: nobody to talk to there
 
   useBeforePhysicsStep(() => {
     const dt=motion.world.timestep; let walking=false;

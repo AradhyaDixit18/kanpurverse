@@ -13,7 +13,7 @@ Node 20 or newer. `npm install`, then `npm run dev` and open http://localhost:30
 ## The game
 
 - **Story:** eight chapters and 23 side missions (`docs/STORY_CAMPAIGN.md`). They are played, not just walked to: chases on foot, by car and by boat, sneaking, fights, photographs, passengers, street cricket, a balloon stall.
-- **City:** streets, railways, the metro, parks and building outlines at their mapped places. Bada Chauraha, Z Square, Kanpur Central, Green Park, Lal Imli, JK Temple, Moti Jheel, Parmat Ghat and others are modelled one by one. Ordinary buildings stand where they really stand, at their real shape, with invented Kanpur-style fronts.
+- **City:** streets, railways, the metro, parks and building outlines at their mapped places. Bada Chauraha, Z Square, Kanpur Central, Green Park, Lal Imli, the JK Temple in its garden, the memorial in Nana Rao Park, Moti Jheel, Parmat Ghat and others are modelled one by one, and the best known are lit from below after dark. Ordinary buildings stand where they really stand, at their real shape, with invented Kanpur-style fronts.
 - **Places:** 47 schools, colleges, hospitals, police stations, temples, mosques, a gurdwara, picture houses and bus stations stand where OpenStreetMap has them. Twelve houses can be entered to sleep, eat, change and hide; 33 shops sell clothes, food, medicine, arms and vehicles, repair and respray.
 - **Getting about:** on foot, in eighteen kinds of vehicle from cycle rickshaw to bus, by motor boat and rowing boat, by metro, and in the doorway of a train. Traffic keeps left, stops at signals and level crossings, slows nobody at speed breakers, and five trains run to a timetable.
 - **Trouble:** any vehicle in the traffic can be taken from its driver. Witnesses report crimes, five stars bring constables, jeeps, roadblocks and a helicopter, and breaking their line of sight is the way out. People can be hurt, panic and flee; vehicles dent, burn and blow up.
@@ -26,7 +26,7 @@ Node 20 or newer. `npm install`, then `npm run dev` and open http://localhost:30
 |---|---|
 | `packages/shared/src` | Story, missions and their steps, vehicles, shops, trees, saves: plain data and rules, no drawing |
 | `apps/web/src/game/city*.ts`, `tileYard.ts` | The city in 250 m tiles, worked out by a web worker (`city.worker.ts`) and put up a few pieces per frame |
-| `apps/web/src/game/*Model*.ts`, `mesher.ts` | Landmarks, vehicles, trains, boats, goods: solid models built from simple parts |
+| `apps/web/src/game/*Model*.ts`, `mesher.ts`, `gardens.ts` | Landmarks, vehicles, trains, boats, goods: solid models built from simple parts |
 | `apps/web/src/game/proceduralHuman.ts`, `proceduralClothes.ts`, `motionClips.ts` | Bodies, faces, hair, clothes and movements |
 | `apps/web/src/game/atmosphere.ts`, `Sky.tsx`, `Effects.tsx` | The computed sky, light, haze and the look of the camera |
 | `apps/web/src/game/Stage*.tsx` | What has to be done at each step of a mission |

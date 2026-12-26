@@ -11,3 +11,7 @@ describe("boats", () => {
   it("drifts with the stream when nobody is rowing", () => { const b = newBoat(0, 0, 0); for (let i = 0; i < 600; i++) stepBoat(b, row, { throttle: 0, steer: 0 }, 1 / 60, open, [0.2, 0.1]); expect(b.x).toBeCloseTo(2, 1); expect(b.z).toBeCloseTo(1, 1); });
   it("moves the oars without a jump all the way round the stroke", () => { let p = oarPose(0, 1); for (let i = 1; i <= 400; i++) { const q = oarPose((i / 400) % 1, 1); expect(Math.abs(q.sweep - p.sweep)).toBeLessThan(0.03); expect(Math.abs(q.dip - p.dip)).toBeLessThan(0.05); p = q; } for (let t = 0; t < 20; t += 0.5) expect(Math.abs(ride(newBoat(3, 4, 1), row, t).y)).toBeLessThan(0.05); });
 });
+
+describe("the wake", () => {
+  it("stops at the bank", async () => { const { openWater } = await import("../apps/web/src/game/wake"), river = (x: number) => (x < 4 ? true : null); expect(openWater(0, 0, 1, 0, 9, river)).toBeCloseTo(3.1); expect(openWater(0, 0, -1, 0, 9, river)).toBe(Infinity); expect(openWater(3.5, 0, 1, 0, 9, river)).toBeLessThan(0.2); });
+});
