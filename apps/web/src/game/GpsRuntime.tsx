@@ -6,17 +6,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { getRoads, getRoutes, roadsVersion, onRoadsChange } from "./roads";
+import { flyovers, surfaceHeight, type Deck } from "./cityStreets";
+import { getGeo, getRoads, getRoutes, roadsVersion, onRoadsChange } from "./roads";
 import { stepOf } from "@kanpurverse/shared";
-import { buildRoadGraph, route, offRoute, type RoadGraph } from "./gps";
+import { buildRoadGraph, offRoute, wayThere, type RoadGraph } from "./gps";
 import { useStore } from "../state/store";
-import { playerPos } from "./refs";
+import { playerPos, playerYaw } from "./refs";
 import { LAYER } from "./layers";
 import { stage } from "./stage";
 
 let graph: RoadGraph | null = null; let graphVer = -1;
 export function roadGraph() { const v = roadsVersion(); if (!graph || graphVer !== v) { graph = buildRoadGraph(getRoutes()); graphVer = v; } return graph; }
 
+let decks: Deck[] = [], decksVer = -1;
+/** On a flyover (true), beneath one (false), or neither: there both ways are open, as at the foot of a ramp. */
+export function levelAt(x: number, z: number, y = 0): boolean | undefined { const v = roadsVersion(); if (decksVer !== v) { decksVer = v; decks = flyovers(getGeo()?.roads ?? []); } const top = surfaceHeight(decks, x, z); return top < 2.4 ? undefined : y > top - 1.6; }
 /** Current destination: mission objective first, then the map waypoint. */
 export function currentDestination(): { p: [number, number]; label: string } | undefined {
   const s = useStore.getState(); const m = s.mission;
@@ -27,17 +31,18 @@ export function currentDestination(): { p: [number, number]; label: string } | u
 export function GpsRuntime() {
   useEffect(() => { roadGraph(); return onRoadsChange(() => { roadGraph(); }); }, []); // worked out while the loading screen is up, not when the first police car needs a way
   const [ver, setVer] = useState(roadsVersion()); useEffect(() => onRoadsChange(() => setVer(roadsVersion())), []);
-  const last = useRef({ t: 0, key: "" });
+  const last = useRef({ t: 0, key: "", up: false });
   useFrame(({ clock }) => {
     if (clock.elapsedTime - last.current.t < 1) return; last.current.t = clock.elapsedTime; void ver;
     const s = useStore.getState(); const d = currentDestination();
     if (!d) { if (s.route) s.set({ route: undefined }); return; }
     const left = Math.hypot(d.p[0] - playerPos.x, d.p[1] - playerPos.z); if (left < 12 && s.waypoint && !s.mission) { s.set({ waypoint: undefined, route: undefined }); return; }
     if (left < (s.inVehicle ? 24 : 90)) { if (s.route) s.set({ route: undefined }); return; } // within sight: the marker over the place says enough
-    const driving = !!s.inVehicle, key = `${d.p[0]},${d.p[1]},${driving}`; const off = s.route ? offRoute(s.route.pts, playerPos.x, playerPos.z).dist : Infinity;
+    const here = levelAt(playerPos.x, playerPos.z, playerPos.y); if (here !== undefined) last.current.up = here; const driving = !!s.inVehicle, key = `${d.p[0]},${d.p[1]},${driving},${last.current.up}`; const off = s.route ? offRoute(s.route.pts, playerPos.x, playerPos.z).dist : Infinity;
     if (key === last.current.key && s.route && off < 25) return;
     if (!getRoads().length) return;
-    const r = route(roadGraph(), [playerPos.x, playerPos.z], d.p, driving); last.current.key = key;
+    const r = wayThere(roadGraph(), [playerPos.x, playerPos.z], d.p, driving, driving ? playerYaw.v : undefined, { from: here, to: levelAt(d.p[0], d.p[1]) }); last.current.key = key;
+    if (left < (driving ? 70 : 260) && r.length > left * (driving ? 2.6 : 1.9)) { if (s.route) s.set({ route: undefined }); return; } // nobody walks round by the next crossing to the other side of the road: the marker shows the way
     s.set({ route: { pts: r.pts, length: r.length, ok: r.ok, dest: d.p, label: d.label, at: Date.now() } });
   });
   return <GpsArrows />;

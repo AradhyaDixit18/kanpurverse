@@ -8,6 +8,7 @@ import { blueprint, rng, SPECIES, SPECIES_LIST, type Season, type Species } from
 import { liveSky, sunNow } from "./skyTexture";
 import { pack, unpack } from "./packing";
 import { facadeUniforms } from "./facadeMaterial";
+import { GRAIN_GLSL, grainSheets } from "./grain";
 
 export const INDIVIDUALS = 3, COLS = 4, ROWS = 3;
 type V3 = [number, number, number];
@@ -120,19 +121,21 @@ const LEAN = `
   { vec2 bw = vec2(0.0); for (int i = 0; i < 4; i++) { vec4 h = uHit[i]; float e = uTime - h.z, d = distance(foot.xz, h.xy); if (e > 0.0 && e < 3.0 && d < 3.5) bw += uHitDir[i].xy * h.w * exp(-e * 1.6) * cos(e * 7.0) * (1.0 - d / 3.5); }
     if (dot(bw, bw) > 0.0) { float wy = position.y * grade; mvPosition.xyz += (viewMatrix * vec4(bw.x * wy * 0.22, 0.0, bw.y * wy * 0.22, 0.0)).xyz; gl_Position = projectionMatrix * mvPosition; } }
   #endif`;
-const NOISE = "float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }\n";
+const NOISE = "float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n" + GRAIN_GLSL + "float bn(vec2 p) { return grain2At(p); }\n";
 /** Keeps leaves from thinning out with distance: the further down the mip chain, the more generous the cut. */
 const CUT = "float cutOut(vec4 t, vec2 uv, float size) { vec2 d = fwidth(uv) * size; float lod = max(0.0, log2(max(d.x, d.y))); return t.a * (1.0 + lod * 0.28); }\n";
-let wood: THREE.MeshStandardMaterial | null = null, shade: THREE.MeshDepthMaterial | null = null;
+/** What is not there: the gaps between leaves, those right in front of the lens, and those between her and it. */
+const thin = (cell: number, then: string) => `if (vWhat.x > 0.75) { vec4 t = texture2D(map, vMapUv); if (cutOut(t, vMapUv, ${(cell * COLS).toFixed(1)}) < 0.45) discard; float nd = length(vViewPosition), hz = bh(gl_FragCoord.xy); if (nd < 2.4 && hz > smoothstep(0.7, 2.3, nd)) discard; ${then} }
+        { float al = dot(-vViewPosition, uSee) / dot(uSee, uSee); if (al > 0.0 && al < 0.96 && bh(gl_FragCoord.xy) > smoothstep(0.75, 1.7, length(vViewPosition + uSee * al))) discard; }`;
+let wood: THREE.MeshStandardMaterial | null = null, shade: THREE.MeshDepthMaterial | null = null, veil: THREE.MeshBasicMaterial | null = null;
 /** One material for bark, leaves and fruit. */
 export function treeMaterial(cell = 512) {
-  if (wood) return wood; const m = (wood = new THREE.MeshStandardMaterial({ map: leafSheet(cell), vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }));
+  if (wood) return wood; const m = (wood = new THREE.MeshStandardMaterial({ map: leafSheet(cell), vertexColors: true, roughness: 0.7, side: THREE.DoubleSide })); Object.assign(m, { defines: { STANDARD: "", QUICK_SUN: "" } });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, treeWind); s.uniforms.uSunDir = liveSky.uniforms.uSunDir; s.uniforms.uSunNow = sunNow; s.uniforms.uWet = facadeUniforms.uWet;
+    Object.assign(s.uniforms, treeWind, grainSheets()); s.uniforms.uSunDir = liveSky.uniforms.uSunDir; s.uniforms.uSunNow = sunNow; s.uniforms.uWet = facadeUniforms.uWet;
     s.vertexShader = "uniform float uTime, uWind; uniform vec4 uHit[4], uHitDir[4]; attribute vec4 aWhat; varying vec4 vWhat; varying vec4 vBark;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vWhat = aWhat;" + SWAY + "\n vBark = vec4(uv, position.y * grade, step(0.36, fract(foot.x * 7.31 + foot.z * 3.17)) * step(aWhat.y, 0.13));").replace("#include <project_vertex>", "#include <project_vertex>" + LEAN);
     s.fragmentShader = "varying vec4 vWhat; varying vec4 vBark; uniform vec3 uSunDir, uSunNow, uSee; uniform float uWet;\n" + NOISE + CUT + s.fragmentShader
-      .replace("#include <map_fragment>", `float isLeaf = step(0.75, vWhat.x), isWood = step(vWhat.x, 0.25); if (isLeaf > 0.5) { vec4 t = texture2D(map, vMapUv); if (cutOut(t, vMapUv, ${(cell * COLS).toFixed(1)}) < 0.45) discard; float nd = length(vViewPosition), hz = bh(gl_FragCoord.xy); if (nd < 2.4 && hz > smoothstep(0.7, 2.3, nd)) discard; diffuseColor.rgb *= t.rgb; }
-        { float al = dot(-vViewPosition, uSee) / dot(uSee, uSee); if (al > 0.0 && al < 0.96 && bh(gl_FragCoord.xy) > smoothstep(0.75, 1.7, length(vViewPosition + uSee * al))) discard; }`)
+      .replace("#include <map_fragment>", `float isLeaf = step(0.75, vWhat.x), isWood = step(vWhat.x, 0.25); ${thin(cell, "diffuseColor.rgb *= t.rgb;")}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         diffuseColor.rgb *= mix(0.62, 1.0, vWhat.w); if (isWood > 0.5) { vec2 q = vec2(vBark.x * 13.0, vBark.y * 4.2); q.x += bn(q * vec2(0.4, 0.7)) * 2.0; float plate = bn(q) * 0.62 + bn(q * 2.9) * 0.38, crack = smoothstep(0.34, 0.5, plate); vec3 bark = diffuseColor.rgb * mix(0.4, 1.14, crack) * (0.82 + 0.34 * bn(vBark.xy * 2.1));
           float edge = (bn(vBark.xz * 7.0) - 0.5) * 0.07, white = vBark.w * smoothstep(1.12 + edge, 1.09 + edge, vBark.z), red = vBark.w * smoothstep(1.27 + edge, 1.24 + edge, vBark.z) * (1.0 - white), worn = 0.45 + 0.55 * smoothstep(0.25, 0.55, bn(vBark.xz * vec2(12.0, 7.0)) * 0.6 + crack * 0.4);
@@ -140,9 +143,23 @@ export function treeMaterial(cell = 512) {
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = isLeaf > 0.5 ? mix(0.58, 0.3, uWet) : isWood > 0.5 ? 0.95 : 0.35;")
       .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n if (isLeaf > 0.5) { material.specularF90 = 0.22; material.specularColor = vec3(0.02); }")
       .replace("#include <normal_fragment_begin>", "float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;")
+      // a leaf is too small and too dull to mirror the sky: it gleams with the same light that falls on it
+      .replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace("radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );", "radiance += isLeaf > 0.5 ? iblIrradiance * RECIPROCAL_PI : getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );"))
       .replace("#include <emissivemap_fragment>", "if (isLeaf > 0.5) { vec3 toSun = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz); float through = pow(max(dot(normalize(vViewPosition), -toSun), 0.0), 3.0) * 0.6 + 0.12 * max(0.0, -dot(normal, toSun)); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.15, 0.42) * uSunNow * through * 0.3 * vWhat.w; }");
   };
   m.customProgramCacheKey = () => "kanpur-tree"; return m;
+}
+/**
+ * A crown is ten leaves deep, and every one of them used to be lit before the next was painted over it. Drawn first, with this, a tree only
+ * says how far off its foremost leaf is; then a single one is lit for each point. Set back a hair, so that the leaf itself still passes.
+ */
+export function treeVeil(cell = 512) {
+  if (veil) return veil; const m = (veil = new THREE.MeshBasicMaterial({ map: leafSheet(cell), side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }));
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, treeWind); s.vertexShader = "uniform float uTime, uWind; uniform vec4 uHit[4], uHitDir[4]; attribute vec4 aWhat; varying vec4 vWhat; varying vec3 vViewPosition;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vWhat = aWhat;" + SWAY).replace("#include <project_vertex>", "#include <project_vertex>" + LEAN + "\n vViewPosition = - mvPosition.xyz;");
+    s.fragmentShader = "varying vec4 vWhat; varying vec3 vViewPosition; uniform vec3 uSee;\n" + NOISE + CUT + s.fragmentShader.replace("#include <map_fragment>", thin(cell, "")).replace("#include <opaque_fragment>", "gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);").replace("#include <tonemapping_fragment>", "").replace("#include <colorspace_fragment>", "");
+  };
+  m.customProgramCacheKey = () => "kanpur-tree-veil"; return m;
 }
 /** The same tree as the sun sees it, with holes between the leaves. */
 export function treeShade(cell = 512) {

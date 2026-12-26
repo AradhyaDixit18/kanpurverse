@@ -9,7 +9,7 @@ import { ROADS } from "@kanpurverse/shared";
 import { LAWNS, WALKS } from "./gardens";
 import { RESERVED } from "./landmarkSites";
 
-export interface Seg { a: [number, number]; b: [number, number]; w: number; pw?: number; oneway?: boolean; /** Divided by a planted strip, with its own lamp posts. */ planted?: boolean; name?: string; cls?: string; len: number; dx: number; dz: number; nx: number; nz: number }
+export interface Seg { a: [number, number]; b: [number, number]; w: number; pw?: number; oneway?: boolean; /** Up on a flyover or the barrage. */ deck?: boolean; /** Divided by a planted strip, with its own lamp posts. */ planted?: boolean; name?: string; cls?: string; len: number; dx: number; dz: number; nx: number; nz: number }
 export interface GeoData {
   /** `w` is the carriageway and `pw` the footpath on each side, both measured between the real building fronts. */
   roads: { id: number; name?: string; nameHi?: string; cls: string; w: number; pw?: number; lanes: number; oneway: boolean; bridge: boolean; pts: [number, number][] }[];
@@ -33,9 +33,9 @@ function mk(a: [number, number], b: [number, number], w: number, name?: string, 
 /** A flyover or the barrage: real streets for driving and routing, but not places to stand a lamp post or a tea stall. */
 const raised = (r: { bridge?: boolean; name?: string }) => !!r.bridge && /flyover|barrage/i.test(r.name ?? "");
 let segs: Seg[] = ROADS.map(r => mk(r.a, r.b, r.w, r.name));
-let index = new RoadIndex(segs); let decks: Seg[] = [];
+let index = new RoadIndex(segs); let decks: Seg[] = [], links: Seg[] = [];
 let geo: GeoData | null = null; let version = 0; const listeners = new Set<() => void>();
-export const getRoads = () => segs; /** Streets plus flyovers, for route finding. */ export const getRoutes = () => (decks.length ? [...segs, ...decks] : segs); export const getGeo = () => geo; export const roadsVersion = () => version;
+export const getRoads = () => segs; /** Streets plus flyovers and the few metres that join them at roundabouts and crossings, for route finding. */ export const getRoutes = () => (decks.length || links.length ? [...segs, ...decks, ...links] : segs); export const getGeo = () => geo; export const roadsVersion = () => version;
 export function onRoadsChange(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
 /** Those not cleared away for a school, a hospital or the like. */
@@ -43,9 +43,9 @@ function standing<T extends { pts: [number, number][] }>(list: T[]): T[] { const
 /** Grounds the open map leaves out: the wooded acres of the zoo at Azad Nagar, traced along the roads that run round them. */
 const ZOO: GeoData["parks"][number] = { id: 900000001, name: "Kanpur Zoological Park", kind: "zoo", pts: [[-4400, -3900], [-4372, -3760], [-4378, -3690], [-4378, -3560], [-4345, -3330], [-4290, -3165], [-4330, -2910], [-4480, -2870], [-4640, -2900], [-4800, -2960], [-4960, -3000], [-5060, -3160], [-5100, -3330], [-5080, -3520], [-5000, -3680], [-4880, -3790], [-4760, -3850], [-4600, -3900], [-4400, -3900]] };
 export function setGeo(g: GeoData) {
-  geo = g; if (g.parks && !g.parks.some(p => p.id === ZOO.id)) g.parks.push(ZOO, ...LAWNS); if (!g.roads.some(r => r.id === WALKS[0].id)) g.roads.push(...WALKS); const out: Seg[] = [], up: Seg[] = []; footprints = new Footprints([...standing([...g.buildings.map(b => (b.name === "Z Square Mall" ? { ...b, pts: mallHull(b.pts) } : b)), ...(g.outlines ?? [])]), ...civicOutlines()]);
-  const share = dividers(g.roads); for (const r of g.roads) { const planted = share.get(r.id)?.planted; if (r.cls === "service" && r.pts.length < 3) continue; for (let i = 0; i + 1 < r.pts.length; i++) { const s = mk(r.pts[i], r.pts[i + 1], r.w, r.name, r.cls); s.pw = r.pw; if (r.oneway) s.oneway = true; if (planted) s.planted = true; if (s.len >= 6) (raised(r) ? up : out).push(s); } }
-  segs = out; decks = up; index = new RoadIndex(segs); layHumps(g.roads.filter(r => !raised(r))); version++; listeners.forEach(f => f());
+  geo = g; if (g.parks && !g.parks.some(p => p.id === ZOO.id)) g.parks.push(ZOO, ...LAWNS); if (!g.roads.some(r => r.id === WALKS[0].id)) g.roads.push(...WALKS); const out: Seg[] = [], up: Seg[] = [], short: Seg[] = []; footprints = new Footprints([...standing([...g.buildings.map(b => (b.name === "Z Square Mall" ? { ...b, pts: mallHull(b.pts) } : b)), ...(g.outlines ?? [])]), ...civicOutlines()]);
+  const share = dividers(g.roads); for (const r of g.roads) { const planted = share.get(r.id)?.planted; if (r.cls === "service" && r.pts.length < 3) continue; for (let i = 0; i + 1 < r.pts.length; i++) { const s = mk(r.pts[i], r.pts[i + 1], r.w, r.name, r.cls); s.pw = r.pw; if (r.oneway) s.oneway = true; if (planted) s.planted = true; if (raised(r)) s.deck = true; if (s.len >= 6) (raised(r) ? up : out).push(s); else if (s.a[0] !== s.b[0] || s.a[1] !== s.b[1]) short.push(s); /* too short for a lamp post or a tea stall, but without them the ring at Nana Rao Park was no way through, and the line on the road led a mile round by the lanes */ } }
+  segs = out; decks = up; links = short; index = new RoadIndex(segs); layHumps(g.roads.filter(r => !raised(r))); version++; listeners.forEach(f => f());
 }
 /** Segments near a point (cheap filter; callers memoise). */
 export function roadsNear(x: number, z: number, r: number) { return index.near(x, z, r); }

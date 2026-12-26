@@ -6,6 +6,7 @@
  * windows a real reveal and shops a real room behind them without any extra geometry.
  */
 import * as THREE from "three";
+import { GRAIN_GLSL, grainSheets } from "./grain";
 
 /** Shared by every facade material and the ground. `uNight` runs 0 (day) to 1 (night), `uWet` follows the rain and dries after it, `uRain` is what falls right now. `uCity` is the night as the city lights it: 0 when the mains fail. */
 export const facadeUniforms = { uNight: { value: 0 }, uCity: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 } };
@@ -17,11 +18,11 @@ export const STOCK = { kirana: 0, snacks: 1, cloth: 2, chemist: 3, hardware: 4, 
 /** What a wall quad is made of. */
 export const WALL = { painted: 0, brick: 1, cement: 2, redbrick: 3, marble: 4, glassPanel: 5 } as const;
 
-const NOISE = `
+const NOISE = (at: "" | "At") => `${GRAIN_GLSL}
   float fh1(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
   float fh2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-  float fvn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh2(i), fh2(i + vec2(1.0, 0.0)), f.x), mix(fh2(i + vec2(0.0, 1.0)), fh2(i + vec2(1.0, 1.0)), f.x), f.y); }
-  float ffbm(vec2 p) { return fvn(p) * 0.5 + fvn(p * 2.03 + 17.1) * 0.27 + fvn(p * 4.1 + 5.7) * 0.15 + fvn(p * 8.3 + 31.0) * 0.08; }
+  float fvn(vec2 p) { return grain2${at}(p); }
+  float ffbm(vec2 p) { return mottle${at}(p); }
   float fss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
   float fbox(float x, float a, float b, float w) { return clamp((x - a) / w + 0.5, 0.0, 1.0) * clamp((b - x) / w + 0.5, 0.0, 1.0); }
   vec3 fpack(float h) { return h < 0.2 ? vec3(0.58, 0.1, 0.07) : h < 0.36 ? vec3(0.74, 0.5, 0.1) : h < 0.5 ? vec3(0.13, 0.3, 0.17) : h < 0.64 ? vec3(0.1, 0.2, 0.42) : h < 0.78 ? vec3(0.7, 0.66, 0.56) : h < 0.88 ? vec3(0.46, 0.22, 0.08) : vec3(0.4, 0.13, 0.24); }
@@ -34,11 +35,11 @@ const VERT_HEAD = `
 const VERT_BODY = `
   vFp = uv; vFace = aFace; vTint = aTint; vFw = (modelMatrix * vec4(transformed, 1.0)).xyz; vFn = normalize(mat3(modelMatrix) * normal);
 `;
-const FRAG_HEAD = `
+const FRAG_HEAD = (at: "" | "At") => `
   uniform float uNight; uniform float uWet;
   varying vec2 vFp; flat varying vec4 vFace; flat varying vec3 vTint; varying vec3 vFw; flat varying vec3 vFn;
   vec3 fNormal; float fRough; float fMetal; vec3 fGlow;
-  ${NOISE}
+  ${NOISE(at)}
 `;
 
 /** Wall attributes: aFace = (material, seed, wall top in metres, storey height); aTint = paint; uv = metres along and up the wall. */
@@ -152,11 +153,11 @@ const OPEN_BODY = `
   }
 `;
 
-function patch(mat: THREE.MeshStandardMaterial, body: string, key: string) {
+function patch(mat: THREE.MeshStandardMaterial, body: string, key: string, at: "" | "At") {
   mat.onBeforeCompile = shader => {
-    shader.uniforms.uNight = facadeUniforms.uCity; shader.uniforms.uWet = facadeUniforms.uWet;
+    Object.assign(shader.uniforms, grainSheets()); shader.uniforms.uNight = facadeUniforms.uCity; shader.uniforms.uWet = facadeUniforms.uWet;
     shader.vertexShader = VERT_HEAD + shader.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n" + VERT_BODY);
-    shader.fragmentShader = FRAG_HEAD + shader.fragmentShader
+    shader.fragmentShader = FRAG_HEAD(at) + shader.fragmentShader
       .replace("#include <map_fragment>", body)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = fRough;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = fMetal;")
@@ -169,6 +170,6 @@ function patch(mat: THREE.MeshStandardMaterial, body: string, key: string) {
 
 let wall: THREE.MeshStandardMaterial | null = null, opening: THREE.MeshStandardMaterial | null = null;
 /** One material for every wall in the city, so a whole block is a single draw call. */
-export function wallMaterial() { return (wall ??= patch(new THREE.MeshStandardMaterial({ roughness: 0.93 }), WALL_BODY, "wall")); }
+export function wallMaterial() { return (wall ??= patch(new THREE.MeshStandardMaterial({ roughness: 0.93 }), WALL_BODY, "wall", "")); }
 /** One material for every window, door, shutter and shopfront. Drawn just in front of the wall it sits in. */
-export function openingMaterial() { return (opening ??= patch(new THREE.MeshStandardMaterial({ roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, envMapIntensity: 1.3 }), OPEN_BODY, "opening")); }
+export function openingMaterial() { return (opening ??= patch(new THREE.MeshStandardMaterial({ roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, envMapIntensity: 1.3 }), OPEN_BODY, "opening", "At")); }

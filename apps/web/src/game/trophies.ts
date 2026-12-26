@@ -2,6 +2,7 @@
  * Achievements. Earned once, kept in the player's own browser apart from any one saved game, so a new game never takes them away. The
  * conditions read the running counts that every save carries. Tested in tests/trophies.test.ts.
  */
+import { runtime } from "./playerStatus";
 import { MISSIONS, STORY_CHAPTERS, type GameState, type Say } from "@kanpurverse/shared";
 import { useStore, tl } from "../state/store";
 import { sfx } from "../audio/sfx";
@@ -46,6 +47,7 @@ export interface Won { t: Trophy; at: number }
 export const lately: { list: Won[] } = { list: [] };
 /** Every couple of seconds of play. */
 export function checkTrophies() {
+  if (runtime.trial) return [];
   const have = trophies(), f = factsNow(), fresh = TROPHIES.filter(t => { if (have[t.id]) return false; const [a, b] = t.at(f); return a >= b; }); if (!fresh.length) return [];
   for (const t of fresh) have[t.id] = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(have)); } catch { /* private window */ } lately.list.push(...fresh.map(t => ({ t, at: Date.now() }))); if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("kv:trophy")); sfx.trophy(); void tl; return fresh;
 }

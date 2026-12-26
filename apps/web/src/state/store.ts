@@ -25,6 +25,7 @@ interface Store {
   connected: boolean; selfId?: string; profile?: PlayerProfile; players: Record<string, PlayerSnapshot>; vehicles: Record<string, VehicleSnapshot>; worldTime: number;
   subtitle?: Subtitle; toasts: { id: number; text: string; kind: string }[]; mission?: MissionState;
   dialogue?: { npc: string; lineId: string }; nearby?: { kind: "npc" | "vehicle" | "traffic" | "landmark" | "checkpoint" | "shop" | "metro" | "job" | "biz" | "home" | "train"; id: string; label: string };
+  /** What F gets into while E is for whoever or whatever else is near. */ mount?: { kind: "vehicle" | "traffic"; id: string; label: string };
   /** Something in her hand that is not a weapon: a glass of chai, a borrowed bat. */
   prop?: string;
   /** Metro station whose ticket window is open. */

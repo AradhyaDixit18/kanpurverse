@@ -18,7 +18,7 @@ Node 20 or newer. `npm install`, then `npm run dev` and open http://localhost:30
 - **Getting about:** on foot, in eighteen kinds of vehicle from cycle rickshaw to bus, by motor boat and rowing boat, by metro, and in the doorway of a train. Traffic keeps left, stops at signals and level crossings, slows nobody at speed breakers, and five trains run to a timetable.
 - **Trouble:** any vehicle in the traffic can be taken from its driver. Witnesses report crimes, five stars bring constables, jeeps, roadblocks and a helicopter, and breaking their line of sight is the way out. People can be hurt, panic and flee; vehicles dent, burn and blow up.
 - **On the side:** taxi fares, races, six businesses to buy, stunts, 26 achievements, and secret cheat codes (type one in the pause menu, or after the ` key).
-- **Controls:** `docs/CONTROLS.md`, or F1 in the game. Phones and gamepads work too.
+- **Controls:** `docs/CONTROLS.md`, or F1 in the game. Phones and gamepads work too; `/play?check` on a phone runs a one-minute check of speed, touch and sound and ends in a card that can be sent on.
 
 ## How it is put together
 

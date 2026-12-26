@@ -14,6 +14,8 @@ let desk: Desk | null = null;
 function street(ctx: AudioContext) { const n = Math.floor(ctx.sampleRate * 1.5), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let low = 0; for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate; low += ((Math.random() * 2 - 1) - low) * (0.55 * Math.exp(-t * 2.2) + 0.06); d[i] = low * Math.exp(-t / 0.32) * 0.5; } for (const [t, a] of [[0.043, 0.6], [0.079, 0.42], [0.131, 0.3], [0.207, 0.2]]) d[Math.floor((t + c * 0.006) * ctx.sampleRate)] += a; } return b; }
 export function mixer(): Desk {
   if (!desk) {
+    // an iPhone whose silent switch is on keeps a page quiet unless the page says that sound is what it is for; the game has faders of its own
+    try { const own = (navigator as Navigator & { audioSession?: { type: string } }).audioSession; if (own) own.type = "playback"; } catch { /* an older one */ }
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext, ctx = new Ctx({ latencyHint: "interactive" }), limit = ctx.createDynamicsCompressor(), g = (v = 1) => { const n = ctx.createGain(); n.gain.value = v; return n; }, out = g(); limit.threshold.value = -13; limit.ratio.value = 7; limit.knee.value = 14; limit.attack.value = 0.002; limit.release.value = 0.16; out.connect(limit); limit.connect(ctx.destination);
     const [sfx, city, music, motor] = [g(), g(), g(), g()], echo = ctx.createConvolver(), wet = g(0.5); echo.buffer = street(ctx); for (const n of [sfx, city, music, motor]) n.connect(out); echo.connect(wet); wet.connect(sfx); desk = { ctx, out, sfx, city, music, motor, echo }; faders();
   }

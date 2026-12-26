@@ -86,8 +86,8 @@ export const STEPS: Record<string, Step[]> = {
   story_07_danger: [
     { do: "talk", who: "shop_gupta", after: [["shop_gupta", "लिख दिया बिटिया, सब लिख दिया। दुकान रहे न रहे, सच रहना चाहिए।", "I've written it all down, dear. Shop or no shop, the truth must stand."]] },
     { do: "fight", after: [["courier", "रिकॉर्डिंग हमरे पास है! पकड़ सको तो पकड़ लो!", "I've got the recording! Catch me if you can!"], ["k", "भाग कहाँ जाओगे... गाड़ी चाहिए, अभी!", "And where will you run... I need a car, now!"]] },
-    { do: "runaway", path: [[12, -1255], [1367, 307]], kind: "van", color: 0xf2f0ea, who: "courier", after: [["courier", "बस, बस! फ़ोन ले लो, हमको जाने दो!", "Enough, enough! Take the phone, just let me go!"], ["k", "फ़ोन भी, और तुम भी। सिंह साहब इंतज़ार कर रहे हैं।", "The phone, and you with it. Singh Saheb is waiting."]] },
-    { do: "talk", who: "police_singh", stand: [1367, 307] },
+    { do: "runaway", path: [[12, -1255], [1268, 314]], kind: "van", color: 0xf2f0ea, who: "courier", after: [["courier", "बस, बस! फ़ोन ले लो, हमको जाने दो!", "Enough, enough! Take the phone, just let me go!"], ["k", "फ़ोन भी, और तुम भी। सिंह साहब इंतज़ार कर रहे हैं।", "The phone, and you with it. Singh Saheb is waiting."]] },
+    { do: "talk", who: "police_singh", stand: [1286, 320] },
   ],
   story_08_finale: [
     { do: "hold", verb: ["मुहर वाला लड्डू उठाओ", "Take the sealed laddoo"], secs: 1.4, goods: "laddoo", at: [523.1, -281.6], after: [["k", "असली मुहर, असली लड्डू। अब सेठ का कूरियर।", "The real seal on the real laddoo. Now for the Seth's courier."]] },
@@ -147,7 +147,7 @@ export const STEPS: Record<string, Step[]> = {
   gali_cricket: [{ do: "cricket", runs: 20, balls: 9, wickets: 2, say: ["आखिरी ओवर: 9 गेंद में 20 रन चाहिए।", "Last over: 20 runs from 9 balls."], after: [["ped_vikas", "क्या मारा है दीदी! ग्रीन पार्क वालों को ख़बर करनी पड़ेगी।", "What a hit, didi! Someone tell the Green Park selectors."]] }],
   mela_nishana: [{ do: "balloons", hits: 14, secs: 45, say: ["गुलेल उठाओ: 45 सेकंड में 14 गुब्बारे फोड़ो।", "Pick up the slingshot: burst 14 balloons in 45 seconds."], after: [["stall", "अरे बाप रे! इनाम ले जाओ, पर कल मत आना!", "Good heavens! Take the prize, but don't come back tomorrow!"]] }],
   purse_snatcher: [{ do: "runner", path: [[404, 1858], [90, 2010]], who: "thief", say: ["पर्स चोर को पकड़ो!", "Catch the purse snatcher!"], after: [["thief", "लो दीदी, लो पर्स! पैर नहीं, रॉकेट हैं आपके!", "Take it, didi, take the purse! Those aren't legs, they're rockets!"]] }, { do: "talk", who: "ped_rekha", say: ["पर्स रेखा को लौटाओ।", "Give the purse back to Rekha."], after: [["ped_rekha", "भगवान भला करे! ट्रेन का टिकट इसी में था।", "God bless you! My train ticket was in there."]] }],
-  stolen_car: [{ do: "runaway", path: [[463, -322], [1367, 307]], kind: "sedan", color: 0x15161a, who: "carthief", say: ["चोरी की काली सिडान का पीछा करो।", "Chase down the stolen black sedan."], after: [["carthief", "गाड़ी ले लो, हमरी साँस तो छोड़ दो!", "Take the car, just let me breathe!"], ["police_singh", "(वायरलेस पे) कानपुर पुलिस में भर्ती होना है क्या, बिटिया?", "(on the wireless) Thinking of joining the Kanpur police, young lady?"]] }],
+  stolen_car: [{ do: "runaway", path: [[463, -322], [1268, 314]], kind: "sedan", color: 0x15161a, who: "carthief", say: ["चोरी की काली सिडान का पीछा करो।", "Chase down the stolen black sedan."], after: [["carthief", "गाड़ी ले लो, हमरी साँस तो छोड़ दो!", "Take the car, just let me breathe!"], ["police_singh", "(वायरलेस पे) कानपुर पुलिस में भर्ती होना है क्या, बिटिया?", "(on the wireless) Thinking of joining the Kanpur police, young lady?"]] }],
   metro_ride: [
     { do: "go", say: ["बड़ा चौराहा मेट्रो स्टेशन पहुँचो।", "Go to Bada Chauraha metro station."], after: [["k", "ज़मीन के नीचे से झील तक। नया कानपुर!", "Under the ground to the lake. New Kanpur!"]] },
     { do: "go", metro: true, say: ["मेट्रो पकड़कर मोती झील उतरो।", "Take the metro and get off at Moti Jheel."] },

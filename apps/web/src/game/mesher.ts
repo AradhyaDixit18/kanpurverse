@@ -4,6 +4,7 @@
  */
 import * as THREE from "three";
 import { facadeUniforms } from "./facadeMaterial";
+import { GRAIN_GLSL, grainSheets } from "./grain";
 
 type V3 = [number, number, number];
 const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _nm = new THREE.Matrix3();
@@ -77,20 +78,18 @@ const models: THREE.MeshStandardMaterial[] = [];
 export function modelMaterial(moving = false) {
   if (models[+moving]) return models[+moving]; const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: moving ? THREE.DoubleSide : THREE.FrontSide });
   m.onBeforeCompile = s => {
-    s.uniforms.uNight = facadeUniforms.uCity; s.uniforms.uWet = facadeUniforms.uWet;
+    Object.assign(s.uniforms, grainSheets()); s.uniforms.uNight = facadeUniforms.uCity; s.uniforms.uWet = facadeUniforms.uWet;
     s.vertexShader = "attribute vec3 aPbr; varying vec3 vPbr; varying vec3 vMw; varying float vUp;\n" + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
       { vec4 mw = vec4(transformed, 1.0); vec3 mn = objectNormal;
       #ifdef USE_INSTANCING
         mw = instanceMatrix * mw; mn = mat3(instanceMatrix) * mn;
       #endif
       vMw = ${moving ? "position" : "(modelMatrix * mw).xyz"}; vUp = normalize(mat3(modelMatrix) * mn).y; vPbr = aPbr; }`);
-    s.fragmentShader = `uniform float uNight; uniform float uWet; varying vec3 vPbr; varying vec3 vMw; varying float vUp;
-      float mh(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float mn3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(mh(i), mh(i + vec3(1, 0, 0)), f.x), mix(mh(i + vec3(0, 1, 0)), mh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(mh(i + vec3(0, 0, 1)), mh(i + vec3(1, 0, 1)), f.x), mix(mh(i + vec3(0, 1, 1)), mh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+    s.fragmentShader = `uniform float uNight; uniform float uWet; varying vec3 vPbr; varying vec3 vMw; varying float vUp;${GRAIN_GLSL}
     ` + s.fragmentShader
       .replace("#include <color_fragment>", `#include <color_fragment>
-        { float n = mn3(vMw * 1.7) * 0.6 + mn3(vMw * 7.0) * 0.4; float dull = vPbr.x; diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.34 * dull; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.36, 0.28), clamp(vUp, 0.0, 1.0) * 0.16 * dull * (0.4 + n)); }`)
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vPbr.x * mix(1.0, 0.7, uWet) + (mn3(vMw * 5.0) - 0.5) * 0.12, 0.03, 1.0);")
+        { float n = grain3(vMw * 1.7) * 0.6 + grain3(vMw * 7.0) * 0.4; float dull = vPbr.x; diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.34 * dull; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.36, 0.28), clamp(vUp, 0.0, 1.0) * 0.16 * dull * (0.4 + n)); }`)
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vPbr.x * mix(1.0, 0.7, uWet) + (grain3(vMw * 5.0) - 0.5) * 0.12, 0.03, 1.0);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vPbr.y;")
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vColor.rgb * (vPbr.z < 0.0 ? -vPbr.z : vPbr.z * uNight);");
   };

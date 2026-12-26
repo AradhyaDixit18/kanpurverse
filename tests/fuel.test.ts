@@ -31,6 +31,7 @@ describe("fuelBurn and range", () => {
     expect(metres).toBeCloseTo((f.tank * f.kmPerUnit * 1000) / FUEL_DISTANCE_SCALE, 6);
     expect(fuelBurn("hatchback", metres, 0.5)).toBeCloseTo(1, 6); // load factor is 1.0 at throttle 0.5
   });
+  it("lasts for the longest race and the way back on what a vehicle starts with", () => { for (const k of ["scooter", "auto", "taxi", "bike", "hatchback", "sedan"] as VehicleKind[]) expect(fuelRangeMetres(k, 0.6), k).toBeGreaterThan(12000); });
   it("makes thirsty vehicles use more fuel per metre than frugal ones", () => {
     const units = (k: VehicleKind) => fuelBurn(k, 1000, 0.5) * FUEL_SPECS[k].tank;
     expect(units("bus")).toBeGreaterThan(units("hatchback")); expect(units("hatchback")).toBeGreaterThan(units("bike"));

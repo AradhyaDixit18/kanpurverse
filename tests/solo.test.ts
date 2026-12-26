@@ -28,6 +28,10 @@ describe("single-player runtime", () => {
     expect(Object.keys(useStore.getState().players)).toEqual(["solo"]);
     expect(parseSoloSave(data.get(SOLO_KEY)!)).not.toBeNull();
   });
+  it("keeps a mission's reward whenever it is finished, also in the very tick that counts the time played", () => {
+    const def = MISSIONS.find(m => m.id === "race_mall")!, [x, z] = def.checkpoints[def.checkpoints.length - 1];
+    for (let k = 0; k < 24; k++) { net.disconnect(); net.connect("solo", true); vi.advanceTimersByTime(1000 + k * 250); const s = useStore.getState(), coins = s.profile!.coins; s.set({ cutscene: undefined, paused: false, inVehicle: "v_scooter_1", mission: { def, index: def.checkpoints.length - 1, startedAt: Date.now(), status: "started" } }); net.place([x, 0.5, z]); vi.advanceTimersByTime(1500); const p = useStore.getState().profile!; expect(p.missionsCompleted, `after ${k} beats`).toContain("race_mall"); expect(p.coins).toBe(coins + def.reward.coins); }
+  });
   it("rejects corrupted and future saves", () => {
     expect(parseSoloSave("{bad")).toBeNull();
     expect(parseSoloSave('{"version":99}')).toBeNull();

@@ -1,11 +1,11 @@
 /**
- * Shade where things meet: under a cart, along the foot of a wall, in the corners of a room. From the depth picture at half size, ten looks
+ * Shade where things meet: under a cart, along the foot of a wall, in the corners of a room. From the depth picture at half size, eight looks
  * round each spot say how closely it is hemmed in; Effects.tsx smooths the answer and darkens the picture by it, little in full sun, where
  * most of the light comes straight. A tenth of the cost of a general-purpose pass, because it shares the haze's.
  */
 import * as THREE from "three";
 
-const RADIUS = 1.15, LOOKS = 10;
+const RADIUS = 1.15, LOOKS = 8;
 const frag = /* glsl */`
 precision highp float; precision highp sampler2D; uniform sampler2D tDepth; uniform mat4 uUnproject; uniform vec4 uSize; uniform float uScale; in vec2 vUv; out vec4 o;
 vec3 at(vec2 uv) { vec4 p = uUnproject * vec4(vec3(uv, texture(tDepth, uv).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }

@@ -23,9 +23,13 @@ export function useLamp(place: () => { x: number; y: number; z: number; color: s
 /** Headlamps of the vehicle in hand: where the two beams start, where they point, and how bright they are. */
 export const headlamps = { power: 0, from: [new THREE.Vector3(), new THREE.Vector3()], to: [new THREE.Vector3(), new THREE.Vector3()] };
 
-// A lamp out of reach costs almost nothing: skip its share of the shading.
-for (const part of ["lights_fragment_begin"] as const) {
-  const chunk = THREE.ShaderChunk[part]; if (!chunk.includes("if ( directLight.visible ) RE_Direct")) THREE.ShaderChunk[part] = chunk.replace(/(getPointLightInfo|getSpotLightInfo)([\s\S]*?)RE_Direct\(/g, "$1$2if ( directLight.visible ) RE_Direct(");
+// A lamp that is dark, as all of them are by day, or out of reach costs almost nothing: that is asked before anything is worked out. Six dark
+// lamps used to take an eighth of the time of a whole picture at noon.
+{ const pars = "lights_pars_begin", part = "lights_fragment_begin", chunk = THREE.ShaderChunk[part];
+  if (!chunk.includes("lampReaches")) {
+    THREE.ShaderChunk[pars] += "\nbool lampReaches( const in vec3 color, const in vec3 way, const in float reach ) { return color != vec3( 0.0 ) && ( reach <= 0.0 || dot( way, way ) < reach * reach ); }\n";
+    THREE.ShaderChunk[part] = chunk.replace(/(get(Point|Spot)LightInfo\( (pointLight|spotLight), geometryPosition, directLight \);)([\s\S]*?)(RE_Direct\([^;]*;)/g, (_, info: string, _kind: string, lamp: string, between: string, shade: string) => `if ( lampReaches( ${lamp}.color, ${lamp}.position - geometryPosition, ${lamp}.distance ) ) { ${info}${between}if ( directLight.visible ) ${shade} }`);
+  }
 }
 
 // The only spotlights in the city are the two headlamps, and headlamps are dipped: full on the road, little above the level of the lamp, so

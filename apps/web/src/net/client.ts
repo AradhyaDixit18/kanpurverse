@@ -1,6 +1,8 @@
 "use client";
 /** Compatibility facade for existing controllers. All gameplay now executes locally; no sockets or auth. */
 import { CIVIC, civicGate } from "../game/civicSites";
+import { bringRound, outside } from "../game/kerbside";
+import { runtime } from "../game/playerStatus";
 import {
   VEHICLE_SPAWNS,
   VEHICLE_HEIGHT,
@@ -81,7 +83,7 @@ class SoloSession {
     void _room;
     clearInterval(this.timer);
     const s = useStore.getState();
-    if (fresh) shelveSlot();
+    if (fresh && !runtime.trial) shelveSlot();
     const save = fresh ? null : readSoloSave();
     this.position = save?.position ?? [...SPAWN_POINT];
     this.time = save?.worldTime ?? 0.69;
@@ -193,7 +195,7 @@ class SoloSession {
     const h = shopNear("hospital", this.position[0], this.position[2]), [x, z] = shopLocalToWorld(h, 3.4, SHOP_SIZE.d / 2 + 4.2), p: [number, number, number] = [x, 0.4, z];
     this.position = p; correction.p = p; correction.at = performance.now(); correction.open = true;
     s.set({ dead: undefined, health: 100, inVehicle: undefined, seat: undefined, profile: { ...s.profile, coins: Math.max(0, s.profile.coins - bill) }, game: { ...s.game, stamina: 100, stats: { ...s.game.stats, deaths: s.game.stats.deaths + 1, spent: s.game.stats.spent + bill } } });
-    s.toast(tl(`सिटी हॉस्पिटल में होश आया। इलाज का बिल ₹${bill}।`, `You wake at City Hospital. Bill: ₹${bill}.`), "error"); this.save();
+    const [hi, en] = outside(bringRound(x, z)); s.toast(tl(`सिटी हॉस्पिटल में होश आया। इलाज का बिल ₹${bill}।${hi}`, `You wake at City Hospital. Bill: ₹${bill}.${en}`), "error"); this.save();
   }
   /** Where she stands now, for what is about to ask. */
   place(p: [number, number, number]) { this.position = p; }
@@ -205,7 +207,7 @@ class SoloSession {
   release() {
     const s = useStore.getState(); if (!s.profile || !s.arrest) return; const { fine } = s.arrest, [x, z] = nearestStationHouse(this.position[0], this.position[2]), p: [number, number, number] = [x, 0.4, z], items = Object.fromEntries(Object.entries(s.game.items).filter(([k]) => !k.startsWith("a_"))), clip = Object.fromEntries(Object.entries(s.game.clip).map(([k]) => [k, 0])); this.position = p; correction.p = p; correction.at = performance.now(); correction.open = true;
     s.set({ arrest: undefined, health: 100, inVehicle: undefined, seat: undefined, profile: { ...s.profile, coins: Math.max(0, s.profile.coins - fine) }, game: { ...s.game, items, clip, equipped: undefined, stamina: 100, stats: { ...s.game.stats, spent: s.game.stats.spent + fine } } }); forgive();
-    s.toast(tl(`थाने से छूटीं। जुर्माना ₹${fine}, गोलियाँ ज़ब्त।`, `Released from the police station. Fine: ₹${fine}; ammunition taken.`), "error"); this.save();
+    const [hi, en] = outside(bringRound(x, z)); s.toast(tl(`थाने से छूटीं। जुर्माना ₹${fine}, गोलियाँ ज़ब्त।${hi}`, `Released from the police station. Fine: ₹${fine}; ammunition taken.${en}`), "error"); this.save();
   }
   /** Come out of a metro station: fare paid, standing at the entrance. */
   travel(to: [number, number], fare: number) {
@@ -216,7 +218,7 @@ class SoloSession {
   spawnOwned(kind: VehicleKind) { const s = useStore.getState(); const v = ownedVehicleSnapshot(kind, s.game.boughtVehicles.indexOf(kind)); s.set({ vehicles: { ...s.vehicles, [v.id]: v } }); }
   save() {
     const s = useStore.getState();
-    if (!s.profile) return false;
+    if (!s.profile) return false; if (runtime.trial) return true;
     const m = s.mission;
     const saved = writeSoloSave({
       version: 2,
@@ -296,10 +298,8 @@ class SoloSession {
     }
     if (Date.now() - this.savedAt > 5000) {
       this.savedAt = Date.now();
-      if (s.profile)
-        s.set({
-          profile: { ...s.profile, playtimeSec: s.profile.playtimeSec + 5 },
-        });
+      // read afresh: a mission may have been finished a moment ago, in this very tick, and its reward must not be written over
+      const { profile } = useStore.getState(); if (profile) s.set({ profile: { ...profile, playtimeSec: profile.playtimeSec + 5 } });
       this.save();
     }
   }

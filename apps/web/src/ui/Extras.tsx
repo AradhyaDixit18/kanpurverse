@@ -1,14 +1,13 @@
 "use client";
 /** Pages of the pause and start menus that are not about playing itself: cheat codes, achievements, the running counts, and saved games. */
+import { useSay } from "./say";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cheatsOn, enterCheat, forgetCodes, runCheat } from "../game/cheats";
 import { factsNow, lately, TROPHIES, trophies, type Facts, type Won } from "../game/trophies";
 import { newGameState, STORY_CHAPTERS, type GameState } from "@kanpurverse/shared";
 import { activeSlot, readSlot, SLOTS, pickSlot as chooseSlot, wipeSlot } from "../state/soloSave";
-import { useStore } from "../state/store";
 import { sfx } from "../audio/sfx";
 
-const useSay = () => { const en = useStore(s => s.settings.lang === "english"); return (e: string, h: string) => (en ? e : h); };
 /** A box to type a code in. Which codes there are is written nowhere in the game; whoever knows one can use it. */
 export function CheatBox({ focus }: { focus?: boolean }) {
   const t = useSay(), [text, setText] = useState(""), [said, setSaid] = useState<{ ok: boolean; line: string } | null>(null), [busy, setBusy] = useState(false), [on, setOn] = useState(cheatsOn), box = useRef<HTMLInputElement>(null); useEffect(() => { forgetCodes(); if (focus && !matchMedia("(pointer: coarse)").matches) box.current?.focus(); }, [focus]);

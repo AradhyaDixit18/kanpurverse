@@ -16,12 +16,12 @@ import { film, liveSky, SkyCapture, sunNow } from "./skyTexture";
 import { WideOnly } from "./sunShadow";
 import { city } from "./tileYard";
 import { indoors } from "./homeLife";
+import { GRAIN_GLSL, grainSheets } from "./grain";
 
 const vertex = "varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = gl_Position.w * 0.999999; }";
-const fragment = `varying vec3 vWorld; uniform vec3 uSunColour, uMoonDir, uBolt; uniform vec2 uCloud; uniform float uCover, uDark, uOver, uFlash; ${SKY_GLSL}
+const fragment = `varying vec3 vWorld; uniform vec3 uSunColour, uMoonDir, uBolt; uniform vec2 uCloud; uniform float uCover, uDark, uOver, uFlash; ${SKY_GLSL}${GRAIN_GLSL}
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
-  float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int k = 0; k < 6; k++) { s += a * noise(p); p = mat2(1.62, 1.18, -1.18, 1.62) * p + vec2(17.0, 9.0); a *= 0.5; } return s; }
+  float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int k = 0; k < 6; k++) { s += a * grain2At(p); p = mat2(1.62, 1.18, -1.18, 1.62) * p + vec2(17.0, 9.0); a *= 0.5; } return s; }
   void main() {
     vec3 d = normalize(vWorld - cameraPosition), e = normalize(vec3(d.x, max(d.y, 0.004), d.z)), col = skyRadiance(e); float s = dot(d, uSunDir);
     if (d.y > -0.02) {
@@ -43,7 +43,7 @@ const smooth = (a: number, b: number, x: number) => { const k = Math.min(1, Math
 export function Sky() {
   const sun = useRef<THREE.DirectionalLight>(null), wide = useRef<THREE.DirectionalLight>(null), wideAim = useMemo(() => new THREE.Object3D(), []), last = useRef({ x: 1e9, z: 0, dir: new THREE.Vector3(), version: -1, at: 0, due: 0 }), roof = useRef(0), hemi = useRef<THREE.HemisphereLight>(null), fog = useRef<THREE.Fog>(null), dome = useRef<THREE.Mesh>(null), g = useGraphics(), gl = useThree(s => s.gl), scene = useThree(s => s.scene);
   const aim = useMemo(() => new THREE.Object3D(), []), live = useMemo(() => new LiveAir(), []), look = useMemo(() => new THREE.Vector3(), []), dir = useMemo(() => new THREE.Vector3(), []), centre = useMemo(() => new THREE.Vector3(), []);
-  const uniforms = useMemo(() => ({ ...liveSky.uniforms, uSunColour: sunNow, uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uCloud: { value: new THREE.Vector2(3.1, 7.7) }, uCover: { value: 0.5 }, uDark: { value: 0 }, uOver: { value: 0 }, uFlash: { value: 0 }, uBolt: { value: new THREE.Vector3(0, 1, 0) } }), []);
+  const uniforms = useMemo(() => ({ ...liveSky.uniforms, ...grainSheets(), uSunColour: sunNow, uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uCloud: { value: new THREE.Vector2(3.1, 7.7) }, uCover: { value: 0.5 }, uDark: { value: 0 }, uOver: { value: 0 }, uFlash: { value: 0 }, uBolt: { value: new THREE.Vector3(0, 1, 0) } }), []);
   const shot = useMemo(() => (g.ibl ? new SkyCapture(gl, liveSky) : null), [gl, g.ibl]), taken = useRef({ sun: new THREE.Vector3(9, 9, 9), grey: -1, night: -1, dust: -1 });
   useEffect(() => { taken.current.sun.set(9, 9, 9); return () => { scene.environment = null; shot?.dispose(); }; }, [shot, scene]);
   useFrame(({ camera }, dt) => {

@@ -3,8 +3,9 @@
  *
  * Every vehicle kind has one fuel type, a tank size and a real-world-style economy figure. These are typical figures for the
  * Indian road class each vehicle represents, rounded for game balance. They are NOT specifications of any manufacturer's
- * variant. Distances are scaled by `FUEL_DISTANCE_SCALE` because the playable map is only about 5 km across; at true economy
- * a hatchback tank would last 600 km and the mechanic would never matter.
+ * variant. Distances are scaled by `FUEL_DISTANCE_SCALE` because the city here is some ten kilometres across; at true economy a
+ * hatchback tank would last 600 km and the pumps would never matter. A full scooter does about 42 km, an auto 35: an hour of
+ * errands and chapters, where one race used to empty the tank halfway.
  *
  * Units: petrol and diesel in litres, CNG in kilograms, electricity in kWh. Prices are in-game rupees (fictional, not live).
  */
@@ -23,9 +24,9 @@ export interface FuelSpec {
   unit: "L" | "kg" | "kWh" | "";
 }
 
-export const FUEL_DISTANCE_SCALE = 40;
+export const FUEL_DISTANCE_SCALE = 6;
 /** Idle burn, expressed as metres of driving per second at the same load. */
-export const IDLE_BURN_METRES_PER_S = 6;
+export const IDLE_BURN_METRES_PER_S = 2;
 /** The low-fuel warning appears at or below this fraction of the tank. */
 export const LOW_FUEL = 0.15;
 

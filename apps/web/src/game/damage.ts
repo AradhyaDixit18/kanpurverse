@@ -27,9 +27,9 @@ export function shellAlong(o: THREE.Vector3Like, d: THREE.Vector3Like, range: nu
     for (const [p, v, lo, hi] of [[lx, dx, -s.halfW, s.halfW], [o.y - s.y, d.y, 0.15, s.tall], [lz, dz, -s.halfL, s.halfL]]) { if (Math.abs(v) < 1e-6) { if (p < lo || p > hi) { t0 = 1; t1 = 0; } continue; } const a = (lo - p) / v, b = (hi - p) / v; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); }
     if (t0 <= t1 && t0 < range && (!best || t0 < best.dist)) best = { s, dist: t0 }; } return best;
 }
-/** Damage from outside. A burning vehicle has a few seconds left; a ruined one none. */
-export function dent(s: Shell, damage: number, by: "you" | "them", dx = 0, dz = 0, shove = damage * 0.02) {
-  if (damage <= 0) return; s.hp -= damage; s.by = by; s.knock?.(damage, dx, dz, shove); if (by === "you" && !s.mine && damage > 4) offence("wreck", s.x, s.z); if (s.hp <= 0 && s.fuse === null) { s.fuse = s.hp < -s.full * 0.35 ? 0 : 2.6 + Math.random() * 2.4; }
+/** Damage from outside. A burning vehicle has a few seconds left; a ruined one none. `meant`: more than the kind of bump that happens in traffic, so somebody will call the police. */
+export function dent(s: Shell, damage: number, by: "you" | "them", dx = 0, dz = 0, shove = damage * 0.02, meant = damage > 4) {
+  if (damage <= 0) return; s.hp -= damage; s.by = by; s.knock?.(damage, dx, dz, shove); if (by === "you" && !s.mine && (meant || s.hp <= 0)) offence("wreck", s.x, s.z); if (s.hp <= 0 && s.fuse === null) { s.fuse = s.hp < -s.full * 0.35 ? 0 : 2.6 + Math.random() * 2.4; }
 }
 /** Everything within `r` metres is thrown about and hurt, most at the middle. */
 export function blast(x: number, y: number, z: number, r: number, damage: number, by: "you" | "them", skip?: string) {
@@ -40,17 +40,19 @@ export function blast(x: number, y: number, z: number, r: number, damage: number
 }
 /** Her vehicle has run into something at `v` m/s: whichever vehicle is in front takes its share. */
 export function ram(id: string, x: number, z: number, yaw: number, v: number, halfL: number, crush: boolean) {
-  const fx = Math.sin(yaw), fz = Math.cos(yaw), way = v < 0 ? -1 : 1; for (const s of [...shells.values()]) { if (s.id === id) continue; const dx = s.x - x, dz = s.z - z, along = (dx * fx + dz * fz) * way, side = Math.abs(dx * fz - dz * fx); if (along < 0 || along > halfL + Math.max(s.halfL, s.halfW) + 0.9 || side > s.halfW + s.halfL * 0.7 + 1) continue; const n = Math.hypot(dx, dz) || 1; dent(s, crush ? 900 : Math.max(0, Math.abs(v) - 4) * 5.5, "you", (fx * way * 0.8 + (dx / n) * 0.4), (fz * way * 0.8 + (dz / n) * 0.4), Math.min(9, Math.abs(v) * 0.42)); return s; } return null;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), way = v < 0 ? -1 : 1; for (const s of [...shells.values()]) { if (s.id === id) continue; const dx = s.x - x, dz = s.z - z, along = (dx * fx + dz * fz) * way, side = Math.abs(dx * fz - dz * fx); if (along < 0 || along > halfL + Math.max(s.halfL, s.halfW) + 0.9 || side > s.halfW + s.halfL * 0.7 + 1) continue; const n = Math.hypot(dx, dz) || 1; dent(s, crush ? 900 : Math.max(0, Math.abs(v) - 4) * 5.5, "you", (fx * way * 0.8 + (dx / n) * 0.4), (fz * way * 0.8 + (dz / n) * 0.4), Math.min(9, Math.abs(v) * 0.42), crush || Math.abs(v) > 16); return s; } return null;
 }
+const was = new Map<string, { x: number; z: number }>();
 /** Every step of play: what is burning burns down, and goes up. */
 export function stepShells(dt: number) {
   for (const s of [...shells.values()]) {
-    const share = s.hp / s.full; if (share < 0.45 && Math.random() < dt * (s.fuse !== null ? 0 : 9)) mark({ kind: "fumes", x: s.x + Math.sin(s.yaw) * s.halfL * 0.72, y: s.y + s.tall * 0.62, z: s.z + Math.cos(s.yaw) * s.halfL * 0.72, dx: 0, dy: 1, dz: 0, power: share < 0.22 ? 1 : 0.55 });
+    // at speed the smoke is drawn out thin behind it, or it would stand between the camera and her
+    const share = s.hp / s.full, v = was.has(s.id) && dt > 0 ? Math.hypot(s.x - was.get(s.id)!.x, s.z - was.get(s.id)!.z) / dt : 0; if (share < 0.45) was.set(s.id, { x: s.x, z: s.z }); if (share < 0.45 && Math.random() < dt * (s.fuse !== null ? 0 : 9 / (1 + v * 0.45))) mark({ kind: "fumes", x: s.x + Math.sin(s.yaw) * s.halfL * 0.72, y: s.y + s.tall * 0.62, z: s.z + Math.cos(s.yaw) * s.halfL * 0.72, dx: 0, dy: 1, dz: 0, power: share < 0.22 ? 1 : 0.55 });
     if (s.fuse === null) continue; s.fuse -= dt; if (Math.random() < dt * 26) mark({ kind: "burn", x: s.x + Math.sin(s.yaw) * s.halfL * (0.72 - Math.random() * 0.5) + (Math.random() - 0.5) * s.halfW, y: s.y + s.tall * 0.6, z: s.z + Math.cos(s.yaw) * s.halfL * (0.72 - Math.random() * 0.5) + (Math.random() - 0.5) * s.halfW, dx: 0, dy: 1, dz: 0, power: 0.8 });
-    if (s.fuse > 0) continue; shells.delete(s.id); wrecks.list.push({ id: ++wrecks.n, kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, at: performance.now(), spin: (Math.random() - 0.5) * 0.7 }); if (wrecks.list.length > 8) wrecks.list.shift(); s.gone(); blast(s.x, s.y + 0.6, s.z, 5.5 + s.halfL * 0.75, 95, s.by, s.id);
+    if (s.fuse > 0) continue; shells.delete(s.id); was.delete(s.id); wrecks.list.push({ id: ++wrecks.n, kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, at: performance.now(), spin: (Math.random() - 0.5) * 0.7 }); if (wrecks.list.length > 8) wrecks.list.shift(); s.gone(); blast(s.x, s.y + 0.6, s.z, 5.5 + s.halfL * 0.75, 95, s.by, s.id);
   }
 }
 /** Burnt out, and left where they stood. */
 export interface Wreck { id: number; kind: VehicleKind; x: number; y: number; z: number; yaw: number; at: number; /** How far the blast turned it. */ spin: number }
 export const wrecks: { list: Wreck[]; n: number } = { list: [], n: 0 };
-export function resetCarnage() { shells.clear(); wrecks.list = []; }
+export function resetCarnage() { shells.clear(); was.clear(); wrecks.list = []; }

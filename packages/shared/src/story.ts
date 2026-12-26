@@ -161,7 +161,7 @@ export const STORY_CHAPTERS: StoryChapter[] = [
     ],
     intro: [
       S("सेठ ने पूरे शहर में अफ़वाह उड़ा दी है कि मेला रद्द है और 'असली पास' बस उसी के पास हैं।", "The Seth has spread a rumour that the mela is cancelled and only he sells 'real' passes."),
-      S("लोग घाट जाने की जगह उसकी दुकानों पे लाइन लगाय रहे हैं। बारह मिनट में सबूत चाहिए।", "People are queuing at his stalls instead of the ghat. I need evidence in twelve minutes."),
+      S("लोग घाट जाने की जगह उसकी दुकानों पे लाइन लगाय रहे हैं। चौदह मिनट में सबूत चाहिए।", "People are queuing at his stalls instead of the ghat. I need evidence in fourteen minutes."),
       K("आप बोलिए मत साहब, बस घड़ी देखते रहिए।", "Don't say a word, sir. Just watch the clock."),
     ],
     outro: [
