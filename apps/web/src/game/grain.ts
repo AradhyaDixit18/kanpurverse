@@ -1,10 +1,10 @@
 /**
  * Chance, worked out once. Stains on plaster, tones of brick, clouds, bark and the grime on a cart all come from smooth random noise. The
  * sums behind it used to be done afresh for every point of every picture, a hundred times over on a painted wall; now two small sheets of it
- * are made while the city loads, and every shader reads from those. The patterns are of the same kind as before.
+ * are made while the city loads, and every shader reads from those. The patterns are of the same kind as before. The map worker brings this
+ * file along with the materials, so nothing here may ask for the page or its settings.
  */
 import * as THREE from "three";
-import { graphicsNow } from "../state/store";
 
 /** Steps along one side of the fine sheet, how far apart in it two layers of space lie, and steps along one side of the ready-mixed one. */
 const N = 256, LAYER = [37, 17] as const, SPAN = 32;
@@ -30,11 +30,11 @@ const packed = (() => { let table: Uint16Array | null = null; return (a: Float32
 
 /** Uniforms for whoever uses GRAIN_GLSL. */
 export const grain = { uGrain: { value: null as THREE.Texture | null }, uMottle: { value: null as THREE.Texture | null } };
-/** Makes the sheets; costs a twentieth of a second, once. */
-export function grainSheets() {
+/** Makes the sheets; costs a twentieth of a second, once. `fine`: for a card that can afford the sharper one; whoever asks first decides. */
+export function grainSheets(fine = true) {
   if (grain.uGrain.value) return grain;
   const g = new THREE.DataTexture(grainPixels(), N, N, THREE.RGFormat); g.wrapS = g.wrapT = THREE.RepeatWrapping; g.magFilter = THREE.LinearFilter; g.minFilter = THREE.LinearMipmapLinearFilter; g.generateMipmaps = true; g.unpackAlignment = 1; g.needsUpdate = true; grain.uGrain.value = g;
-  let size = graphicsNow().near >= 0.75 ? 1024 : 512, field: Float32Array = mottleField(size); const mips: { data: Uint16Array; width: number; height: number }[] = []; for (;;) { mips.push({ data: packed(field), width: size, height: size }); if (size <= 1) break; field = halved(field, size); size >>= 1; }
+  let size = fine ? 1024 : 512, field: Float32Array = mottleField(size); const mips: { data: Uint16Array; width: number; height: number }[] = []; for (;;) { mips.push({ data: packed(field), width: size, height: size }); if (size <= 1) break; field = halved(field, size); size >>= 1; }
   const m = new THREE.DataTexture(mips[0].data, mips[0].width, mips[0].height, THREE.RedFormat, THREE.HalfFloatType); m.mipmaps = mips as never; m.wrapS = m.wrapT = THREE.RepeatWrapping; m.magFilter = THREE.LinearFilter; m.minFilter = THREE.LinearMipmapLinearFilter; m.generateMipmaps = false; m.unpackAlignment = 1; m.needsUpdate = true; grain.uMottle.value = m; return grain;
 }
 /**

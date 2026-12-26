@@ -9,7 +9,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, SMAA, N8AO } from "@react-three/postprocessing";
 import { BloomEffect, Effect, EffectAttribute, type EffectComposer as Composer } from "postprocessing";
 import * as THREE from "three";
-import { useGraphics } from "../state/store";
+import { graphicsNow, useGraphics } from "../state/store";
 import { picture } from "./graphics";
 import { SKY_GLSL } from "./atmosphere";
 import { ContactShade, SHADE_GLSL } from "./contactShade";
@@ -54,7 +54,7 @@ ${SKY_GLSL}${fine ? mirror(17, 4) : mirror(10, 2)}
         if (uWet > 0.04 && d.y < -0.004 && far < 85.0) seen.rgb = wetStreet(seen.rgb, d, far);
         float high = max(0.0, uToWorld[3].y + d.y * far);
         float k = 1.0 - exp(-3.1 * pow(far / uRange, 1.55) * exp(-high / 150.0)); if (k < 0.003) { outputColor = seen; return; } outputColor = vec4(mix(seen.rgb, skyRadiance(normalize(vec3(d.x, max(clamp(d.y, 0.0, 1.0) * mix(0.5, 1.0, k), mix(0.02, 0.004, k)), d.z))) * mix(0.94, 1.0, k * k), k), 1.0); }`,
-      { attributes: EffectAttribute.DEPTH, uniforms: new Map<string, THREE.Uniform>([["uToView", new THREE.Uniform(camera.projectionMatrixInverse)], ["uToWorld", new THREE.Uniform(camera.matrixWorld)], ["uToClip", new THREE.Uniform(clip)], ["uWet", facadeUniforms.uWet as THREE.Uniform], ["uMottle", grainSheets().uMottle as THREE.Uniform], ["uRange", film.range as THREE.Uniform], ["uBright", film.exposure as THREE.Uniform], ["uRush", film.rush as THREE.Uniform], ["uPulse", film.pulse as THREE.Uniform], ...(shade ? [["uShade", new THREE.Uniform(shade.target.texture)], ["uShadeTexel", new THREE.Uniform(shade.texel)]] as [string, THREE.Uniform][] : []), ...(Object.entries(liveSky.uniforms) as [string, THREE.Uniform][])]) }); this.shade = shade; this.clip = clip;
+      { attributes: EffectAttribute.DEPTH, uniforms: new Map<string, THREE.Uniform>([["uToView", new THREE.Uniform(camera.projectionMatrixInverse)], ["uToWorld", new THREE.Uniform(camera.matrixWorld)], ["uToClip", new THREE.Uniform(clip)], ["uWet", facadeUniforms.uWet as THREE.Uniform], ["uMottle", grainSheets(graphicsNow().near >= 0.75).uMottle as THREE.Uniform], ["uRange", film.range as THREE.Uniform], ["uBright", film.exposure as THREE.Uniform], ["uRush", film.rush as THREE.Uniform], ["uPulse", film.pulse as THREE.Uniform], ...(shade ? [["uShade", new THREE.Uniform(shade.target.texture)], ["uShadeTexel", new THREE.Uniform(shade.texel)]] as [string, THREE.Uniform][] : []), ...(Object.entries(liveSky.uniforms) as [string, THREE.Uniform][])]) }); this.shade = shade; this.clip = clip;
   }
   setDepthTexture(t: THREE.Texture) { this.shade?.depth(t); } setSize(w: number, h: number) { this.shade?.size(w, h); } update(gl: THREE.WebGLRenderer) { this.clip.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.shade?.render(gl); } free() { this.shade?.dispose(); }
 }

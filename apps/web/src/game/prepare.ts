@@ -46,7 +46,7 @@ const folk = (d: number) => [
 ];
 /** Everything for one picture quality: `herself` and `figures` say how finely people are modelled. */
 export const stepsFor = ({ herself, figures }: { herself: number; figures: number }): (() => unknown)[] => [
-  () => grainSheets(), () => { humanClips(); halfClips(); },
+  () => grainSheets(graphicsNow().near >= 0.75), () => { humanClips(); halfClips(); },
   // Kanupriya
   () => humanBody(true, herself), () => humanHair("Hair_Plait", herself), () => topGeometry("kurti", true, herself), () => bottomGeometry("jeans", true, herself), () => shoeGeometry("std", herself), () => bandGeometry("strap", "kurti", true, herself),
   // everyone else, and the same people coarser, across the street or riding in the traffic

@@ -10,8 +10,8 @@ let going: Promise<void> | null = null;
 export function paintAhead(): Promise<void> {
   return (going ??= new Promise(done => {
     try {
-      const w = new Worker(new URL("./paint.worker.ts", import.meta.url)); w.onerror = e => { e.preventDefault?.(); w.terminate(); done(); };
-      w.onmessage = (e: MessageEvent<Painted | null>) => { const m = e.data; if (!m) { w.terminate(); done(); } else if ("art" in m) keepFace(m.face, m.art); else keepSurface(m.surface, m.pixels); }; w.postMessage(null);
+      const w = new Worker(new URL("./paint.worker.ts", import.meta.url)); const late = setTimeout(() => { w.terminate(); done(); }, 15000); /* it has never said a word */ w.onerror = e => { e.preventDefault?.(); clearTimeout(late); w.terminate(); done(); };
+      w.onmessage = (e: MessageEvent<Painted | null>) => { const m = e.data; clearTimeout(late); if (!m) { w.terminate(); done(); } else if ("art" in m) keepFace(m.face, m.art); else keepSurface(m.surface, m.pixels); }; w.postMessage(null);
     } catch { done(); }
   }));
 }

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { renderWorldTime } from "./syncedClock";
-import { useGraphics, useStore } from "../state/store";
+import { graphicsNow, useGraphics, useStore } from "../state/store";
 import { seasonFromMonth } from "@kanpurverse/shared";
 import { bolt, stepForecast, stepWeather, applyWetness } from "./weather";
 import { party, playerPos } from "./refs";
@@ -43,7 +43,7 @@ const smooth = (a: number, b: number, x: number) => { const k = Math.min(1, Math
 export function Sky() {
   const sun = useRef<THREE.DirectionalLight>(null), wide = useRef<THREE.DirectionalLight>(null), wideAim = useMemo(() => new THREE.Object3D(), []), last = useRef({ x: 1e9, z: 0, dir: new THREE.Vector3(), version: -1, at: 0, due: 0 }), roof = useRef(0), hemi = useRef<THREE.HemisphereLight>(null), fog = useRef<THREE.Fog>(null), dome = useRef<THREE.Mesh>(null), g = useGraphics(), gl = useThree(s => s.gl), scene = useThree(s => s.scene);
   const aim = useMemo(() => new THREE.Object3D(), []), live = useMemo(() => new LiveAir(), []), look = useMemo(() => new THREE.Vector3(), []), dir = useMemo(() => new THREE.Vector3(), []), centre = useMemo(() => new THREE.Vector3(), []);
-  const uniforms = useMemo(() => ({ ...liveSky.uniforms, ...grainSheets(), uSunColour: sunNow, uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uCloud: { value: new THREE.Vector2(3.1, 7.7) }, uCover: { value: 0.5 }, uDark: { value: 0 }, uOver: { value: 0 }, uFlash: { value: 0 }, uBolt: { value: new THREE.Vector3(0, 1, 0) } }), []);
+  const uniforms = useMemo(() => ({ ...liveSky.uniforms, ...grainSheets(graphicsNow().near >= 0.75), uSunColour: sunNow, uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uCloud: { value: new THREE.Vector2(3.1, 7.7) }, uCover: { value: 0.5 }, uDark: { value: 0 }, uOver: { value: 0 }, uFlash: { value: 0 }, uBolt: { value: new THREE.Vector3(0, 1, 0) } }), []);
   const shot = useMemo(() => (g.ibl ? new SkyCapture(gl, liveSky) : null), [gl, g.ibl]), taken = useRef({ sun: new THREE.Vector3(9, 9, 9), grey: -1, night: -1, dust: -1 });
   useEffect(() => { taken.current.sun.set(9, 9, 9); return () => { scene.environment = null; shot?.dispose(); }; }, [shot, scene]);
   useFrame(({ camera }, dt) => {

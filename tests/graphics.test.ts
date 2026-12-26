@@ -1,3 +1,4 @@
+import { guessQuality, withheld, type Device } from "../apps/web/src/game/deviceTier";
 import { describe, it, expect } from "vitest";
 import { resolveGraphics, sharpest, PRESETS } from "../apps/web/src/game/graphics";
 
@@ -37,4 +38,10 @@ describe("vehicle draw distance", () => {
     expect(vehicleCullDistance(240)).toBe(120); expect(vehicleCullDistance(600)).toBe(240); expect(vehicleCullDistance(1000)).toBe(320);
     for (const q of ["low", "medium", "high", "ultra"] as const) { const g = resolveGraphics(q); const d = vehicleCullDistance(g.viewDistance); expect(d).toBeGreaterThanOrEqual(120); expect(d).toBeLessThan(g.viewDistance); }
   });
+});
+
+describe("the first guess at a device", () => {
+  const mac: Device = { gpu: "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)", touch: false, side: 956, cores: 8, memory: 8 };
+  it("does not take a Mac for a weak one because its browser keeps the name of the chip, or the number of cores, to itself", () => { expect(guessQuality(mac)).toBe("high"); for (const n of ["Brave", "", "unnamed", "Apple GPU"]) expect(withheld(n), n).toBe(true); expect(withheld(mac.gpu)).toBe(false); expect(guessQuality({ ...mac, gpu: "Apple M (name withheld)", cores: 5, memory: 2 })).toBe("high"); });
+  it("starts phones light and unknown desktops in the middle", () => { expect(guessQuality({ gpu: "Apple GPU", touch: true, side: 393, cores: 6, memory: 4 })).toBe("low"); expect(guessQuality({ gpu: "Brave", touch: false, side: 900, cores: 8, memory: 8 })).toBe("medium"); });
 });
