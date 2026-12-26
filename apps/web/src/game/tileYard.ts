@@ -111,7 +111,7 @@ export class TileYard {
   /** Walls within reach are solid; one square is added per step at most. */
   private solids(x: number, z: number, most: number) {
     if (!this.physics) return; const { world, rapier } = this.physics; this.ground ??= world.createRigidBody(rapier.RigidBodyDesc.fixed()); for (const t of this.tiles.values()) { if (Math.abs(t.x0 + TILE / 2 - x) > 260 || Math.abs(t.z0 + TILE / 2 - z) > 260) { for (const h of t.hull) this.loosen(h); continue; }
-      for (const h of t.hull) { const d = Math.max(Math.abs(h.x - x), Math.abs(h.z - z)) - 31; if (d > 130) this.loosen(h); else if (d < 85 && most > 0 && !this.walls.has(h)) { most--; const n = h.tris.length / 3, index = new Uint32Array(n); for (let i = 0; i < n; i++) index[i] = i; this.walls.set(h, world.createCollider(rapier.ColliderDesc.trimesh(h.tris, index), this.ground)); } } }
+      for (const h of t.hull) { const d = Math.max(Math.abs(h.x - x), Math.abs(h.z - z)) - 31; if (d > 130) this.loosen(h); else if (d < 85 && most > 0 && !this.walls.has(h)) { most--; const n = h.tris.length / 3, index = new Uint32Array(n); for (let i = 0; i < n; i++) index[i] = i; this.walls.set(h, world.createCollider(rapier.ColliderDesc.trimesh(h.tris, index, rapier.TriMeshFlags.FIX_INTERNAL_EDGES), this.ground)); } } } // what slides along a wall is not to be stopped by the seams between its triangles
   }
   private loosen(h: object) { const c = this.walls.get(h); if (c) { this.physics?.world.removeCollider(c, false); this.walls.delete(h); } }
   dispose() { this.stopped = true; this.worker = null; this.asked.clear(); for (const k of [...this.tiles.keys()]) this.drop(k); if (this.ground) { this.physics?.world.removeRigidBody(this.ground); this.ground = null; } this.jobs = []; }

@@ -7,7 +7,7 @@ import { weatherNow } from "./weather";
 import { fuelLevels, updateFuelTelemetry, fuelWarnings, refuelHere } from "./fuelRuntime";
 import { memo, useRef, useMemo, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
-import { RigidBody, CuboidCollider, type RapierRigidBody, useBeforePhysicsStep, useRapier, interactionGroups } from "@react-three/rapier";
+import { RigidBody, RoundCuboidCollider, type RapierRigidBody, useBeforePhysicsStep, useRapier, interactionGroups } from "@react-three/rapier";
 import { vehicleImpulse, shunt, slowCar, PEOPLE_GROUP } from "./vehicleHits";
 import { bumpAt } from "./humps";
 /** Vehicles collide with everything except people on foot, who react to the car instead (vehicleHits.ts). */
@@ -23,7 +23,7 @@ import { Avatar } from "./Avatar";
 
 import { SPECS } from "./vehicleSpecs";
 export { SPECS } from "./vehicleSpecs";
-import { stepDriving, applyVehicleMotion, yawFromQuaternion } from "./driving";
+import { stepDriving, applyVehicleMotion, EDGE, scrape, yawFromQuaternion } from "./driving";
 import { hurtPlayer, knockOut, mark, tally } from "./combatRuntime";
 import { ram, shells, toughness, type Shell } from "./damage";
 import { beat } from "./vehicleKit";
@@ -96,7 +96,10 @@ function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
       const p0 = rb.translation(); const onRoad = roadsNear(p0.x, p0.z, 30).some(r => distToSeg(p0.x, p0.z, r) < r.w / 2 + 2.6); surfaceRef.current = onRoad ? 1 : 0.72;
       const vh = s.game.vehicleHealth[snap.id]; const engineK = vh ? 0.55 + 0.45 * vh.engine / 100 : 1; const hot = input.sprint && !paused && fwd > 0 && (snap.kind === "rocketauto" || snap.kind === "supercar"), base = engineK < 1 ? { ...spec, max: spec.max * engineK, accel: spec.accel * (0.6 + 0.4 * engineK) } : spec, effSpec = hot ? { ...base, max: base.max * (snap.kind === "rocketauto" ? 1.6 : 1.25), accel: base.accel * 1.8 } : base;
       if (hot) { const back = -spec.size[2] / 2 - 0.05, sn = Math.sin(yaw.current), cs = Math.cos(yaw.current), t1 = rb.translation(); for (const side of [-1, 1]) if (Math.random() < 0.7) mark({ kind: "burn", x: t1.x + sn * back + cs * side * (snap.kind === "rocketauto" ? 0.86 : 0.2), y: t1.y - spec.size[1] / 2 + (snap.kind === "rocketauto" ? 0.78 : 0.42), z: t1.z + cs * back - sn * side * (snap.kind === "rocketauto" ? 0.86 : 0.2), dx: 0, dy: 0, dz: 0, power: snap.kind === "rocketauto" ? 0.35 : 0.02 }); }
-      const next = stepDriving({ speed: speed.current, steer: steer.current, yaw: yaw.current, slip: slip.current, yawRate: yawRate.current }, effSpec, { throttle: fwd, steer: st, brake: false, handbrake, surface: surfaceRef.current * weatherNow.grip, noSlide: spec.cls === "two" || spec.cls === "pedal" }, actual, dt);
+      const turn = scrape({ speed: speed.current, slip: slip.current }, actual, lv.x * Math.cos(yaw.current) - lv.z * Math.sin(yaw.current), dt); if (turn) yaw.current += turn; const left = turn ? lv.x * Math.sin(yaw.current) + lv.z * Math.cos(yaw.current) : actual;
+      if (turn && Math.abs(actual) > 5) { // sparks and a screech where metal runs along stone
+        const c1 = rb.translation(), sn = Math.sin(yaw.current), cs = Math.cos(yaw.current), way = Math.sign(actual), wall = Math.sign(turn) * way; if (Math.random() < 0.4) mark({ kind: "metal", x: c1.x + sn * way * spec.size[2] * 0.42 - cs * wall * spec.size[0] * 0.5, y: c1.y - spec.size[1] * 0.1, z: c1.z + cs * way * spec.size[2] * 0.42 + sn * wall * spec.size[0] * 0.5, dx: -sn * way, dy: 0.5, dz: -cs * way, power: 0.5 }); if (performance.now() - lastSkid.current > 260) { lastSkid.current = performance.now(); sfx.skid(Math.min(0.7, Math.abs(actual) / 26)); } }
+      const next = stepDriving({ speed: speed.current, steer: steer.current, yaw: yaw.current, slip: slip.current, yawRate: yawRate.current }, effSpec, { throttle: fwd, steer: st, brake: false, handbrake, surface: surfaceRef.current * weatherNow.grip, noSlide: spec.cls === "two" || spec.cls === "pedal" }, left, dt);
       if (vehicleImpulse.scale !== 1) { next.speed *= vehicleImpulse.scale; vehicleImpulse.scale = 1; } // hit a person or a sapling
       if (shunt.slip || shunt.speed || shunt.turn) { next.slip = Math.max(-8, Math.min(8, (next.slip ?? 0) + shunt.slip)); next.speed += shunt.speed; next.yawRate = (next.yawRate ?? 0) + shunt.turn; shunt.slip = shunt.speed = shunt.turn = 0; } // rammed by somebody else
       speed.current = next.speed; steer.current = next.steer; yaw.current = next.yaw; slip.current = next.slip ?? 0; yawRate.current = next.yawRate ?? 0;
@@ -162,7 +165,7 @@ function OneVehicle({ snap }: { snap: VehicleSnapshot }) {
       <RigidBody ref={body} key={isDriver ? "dyn" : "kin"} type={isDriver ? "dynamic" : "kinematicPosition"} colliders={false} position={[initialPose.current.p[0], Math.max(initialPose.current.p[1], spec.size[1] / 2 + 0.05), initialPose.current.p[2]]} quaternion={initialPose.current.q} mass={900} linearDamping={0} angularDamping={5} enabledRotations={[false, true, false]} ccd>
         {/* Arcade traction is controlled by driving.ts. Chassis-ground friction must not act as a brake;
             use Min so the road's default friction does not restore sliding drag. */}
-        <CuboidCollider args={[spec.size[0] / 2, spec.size[1] / 2, spec.size[2] / 2]} collisionGroups={VEHICLE_GROUPS} friction={0} frictionCombineRule={rapier.CoefficientCombineRule.Min} restitution={0} />
+        <RoundCuboidCollider args={[spec.size[0] / 2 - EDGE, spec.size[1] / 2 - EDGE, spec.size[2] / 2 - EDGE, EDGE]} collisionGroups={VEHICLE_GROUPS} friction={0} frictionCombineRule={rapier.CoefficientCombineRule.Min} restitution={0} />
         {/* The model is a child of the body, so the physics provider draws it at the pose interpolated between fixed
             60 Hz steps. Positioning it by hand inside the step (as before) moved it in whole-step jumps: on any frame
             that ran zero or two steps the car visibly stuttered against the smoothed camera. */}

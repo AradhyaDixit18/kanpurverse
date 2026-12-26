@@ -7,13 +7,13 @@
 import { swallowed } from "./nearFade";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { CapsuleCollider, CuboidCollider, RigidBody, useBeforePhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
+import { CapsuleCollider, RigidBody, RoundCuboidCollider, useBeforePhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { VEHICLE_SPECS, vehicleLocalToWorld, type AnimState } from "@kanpurverse/shared";
 import { Avatar } from "./Avatar";
 import { POLICE, SQUAD } from "./cast";
 import { CHARACTER, createCharacterController } from "./characterPhysics";
-import { applyVehicleMotion, stepDriving, type DriveState } from "./driving";
+import { applyVehicleMotion, EDGE, scrape, stepDriving, type DriveState } from "./driving";
 import { crew, rider, type Rider } from "./riders";
 import { VehicleModel, type VehicleVisualState } from "./vehicleModels";
 import { modelMaterial } from "./mesher";
@@ -101,14 +101,15 @@ function Cruiser({ i, men, few }: { i: number; men: number; few: boolean }) {
       if (foot && d < 15 && Math.abs(actual) < 3.2 && (q.sees || togo < 12)) { let left = c.crew; for (const m of squad.men.slice(0, men)) { if (!left) break; if (m.on) continue; const side = left === 2 ? -1 : 1, [x, , z] = vehicleLocalToWorld([p.x, 0, p.z], q.d.yaw, [side * (S.size[0] / 2 + 0.55), 0, 0.2]); Object.assign(m, { on: true, x, z, yaw: q.d.yaw, arms: f.arms }); m.fresh++; left--; } if (left < c.crew) { c.crew = left; setCrewIn(left); sfx.doorOpen(); bark("halt", p.x, p.z); } }
     } else if (c.block && wanted) { if (c.crew > 0 && d < 70) { let left = c.crew; for (const m of squad.men.slice(0, men)) { if (!left) break; if (m.on) continue; const [x, , z] = vehicleLocalToWorld([p.x, 0, p.z], q.d.yaw, [(dx * Math.cos(q.d.yaw) - dz * Math.sin(q.d.yaw) > 0 ? -1 : 1) * (S.size[0] / 2 + 0.7), 0, left === 2 ? 1.2 : -1.2]); Object.assign(m, { on: true, x, z, yaw: Math.atan2(dx, dz), arms: f.arms }); m.fresh++; left--; } c.crew = left; setCrewIn(left); } q.idle += dt; if (q.idle > 12 && d > 70 && hidden) { off(); return; } }
     if (c.crew === 0) { q.idle += dt; if ((d > 75 && hidden && q.idle > 6) || d > 170) { off(); return; } }
-    const next = stepDriving(q.d, { ...S, max: S.max, accel: S.accel * (1 + law.w.stars * 0.06) }, { throttle: order.throttle, steer: order.steer, brake: c.crew === 0 || !wanted, handbrake: order.handbrake, surface: 1 }, actual, dt), st = state.current; q.d = next; applyVehicleMotion(rb, next); const hour = s.worldTime; Object.assign(st, { speed: next.speed, steer: next.steer, brake: order.throttle < 0 && next.speed > 0.5, accel: next.accel, lat: next.lat, siren: wanted, lights: hour < 0.25 || hour > 0.75 });
+    const turn = scrape(q.d, actual, lv.x * Math.cos(q.d.yaw) - lv.z * Math.sin(q.d.yaw), dt); if (turn) q.d = { ...q.d, yaw: q.d.yaw + turn };
+    const next = stepDriving(q.d, { ...S, max: S.max, accel: S.accel * (1 + law.w.stars * 0.06) }, { throttle: order.throttle, steer: order.steer, brake: c.crew === 0 || !wanted, handbrake: order.handbrake, surface: 1 }, turn ? lv.x * Math.sin(q.d.yaw) + lv.z * Math.cos(q.d.yaw) : actual, dt), st = state.current; q.d = next; applyVehicleMotion(rb, next); const hour = s.worldTime; Object.assign(st, { speed: next.speed, steer: next.steer, brake: order.throttle < 0 && next.speed > 0.5, accel: next.accel, lat: next.lat, siren: wanted, lights: hour < 0.25 || hour > 0.75 });
     // metal on metal with hers
     if (riding && now - q.bumpAt > 420) { const mine = drivenCar(), reach = (mine?.halfL ?? 2) + S.size[2] / 2 + 0.35; if (mine && d < reach) { const rel = relation(p.x, p.z, { ...mine, speed: 99 }, 1.05), closing = (lv.x * dx + lv.z * dz) / d - mine.speed * (Math.sin(mine.yaw) * dx + Math.cos(mine.yaw) * dz) / d; if ((rel.hit || d < reach * 0.72) && closing > 3) { q.bumpAt = now; const own = shells.get(s.inVehicle!), k = Math.min(10, closing); if (own) dent(own, k * 2.4, "them", dx / d, dz / d, 0); shunt.slip += ((dx / d) * Math.cos(mine.yaw) - (dz / d) * Math.sin(mine.yaw)) * k * 0.5; shunt.turn += (Math.random() - 0.5) * k * 0.09; shoulderCamera.jolt(0.12 + k * 0.05); sfx.crash(Math.min(1, k / 9)); for (let n = 0; n < 2; n++) mark({ kind: "metal", x: (p.x + playerPos.x) / 2, y: 0.8, z: (p.z + playerPos.z) / 2, dx: 0, dy: 1, dz: 0, power: 1 }); } } }
     // blue and red over the walls near by
     const t = now / 1000, red = Math.floor(t * 3.8) % 2 === 0; lamp.power = wanted && d < 60 ? 26 * (0.35 + 0.65 * Math.abs(Math.sin(t * 12))) : 0; lamp.color.set(red ? "#ff1c10" : "#2050ff"); lamp.x = p.x; lamp.y = H + 1.1; lamp.z = p.z;
   });
   useFrame(({ camera }) => { const c = squad.cars[i]; if (all.current) all.current.visible = !!c?.on && !swallowed(camera.position, c.x, H / 2, c.z, c.yaw, S.size); });
-  return <RigidBody ref={body} type="dynamic" colliders={false} position={[40 + i * 8, 1, -9000]} mass={1300} linearDamping={0} angularDamping={5} enabledRotations={[false, true, false]}><CuboidCollider args={[S.size[0] / 2, H / 2, S.size[2] / 2]} friction={0} frictionCombineRule={rapier.CoefficientCombineRule.Min} restitution={0} />
+  return <RigidBody ref={body} type="dynamic" colliders={false} position={[40 + i * 8, 1, -9000]} mass={1300} linearDamping={0} angularDamping={5} enabledRotations={[false, true, false]}><RoundCuboidCollider args={[S.size[0] / 2 - EDGE, H / 2 - EDGE, S.size[2] / 2 - EDGE, EDGE]} friction={0} frictionCombineRule={rapier.CoefficientCombineRule.Min} restitution={0} />
     <group ref={all} visible={false}><VehicleModel kind="policejeep" color={0xf1f1ee} state={state} /><group>{riders.slice(0, crewIn).map((r, n) => <mesh key={n} position={r.p} rotation={[0, r.turn, 0]} geometry={r.levels[1]} material={modelMaterial(true)} />)}</group></group></RigidBody>;
 }
 

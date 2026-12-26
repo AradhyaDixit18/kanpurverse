@@ -108,6 +108,18 @@ export function stepDriving(state: DriveState, spec: Handling, input: DriveInput
 }
 
 /** Chassis, rendered heading and transmitted orientation must share this same yaw. */
+/**
+ * Pushed against a divider, a wall or another car at an angle, a vehicle is let along it by the solver; but its nose was set straight back
+ * into the thing at every step, which ate up all its speed, and it stood there with its wheels spinning, whatever she did. A wall turns a
+ * car the way it slides, and so does this. `ahead` and `aside` are what the solver left of the speed that was asked for; the answer is by
+ * how much to turn (rad). Head on there is no way to slide: then she has to back out.
+ */
+export function scrape(asked: Pick<DriveState, "speed" | "slip">, ahead: number, aside: number, dt: number): number {
+  if (Math.abs(asked.speed) < 0.02 || asked.speed * ahead <= 0 || Math.hypot(ahead, aside) < 0.035) return 0; const way = Math.sign(ahead), off = way * (Math.atan2(aside, Math.abs(ahead)) - Math.atan2(asked.slip ?? 0, Math.abs(asked.speed)));
+  return Math.abs(off) < 0.02 || Math.abs(off) > 0.95 ? 0 : Math.sign(off) * Math.min(Math.abs(off), 2.4 * dt);
+}
+/** How round the corners of a vehicle's shell are (m): a sharp one catches on every seam of a wall it slides along. */
+export const EDGE = 0.2;
 export function applyVehicleMotion(body: import("@dimforge/rapier3d-compat").RigidBody, next: DriveState) {
   const s = next.slip ?? 0, sy = Math.sin(next.yaw), cy = Math.cos(next.yaw);
   body.setLinvel({ x: sy * next.speed + cy * s, y: body.linvel().y, z: cy * next.speed - sy * s }, true);
