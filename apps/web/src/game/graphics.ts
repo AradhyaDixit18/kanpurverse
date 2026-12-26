@@ -67,8 +67,8 @@ const LAND: Record<Quality, Pick<ResolvedGraphics, "tiles" | "groundMask" | "tre
 /** Device-pixel-ratio ceiling per preset; the measured Ultra bottleneck was a 1.75 DPR SSAO pass. A phone's small screen needs a high ratio to look sharp, so there the pixel budget decides. */
 const DPR_CAP: Record<Quality, number> = { low: 1.75, medium: 1.6, high: 1.5, ultra: 1.5 }, PIXELS: Record<Quality, number> = { low: 0.9, medium: 1.9, high: 3.4, ultra: 6 };
 /** The picture may be worked out smaller than the canvas and stretched over it at the end, when time is short (Pace.tsx decides, Effects.tsx does it). The canvas keeps its size: a new one holds everything up for a twentieth of a second. */
-export const picture = { scale: 1 };
-/** The share of the sharpest picture play begins with, each way. It grows from there where there is time to spare; most eyes cannot tell the two apart, and it leaves a fifth of the work and the heat behind. */
+export const picture = { scale: 1, /** What the menu's view of the city could be shown at and still run evenly. */ proven: 0.9 };
+/** The share of the sharpest picture play begins with, each way. It grows from there where there is time to spare and the screen is coarse enough to show it; most eyes cannot tell the two apart, and it leaves a fifth of the work and the heat behind. */
 export const EASY = 0.9;
 /** The sharpest picture a window of this size may have. */
 export const sharpest = (g: Pick<ResolvedGraphics, "dpr" | "pixels" | "resScale">, w: number, h: number, device: number) => Math.max(0.5, Math.min(device, g.dpr[1], Math.sqrt((g.pixels * 1e6) / Math.max(1, w * h)) * g.resScale));

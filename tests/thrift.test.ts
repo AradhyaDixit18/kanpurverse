@@ -25,6 +25,6 @@ describe("bodies with nothing to show", () => {
     const shown = new THREE.Object3D(); shown.add(new THREE.Object3D(), new THREE.Group()); const wall = new THREE.Object3D(); wall.add(new THREE.Mesh()); const shell = new THREE.Object3D(); shell.add(new THREE.Object3D());
     const states = new Map([[1, { object: shown }], [2, { object: wall }], [3, { object: shell }]]), world = { bodies: { get: (h: number) => bodies.get(h), forEach: (f: (b: unknown) => void) => bodies.forEach(b => f(b)) }, forEachRigidBody: null as unknown };
     thriftyPhysics(world as never, states); const seen = [0, 0, 0, 0]; for (let i = 0; i < 64; i++) states.forEach((_, h) => { seen[h]++; }); expect(seen[1]).toBe(64); expect(seen[2]).toBeLessThan(5); expect(seen[2]).toBeGreaterThan(1); expect(seen[3]).toBeLessThan(5);
-    let asked = 0; (world.forEachRigidBody as (f: () => void) => void)(() => { asked++; }); expect(asked).toBe(2);
+    let asked = 0; (world.forEachRigidBody as (f: () => void) => void)(() => { asked++; }); expect(asked).toBe(1); // where the wall and the empty shell were a moment ago is of no use to anybody
   });
 });

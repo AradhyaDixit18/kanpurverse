@@ -61,14 +61,14 @@ describe("single-player runtime", () => {
     expect(useStore.getState().profile?.civic).toBe(99);
   });
   it("requires ordered physical mission checkpoints and grants reward once", () => {
-    net.sendState([496.9, 1, -298.4], 0, "idle");
+    net.sendState([497.3, 1, -300.4], 0, "idle");
     startLaddoo();
     const def = MISSIONS.find((m) => m.id === "laddoo_chakkar")!;
     net.send({
       t: "mission.checkpoint",
       id: def.id,
       index: 3,
-      p: [496.9, 1, -298.4],
+      p: [497.3, 1, -300.4],
     });
     expect(useStore.getState().mission?.index).toBe(0);
     for (const [index, p] of def.checkpoints.entries()) {
@@ -89,7 +89,7 @@ describe("single-player runtime", () => {
     expect(useStore.getState().profile?.missionsCompleted).toContain(def.id);
   });
   it("saves and restores an active mission checkpoint", () => {
-    net.sendState([496.9, 1, -298.4], 0, "idle");
+    net.sendState([497.3, 1, -300.4], 0, "idle");
     startLaddoo();
     net.sendState([526.3, 1, -291.3], 0, "walk");
     vi.advanceTimersByTime(1000);
@@ -103,11 +103,11 @@ describe("single-player runtime", () => {
     net.connect();
     expect(useStore.getState().mission?.index).toBe(1);
   });
- it('pauses mission time and reports a retryable timed failure',()=>{net.sendState([496.9, 1, -298.4],0,'idle');startLaddoo();useStore.getState().set({paused:true});vi.advanceTimersByTime(245000);expect(useStore.getState().mission).toBeDefined();useStore.getState().set({paused:false});vi.advanceTimersByTime(241000);expect(useStore.getState().mission).toBeUndefined();expect(useStore.getState().missionResult?.success).toBe(false);});
+ it('pauses mission time and reports a retryable timed failure',()=>{net.sendState([497.3, 1, -300.4],0,'idle');startLaddoo();useStore.getState().set({paused:true});vi.advanceTimersByTime(245000);expect(useStore.getState().mission).toBeDefined();useStore.getState().set({paused:false});vi.advanceTimersByTime(241000);expect(useStore.getState().mission).toBeUndefined();expect(useStore.getState().missionResult?.success).toBe(false);});
  it('falls back to the previous valid save when current JSON is corrupted',()=>{net.save();data.set(SOLO_KEY,'broken');net.disconnect();data.set(SOLO_KEY,'broken');net.connect();expect(useStore.getState().profile?.name).toBe('SoloQA');});
 
  it('reports storage failure without pretending to save',()=>{vi.stubGlobal('localStorage',{getItem:()=>null,setItem:()=>{throw new Error('Quota exceeded')}});expect(net.save()).toBe(false);expect(useStore.getState().toasts.at(-1)?.kind).toBe('error');});
 
- it('caught-player recovery persists the recovery position and checkpoint together',()=>{net.sendState([496.9, 1, -298.4],0,'idle');startLaddoo();const m=useStore.getState().mission!;useStore.getState().set({mission:{...m,index:2}});net.sendState([524, 1, -289],0,'idle');expect(net.recoverCaper()).toBe(true);const saved=parseSoloSave(data.get(SOLO_KEY)!);expect(saved?.position).toEqual([526.3, 1, -291.3]);expect(saved?.mission?.index).toBe(1);expect(saved?.health).toBe(90);net.disconnect();net.connect();expect(useStore.getState().mission?.index).toBe(1);expect(useStore.getState().players.solo.p).toEqual([526.3, 1, -291.3]);});
+ it('caught-player recovery persists the recovery position and checkpoint together',()=>{net.sendState([497.3, 1, -300.4],0,'idle');startLaddoo();const m=useStore.getState().mission!;useStore.getState().set({mission:{...m,index:2}});net.sendState([524, 1, -289],0,'idle');expect(net.recoverCaper()).toBe(true);const saved=parseSoloSave(data.get(SOLO_KEY)!);expect(saved?.position).toEqual([526.3, 1, -291.3]);expect(saved?.mission?.index).toBe(1);expect(saved?.health).toBe(90);net.disconnect();net.connect();expect(useStore.getState().mission?.index).toBe(1);expect(useStore.getState().players.solo.p).toEqual([526.3, 1, -291.3]);});
 
 });

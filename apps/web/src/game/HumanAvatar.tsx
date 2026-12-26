@@ -15,7 +15,9 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { item, type Appearance, type AnimState, type Hold, type Outfit } from "@kanpurverse/shared";
 import { HAIR_COLORS, TOPS, BOTTOMS, SHOES } from "./avatarPalette";
-import { graphicsNow, useGraphics } from "../state/store";
+import { graphicsNow, useGraphics, useStore } from "../state/store";
+import { beforeLens } from "./nearFade";
+import { playerPos } from "./refs";
 import type { PersonKit } from "./peopleKit";
 import { talkLoop } from "./manner";
 import { distant, onePiece, rehearse } from "./peopleMerge";
@@ -87,6 +89,8 @@ interface Blow { act: Act; upper: THREE.AnimationAction; lower: THREE.AnimationA
 export const WHOLE = [0.34, 0.18] as const;
 const DRESS = [9, 27], _at = new THREE.Vector3();
 const wantUp = new Map<string, number>(); // scratch, reused by every person each frame
+/** Somebody is talking, and the camera is where the scene wants it. */
+const filmed = () => { const s = useStore.getState(); return !!s.dialogue || !!s.cutscene || !!s.shop; };
 const lookKey = (appearance: Appearance, protagonist?: boolean, outfit?: Outfit, kit?: PersonKit) => JSON.stringify([appearance, protagonist ? outfit ?? {} : null, kit ?? null]);
 /** Dresses someone while the loading screen is up, so that meeting them later costs nothing. */
 export function rehearsePerson(appearance: Appearance, kit?: PersonKit) { buildCharacter(appearance, false, undefined, kit, graphicsNow().figures).dispose(); const key = lookKey(appearance, false, undefined, kit); WHOLE.forEach((detail, i) => rehearse(key + i, () => buildCharacter(appearance, false, undefined, kit, detail).root)); }
@@ -101,7 +105,7 @@ export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weap
   }, [key, fine]);
   const mixer = useMemo(() => new THREE.AnimationMixer(built.root), [built]), sitter = useMemo(() => new Sitter(built.root), [built]), layer = useMemo(() => (motion ? new BodyLayer(built.root) : null), [built, motion]);
   const playing = useRef(new Map<string, Playing>()), blows = useRef<Blow[]>([]), lastAct = useRef(0);
-  const limp = useRef<import("./ragdoll").Ragdoll | null>(null), owed = useRef(0), box = useRef<THREE.Group>(null), phase = useRef(Math.random()), look = useRef(Math.random() * 10), blink = useRef(1.5 + Math.random() * 4), was = useRef(false), level = useRef(2), held = useRef<{ mesh: THREE.Object3D; grip: number } | null>(null);
+  const limp = useRef<import("./ragdoll").Ragdoll | null>(null), owed = useRef(0), box = useRef<THREE.Group>(null), phase = useRef(Math.random()), look = useRef(Math.random() * 10), blink = useRef(1.5 + Math.random() * 4), was = useRef(false), hidden = useRef(false), level = useRef(2), held = useRef<{ mesh: THREE.Object3D; grip: number } | null>(null);
   // A rebuilt person (new outfit or appearance) has a fresh mixer: forget the old actions so a pose starts at once.
   useMemo(() => { playing.current.clear(); blows.current = []; level.current = 2; }, [mixer]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { mixer.stopAllAction(); mixer.uncacheRoot(built.root); built.dispose(); }, [mixer, built]);
@@ -110,7 +114,7 @@ export function HumanAvatar({ appearance, anim, speed, protagonist, outfit, weap
 
   useFrame((state, raw) => {
     // people out of sight or far away cost next to nothing; what they missed is made up in one step
-    const g = box.current; if (!g || motion?.off) return; g.getWorldPosition(_at); const away = _at.distanceTo(state.camera.position), seen = protagonist || away < 4 || !!motion?.rag?.busy || inView(state.camera, state.clock.elapsedTime, _at.x, _at.y + 0.9, _at.z, 2.6); if (!g.parent?.visible && !protagonist) return; owed.current += raw; if (g.visible !== seen) g.visible = seen; const skip = protagonist ? 0 : !seen ? 9 : away > 55 ? 0.066 : away > 26 ? 0.032 : 0; if (skip && owed.current < skip) return; const dt = owed.current; owed.current = 0; if (!seen) return;
+    const g = box.current; if (!g || motion?.off) return; g.getWorldPosition(_at); const away = _at.distanceTo(state.camera.position); hidden.current = !protagonist && !ride && !hold && away < 3.2 && !motion?.rag && !filmed() && beforeLens(state.camera.position, playerPos, _at.x, _at.y, _at.z, hidden.current); const seen = !hidden.current && (protagonist || away < 4 || !!motion?.rag?.busy || inView(state.camera, state.clock.elapsedTime, _at.x, _at.y + 0.9, _at.z, 2.6)); if (!g.parent?.visible && !protagonist) return; owed.current += raw; if (g.visible !== seen) g.visible = seen; const skip = protagonist ? 0 : !seen ? 9 : away > 55 ? 0.066 : away > 26 ? 0.032 : 0; if (skip && owed.current < skip) return; const dt = owed.current; owed.current = 0; if (!seen) return;
     if (built.levels.length) { const now = level.current, far = away / graphicsNow().near, next = far < DRESS[0] * (now > 0 ? 1 : 1.12) ? 0 : far < DRESS[1] * (now > 1 ? 1 : 1.12) ? 1 : 2; if (next !== now) { level.current = next; built.levels.forEach((l, i) => { for (const o of l) o.visible = i === next; }); } }
     const rag = motion?.rag ?? null; if (limp.current && limp.current !== rag) limp.current.restore(); limp.current = rag; if (rag && !rag.rising) { if (!rag.live) { layer?.undo(); rag.start(built.root); } if (!rag.asleep) { rag.step(dt); rag.apply(); } if (!built.levels.length || level.current === 0) built.eyes.visible = !motion!.gone; return; } rag?.undo(); if (motion && !motion.gone && !built.levels.length && blink.current > 0.1) built.eyes.visible = true;
     const frozen = motion?.freeze && motion.freeze > 0; if (frozen) motion!.freeze! -= dt; const step = Math.min(dt, 0.1) * (frozen ? 0.06 : 1), moving = MOVING[anim], live = playing.current, clip = clipFor(anim, ride), halves = halfClips(); wantUp.clear(); layer?.undo();

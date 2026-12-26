@@ -1,6 +1,7 @@
 "use client";
 /** NPC pedestrians & shopkeepers: path-following, player-facing when near, idle barks with subtitles. */
-import { barkGate } from "./barks";
+import { barkGate, timely } from "./barks";
+import { renderWorldTime } from "./syncedClock";
 import { useMemo, useRef, useState, useEffect } from "react";
 import { RigidBody, CapsuleCollider, useBeforePhysicsStep, interactionGroups } from "@react-three/rapier";
 import { HitReaction, drivenCar, PEOPLE_GROUP } from "./vehicleHits";
@@ -114,5 +115,5 @@ function NPC({ def }: { def: NpcDef }) {
   return <><RigidBody ref={motion.body} type="kinematicPosition" colliders={false} position={motion.pose}><CapsuleCollider args={[CHARACTER.halfHeight,CHARACTER.radius]} collisionGroups={PEOPLE_GROUPS}/></RigidBody><group ref={g} position={[def.path[0][0],0,def.path[0][1]]}><Avatar appearance={app} anim={anim} speed={def.speed || undefined} name={label} nameColor={def.role === "guide" ? "#ffd23f" : "#cfd3da"} kit={kit} motion={cues} /></group></>;
 }
 /** Nobody grumbles about the heat in the rain, or in January. */
-function sensible(l: DialogueLine) { if (!l.id.startsWith("any.idle_")) return true; const set = useStore.getState().settings.season, season = !set || set === "auto" ? seasonFromMonth(new Date().getMonth()) : set, wet = weatherNow.rain > 0.2; return l.id === "any.idle_rain" ? wet : l.id === "any.idle_weather" ? !wet && season !== "winter" && nightFactor() < 0.2 : l.id === "any.idle_cold" ? !wet && season === "winter" : true; }
+function sensible(l: DialogueLine) { if (!timely(l.id, (renderWorldTime.v % 1) * 24)) return false; if (!l.id.startsWith("any.idle_")) return true; const set = useStore.getState().settings.season, season = !set || set === "auto" ? seasonFromMonth(new Date().getMonth()) : set, wet = weatherNow.rain > 0.2; return l.id === "any.idle_rain" ? wet : l.id === "any.idle_weather" ? !wet && season !== "winter" && nightFactor() < 0.2 : l.id === "any.idle_cold" ? !wet && season === "winter" : true; }
 function pick(lines: DialogueLine[], npc: string, cat: DialogueLine["category"]) { const pool = barkGate.fresh(lines.filter(l => l.category === cat && l.npc === npc && sensible(l))); return pool.length ? pool[Math.floor(Math.random() * pool.length)] : undefined; }

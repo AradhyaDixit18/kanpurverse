@@ -5,7 +5,7 @@
  */
 import { useShallow } from "zustand/react/shallow";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { item, MISSIONS, SHOP_ITEMS, VEHICLE_SPECS, chapterFor, stepOf } from "@kanpurverse/shared";
+import { item, MISSIONS, nextChapter, NPCS, SHOP_ITEMS, VEHICLE_SPECS, chapterFor, stepOf } from "@kanpurverse/shared";
 import { useStore } from "../state/store";
 import { net } from "../net/client";
 import { leaveToMenu } from "../state/restart";
@@ -52,7 +52,7 @@ export function HUD() {
   if (photo) return <div className="hud photo"><div className="photo-hint">{say("Photo mode: P to leave · mouse to look · wheel to zoom", "फ़ोटो मोड: P से बाहर · माउस से देखो · व्हील से ज़ूम")}</div>{touch && <button className="t-do out" onPointerDown={() => setPhoto(false)}>{say("Done", "हो गया")}</button>}</div>;
   return <div className={`hud${s.large ? " large" : ""}${s.cb ? " cb" : ""}${touch ? " touch" : ""}${s.driving ? " driving" : ""}${panel ? " paused" : ""}${s.film ? " film" : ""}`}>
     <Pain />{!s.talking && !panel && <><WayMark /><Sights /><StageHud /><Grip /></>}{quick && <QuickCheat close={() => setQuick(false)} />}<TrophyToast />
-    <div className="h-play" aria-hidden={!!panel}><Dock /><div className="h-left"><Task /><Notes /><Street /></div><div className="h-right"><Stars /><Purse /></div>{s.driving && <Speedo />}{!touch && <InHand onOpen={() => setWheel(true)} />}<Guidance />{!touch && !s.talking && <Prompts />}</div>
+    <div className="h-play" aria-hidden={!!panel}><Dock /><div className="h-left"><Task /><Lead /><Notes /><Street /></div><div className="h-right"><Stars /><Purse /></div>{s.driving && <Speedo />}{!touch && <InHand onOpen={() => setWheel(true)} />}<Guidance />{!touch && !s.talking && <Prompts />}</div>
     <Announce />{!s.talking && <Subtitles />}<Result /><VehicleNotice />{touch && !panel && !s.talking && <Touch onPause={() => setPanel("pause")} onMap={() => setPanel("map")} onWheel={() => setWheel(true)} />}{!panel && !s.talking && <WeaponWheel open={wheel} setOpen={setWheel} />}
     <DialoguePanel /><ShopPanel /><MetroPanel /><Fate /><Cutscene /><Credits />{panel && <Panel kind={panel} close={() => setPanel(null)} open={open} />}{touch && <TurnPhone />}
   </div>;
@@ -69,6 +69,13 @@ const far = (p: [number, number]) => { const d = Math.hypot(p[0] - playerPos.x, 
 function Task() {
   const t = useTask(), [, tick] = useState(0); useEffect(() => { const i = setInterval(() => tick(n => n + 1), 400); return () => clearInterval(i); }, []); if (!t) return null; const { m } = t, p = m.def.checkpoints[m.index], left = m.def.timeLimitSec ? Math.max(0, m.def.timeLimitSec - (Date.now() - m.startedAt) / 1000) : null, foes = [...enemies.values()].filter(e => !e.knockedAt).length;
   return <div className="h-task"><small>{t.title}</small><b>{t.line}</b><span>{foes > 0 ? <em className="foes">{say(`${foes} still standing`, `${foes} अभी खड़े हैं`)}</em> : p && !stage.offRoad && <em>{far(p)}</em>}{m.def.checkpoints.length > 1 && <i>{m.def.checkpoints.map((_, i) => <u key={i} className={i < m.index ? "done" : i === m.index ? "now" : ""} />)}</i>}{left !== null && <em className={left < 20 ? "late" : ""}>{Math.floor(left / 60)}:{String(Math.floor(left % 60)).padStart(2, "0")}</em>}</span></div>;
+}
+/** Between two chapters: who has the next one and how far off he is. Before the first it stays for some minutes, so nobody is left standing about; later it is a hint, and then the city is hers. */
+function Lead() {
+  const idle = useStore(s => !s.mission && !s.wanted && !s.missionResult), done = useStore(s => s.profile?.missionsCompleted), c = done && nextChapter(done), id = c?.missionId, [fresh, setFresh] = useState(true), [, tick] = useState(0);
+  useEffect(() => { setFresh(true); const i = setInterval(() => tick(n => n + 1), 400), t = setTimeout(() => { setFresh(false); clearInterval(i); }, c?.n === 1 ? 240000 : 26000); return () => { clearTimeout(t); clearInterval(i); }; }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!idle || !fresh || !c) return null; const who = NPCS.find(n => n.id === c.giver), p = MISSIONS.find(m => m.id === id)?.start; if (!who || !p) return null;
+  return <div className="h-task"><small>{say(`Chapter ${c.n}: ${c.title}`, `अध्याय ${c.n}: ${c.titleHi}`)}</small><b>{say(`Talk to ${who.name}, under the golden star.`, `सुनहरे तारे के नीचे ${who.nameHi} से बात करो।`)}</b><span><em>{far(p)}</em></span></div>;
 }
 /** The same line large and clear for a few seconds whenever it changes. */
 function Announce() {

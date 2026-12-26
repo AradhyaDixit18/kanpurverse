@@ -24,6 +24,7 @@ export default function PlayClient() {
     listenToScreen(); const device = readDevice(), s = useStore.getState(); setWebgl(!!device.gpu); if (s.settings.autoQuality === undefined && s.settings.quality === "medium" && !s.settings.gfx) s.setSettings({ quality: guessQuality(device), autoQuality: true });
     const trial = new URLSearchParams(window.location.search).has("check"); setCheck(trial); if (!trial && howToStart() === "resume" && device.gpu && readSoloSave()) { s.set({ screen: "loading", errorText: undefined, loadStage: "engine" }); preloadGameEngine(); net.connect(); } else s.set({ screen: "menu" }); setMounted(true);
   }, []);
+  useEffect(() => { if (screen === "loading") void import("../../src/ui/HUD").catch(() => undefined); }, [screen]); // fetched behind the curtain, so it is there the moment that goes up
   // time stands still until the curtain goes up; the HUD then sets the clock going
   useEffect(() => { if (screen === "play" && !ready) useStore.getState().set({ paused: true }); }, [screen, ready]);
   // Language-neutral splash before mount: the real LoadingScreen reads the persisted language, which the server cannot know (hydration #418).

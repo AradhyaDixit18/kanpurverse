@@ -43,5 +43,7 @@ const bare = (o: THREE.Object3D): boolean => o.children.every(c => c.type === "O
 export function thriftyPhysics(world: World, states?: Map<number, Shown>) {
   world.forEachRigidBody = f => { world.bodies.forEach(b => { if (!b.isFixed() && !b.isSleeping()) f(b); }); }; if (!states) return;
   const plain = new WeakMap<Shown, boolean>(); let turn = 0;
+  world.forEachRigidBody = f => { for (const [h, s] of states) { if (plain.get(s)) continue; const b = world.bodies.get(h as never); if (b && !b.isFixed() && !b.isSleeping()) f(b); } }; // where things were is only used to draw them between two steps
+  world.forEachActiveRigidBody = () => undefined; // it would ask for another picture on behalf of everything that moves, and one is coming anyway
   states.forEach = (f, self) => { let i = ++turn; for (const [h, s] of states) { const look = (i++ & 31) === 0, b = world.bodies.get(h as never); if (look || !plain.has(s)) plain.set(s, !!b?.isFixed() || bare(s.object)); else if (plain.get(s)) continue; f.call(self, s, h, states); } };
 }

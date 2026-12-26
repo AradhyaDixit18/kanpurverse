@@ -9,3 +9,5 @@ export const barkGate = {
   said(id: string, now: number) { this.last = now; this.recent.push(id); if (this.recent.length > this.memory) this.recent.shift(); },
   fresh<T extends { id: string }>(pool: T[]) { const unused = pool.filter(l => !this.recent.includes(l.id)); return unused.length ? unused : pool; },
 };
+/** "Out this early?" is for the morning and "Lovely evening" for the evening; everything else can be said at any hour. */
+export const timely = (id: string, hour: number) => (id.endsWith("greet_morning") ? hour >= 4.5 && hour < 10 : id.endsWith("greet_evening") ? hour >= 16.5 && hour < 21.5 : true);

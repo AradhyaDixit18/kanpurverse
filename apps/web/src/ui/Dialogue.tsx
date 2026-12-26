@@ -8,7 +8,7 @@ import { runtime } from "../game/playerStatus";
 import { useDialogueLines } from "../game/dialogueData";
 import { speak, stopVoice } from "../audio/voice";
 import { net } from "../net/client";
-import { sayStreet, npcNear, STREET_LINES } from "../game/streetRuntime";
+import { sayStreet, npcNear, streetTalk } from "../game/streetRuntime";
 import { sfx } from "../audio/sfx";
 
 export function DialoguePanel() {
@@ -41,8 +41,8 @@ export function DialoguePanel() {
         <div className="dlg-head"><span className="dlg-name">{t(npc.name, npc.nameHi)}</span><span className="dlg-role">{npc.role}</span><button className="btn-ghost" onClick={close} aria-label="Close">✕</button></div>
         <p className="dlg-text">{line.text}</p>{lang !== "english" && line.roman && useStore.getState().settings.englishSubs && <p className="dlg-roman">{line.roman}</p>}
         <div className="dlg-actions">
-          {npc.id === PAAN_VENDOR && <div className="street-shop"><b>नुक्कड़ पान दुकान · काल्पनिक</b><p>Gutka / गुटखा · {STREET.price} 🪙 · झोले में {profile?.inventory?.gutka ?? 0}/{STREET.maxPackets}</p><button className="btn btn-accent" onClick={() => net.send({ t: "shop.buy", item: "gutka" })}>एक पैकेट खरीदो</button><small>काल्पनिक गेमप्ले। तंबाकू सेवन हानिकारक है।</small></div>}
-          <div className="street-choices" aria-label="Kanpuri conversation">{(Object.keys(STREET_LINES) as (keyof typeof STREET_LINES)[]).map(cat => <button className="btn-sm" key={cat} onClick={() => { const result = sayStreet(npc.id,cat); if (result) setLine({ id:`street.${cat}`, npc:npc.id, text:result.reply, category:"social", emotion:result.mood.anger ? "annoyed" : "happy" }); }}>{STREET_LINES[cat].label}</button>)}</div>
+          {npc.id === PAAN_VENDOR && <div className="street-shop"><b>{t("Corner paan shop · fictional", "नुक्कड़ पान दुकान · काल्पनिक")}</b><p>{t("Gutka", "गुटखा")} · {STREET.price} 🪙 · {t("in the bag", "झोले में")} {profile?.inventory?.gutka ?? 0}/{STREET.maxPackets}</p><button className="btn btn-accent" onClick={() => net.send({ t: "shop.buy", item: "gutka" })}>{t("Buy one packet", "एक पैकेट खरीदो")}</button><small>{t("Only in the game. Tobacco is harmful.", "काल्पनिक गेमप्ले। तंबाकू सेवन हानिकारक है।")}</small></div>}
+          <div className="street-choices" aria-label={t("Kanpuri conversation", "कनपुरिया बातचीत")}>{(Object.keys(streetTalk(lang === "english")) as (keyof ReturnType<typeof streetTalk>)[]).map(cat => <button className="btn-sm" key={cat} onClick={() => { const result = sayStreet(npc.id,cat); if (result) setLine({ id:`street.${cat}`, npc:npc.id, text:result.reply, category:"social", emotion:result.mood.anger ? "annoyed" : "happy" }); }}>{streetTalk(lang === "english")[cat].label}</button>)}</div>
           {next && <button className="btn" onClick={() => go(next)}>{t("Continue", "आगे")}</button>}
           {!mission && STORY_CHAPTERS.filter(c => c.giver === npc.id && !profile?.missionsCompleted.includes(c.missionId) && storyUnlocked(c.missionId, profile?.missionsCompleted ?? [])).slice(0, 1).map(c => <button key={c.missionId} className="btn btn-accent story-btn" onClick={() => { net.send({ t: "mission.start", id: c.missionId }); close(); }}>{t(`CHAPTER ${c.n} · ${c.title}`, `अध्याय ${c.n} · ${c.titleHi}`)}</button>)}
           {offers.filter(o => sideMissionsOpen(profile?.missionsCompleted ?? []) && !STORY_CHAPTERS.some(c => c.missionId === o.mission)).map(o => { const def = m(o.mission!); const done = profile?.missionsCompleted.includes(def.id); return <button key={o.id} className="btn btn-accent" onClick={() => go(o)} title={t(def.desc, def.descHi)}>{t(def.name, def.nameHi)}{done ? " ↻" : ""} <small>+{def.reward.coins}🪙</small></button>; })}

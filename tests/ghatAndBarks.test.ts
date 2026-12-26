@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { barkGate } from "../apps/web/src/game/barks";
+import { barkGate, timely } from "../apps/web/src/game/barks";
 
 describe("NPC idle barks", () => {
   beforeEach(() => { barkGate.last = -Infinity; barkGate.recent = []; });
@@ -41,5 +41,11 @@ describe("Parmat Ghat dressing", () => {
     const geo = (await import("../apps/web/public/geo/kanpur.json")).default as unknown as { water: { name?: string; pts: [number, number][] }[] };
     const ganga = geo.water.find(w => w.name === "Ganga")!.pts;
     for (const [x, z] of a) { expect(Math.abs(x)).toBeLessThan(GHAT.width / 2); expect(z).toBeGreaterThan(1.5); expect(z).toBeLessThan(18); expect(inPoly(ghatToWorld(x, z), ganga)).toBe(true); }
+  });
+});
+describe("greetings", () => {
+  it("nobody is told she is out early in the middle of the night, or wished a lovely evening at noon", () => {
+    expect([23.2, 2, 12, 17].map(h => timely("any.greet_morning", h))).toEqual([false, false, false, false]); expect([5, 7.5, 9.9].every(h => timely("any.greet_morning", h))).toBe(true);
+    expect([6, 12, 23].some(h => timely("any.greet_evening", h))).toBe(false); expect([17, 20].every(h => timely("any.greet_evening", h))).toBe(true); expect(timely("chai_munna.idle_1", 3)).toBe(true);
   });
 });
